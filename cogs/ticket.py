@@ -16,10 +16,11 @@ TICKET_OPEN_CID = "ticket:open_ticket"
 
 class CloseConfirmButton(Button):
     def __init__(self, cog, ticket_id: int, opener_id: int):
-        super().__init__(label="Confirm Close", style=discord.ButtonStyle.red)
+        super().__init__(label="Confirm Close", style=discord.ButtonStyle.red, timeout=None)
         self.cog = cog
         self.ticket_id = ticket_id
         self.opener_id = opener_id
+        self.custom_id = f"ticket:close_confirm:{ticket_id}"
 
     async def callback(self, interaction: discord.Interaction):
         if interaction.user.id != self.opener_id:
@@ -185,12 +186,12 @@ class Ticket(commands.Cog):
     # ADD MEMBERS (MULTI)
     # ------------------------
 
-    @app_commands.command(name="ticket_add", description="Add members to ticket")
-    @app_commands.describe(members="Members to add")
+    @app_commands.command(name="ticket_add", description="Add member to ticket")
+    @app_commands.describe(member="Member to add")
     async def ticket_add(
         self,
         interaction: discord.Interaction,
-        members: List[discord.Member]
+        member: discord.Member
     ):
         ticket = self.db.get_ticket_by_channel(interaction.channel.id)
 
@@ -206,19 +207,15 @@ class Ticket(commands.Cog):
                 ephemeral=True
             )
 
-        added = []
-
-        for m in members:
-            await interaction.channel.set_permissions(
-                m,
-                read_messages=True,
-                send_messages=True
-            )
-            self.db.add_member(ticket["ticket_id"], m.id)
-            added.append(m.mention)
+        await interaction.channel.set_permissions(
+            member,
+            read_messages=True,
+            send_messages=True
+        )
+        self.db.add_member(ticket["ticket_id"], member.id)
 
         await interaction.response.send_message(
-            f"Added: {', '.join(added)}",
+            f"Added: {member.mention}",
             ephemeral=True
         )
 
@@ -226,12 +223,12 @@ class Ticket(commands.Cog):
     # REMOVE MEMBERS (MULTI)
     # ------------------------
 
-    @app_commands.command(name="ticket_remove", description="Remove members from ticket")
-    @app_commands.describe(members="Members to remove")
+    @app_commands.command(name="ticket_remove", description="Remove member from ticket")
+    @app_commands.describe(member="Member to remove")
     async def ticket_remove(
         self,
         interaction: discord.Interaction,
-        members: List[discord.Member]
+        member: discord.Member
     ):
         ticket = self.db.get_ticket_by_channel(interaction.channel.id)
 
@@ -247,15 +244,11 @@ class Ticket(commands.Cog):
                 ephemeral=True
             )
 
-        removed = []
-
-        for m in members:
-            await interaction.channel.set_permissions(m, overwrite=None)
-            self.db.remove_member(ticket["ticket_id"], m.id)
-            removed.append(m.mention)
+        await interaction.channel.set_permissions(member, overwrite=None)
+        self.db.remove_member(ticket["ticket_id"], member.id)
 
         await interaction.response.send_message(
-            f"Removed: {', '.join(removed)}",
+            f"Removed: {member.mention}",
             ephemeral=True
         )
 
@@ -290,7 +283,7 @@ class Ticket(commands.Cog):
         await interaction.channel.send(
             content=owner.mention,
             embed=embed,
-            view=CloseConfirmButton(self, ticket["ticket_id"], ticket["owner_id"])
+            view=ManagementView(self, ticket["ticket_id"], ticket["owner_id"])
         )
 
         await interaction.response.send_message("Request sent.", ephemeral=True)
