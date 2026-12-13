@@ -33,6 +33,11 @@ class Analytics(commands.Cog):
 
         self.update_configs()
 
+    async def cog_unload(self):
+        if getattr(self.bot, "_dashboard_event_journal", None) is self.db:
+            self.bot._dashboard_event_journal = None
+        await self.db.close()
+
     def update_configs(self):
 
         if "commands" in self.config:
@@ -225,5 +230,6 @@ class Analytics(commands.Cog):
 
 
 async def setup(bot):
-
-    await bot.add_cog(Analytics(bot))
+    cog = Analytics(bot)
+    await bot.add_cog(cog)
+    cog.db.attach_dispatch_logger(bot)

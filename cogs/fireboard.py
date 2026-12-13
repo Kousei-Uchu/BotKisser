@@ -66,52 +66,89 @@ class Fireboard(commands.Cog):
 
         return users
 
-    @commands.Cog.listener()
-    async def on_reaction_add(self, reaction, user):
-        if user.bot:
+    async def _refresh_entry(self, message, emoji):
+        if emoji not in self.reactions or message.guild is None:
+            return
+        fireboard_channel_id = self.channel_id
+        if not fireboard_channel_id:
+            return
+        fireboard_channel = self.bot.get_channel(int(fireboard_channel_id))
+        if fireboard_channel is None:
             return
 
-        emoji = str(reaction.emoji)
-
-        if emoji not in self.reactions:
+        record = self.db.get_message(message.id) or self.db.get_original_from_repost(message.id)
+        if record and int(record["message_id"]) != message.id:
             return
-
-        message = reaction.message
-
-        threshold = self.reactions[emoji]
-
-        fireboard_channel = self.bot.get_channel(self.channel_id)
-
-        if not fireboard_channel:
-            return
-
         users = await self.count_reactors(message, emoji)
         count = len(users)
-
-        record = (self.db.get_message(message.id) or self.db.get_original_from_repost(message.id))
-
         if record:
-            board_msg = await fireboard_channel.fetch_message(record["repost_id"])
-            embeds = self.build_embeds(message, count, emoji)
-            await board_msg.edit(embeds=embeds)
+            if count < self.reactions[emoji]:
+                try:
+                    board_message = await fireboard_channel.fetch_message(record["repost_id"])
+                    await board_message.delete()
+                except discord.NotFound:
+                    pass
+                self.db.delete_message(message.id)
+                return
+            board_message = await fireboard_channel.fetch_message(record["repost_id"])
+            await board_message.edit(embeds=self.build_embeds(message, count, emoji))
+            self.db.replace_stats(message.id, users)
+            return
 
-        elif count >= threshold:
-            embeds = self.build_embeds(message, count, emoji)
-            post = await fireboard_channel.send(embeds=embeds)
-            await post.add_reaction(emoji)
+        if count < self.reactions[emoji]:
+            return
+        post = await fireboard_channel.send(embeds=self.build_embeds(message, count, emoji))
+        await post.add_reaction(emoji)
+        self.db.save_message(
+            message.id,
+            post.id,
+            message.channel.id,
+            emoji,
+            [attachment.url for attachment in message.attachments],
+            guild_id=message.guild.id,
+            author_id=message.author.id,
+            content=message.content,
+            created_at=message.created_at.isoformat(),
+        )
+        self.db.replace_stats(message.id, users)
 
-            attachments = [a.url for a in message.attachments]
+    @commands.Cog.listener()
+    async def on_raw_reaction_add(self, payload):
+        if self.bot.user and payload.user_id == self.bot.user.id:
+            return
+        emoji = str(payload.emoji)
+        channel = self.bot.get_channel(payload.channel_id)
+        if emoji not in self.reactions or channel is None:
+            return
+        try:
+            message = await channel.fetch_message(payload.message_id)
+        except discord.NotFound:
+            return
+        await self._refresh_entry(message, emoji)
 
-            self.db.save_message(
-                message.id,
-                post.id,
-                message.channel.id,
-                emoji,
-                attachments
-            )
+    @commands.Cog.listener()
+    async def on_raw_reaction_remove(self, payload):
+        emoji = str(payload.emoji)
+        channel = self.bot.get_channel(payload.channel_id)
+        if emoji not in self.reactions or channel is None:
+            return
+        try:
+            message = await channel.fetch_message(payload.message_id)
+        except discord.NotFound:
+            return
+        await self._refresh_entry(message, emoji)
 
-            for uid in users:
-                self.db.add_stat(message.id, uid)
+    @commands.Cog.listener()
+    async def on_raw_reaction_clear_emoji(self, payload):
+        emoji = str(payload.emoji)
+        channel = self.bot.get_channel(payload.channel_id)
+        if emoji not in self.reactions or channel is None:
+            return
+        try:
+            message = await channel.fetch_message(payload.message_id)
+        except discord.NotFound:
+            return
+        await self._refresh_entry(message, emoji)
 
     @app_commands.command(name="fireleaderboard")
     async def fireleaderboard(self, interaction: discord.Interaction):

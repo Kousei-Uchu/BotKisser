@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 from utils.config_manager import ConfigManager
 from utils.arcade.sync import sync_commands
+from dev.dashboard.app import start_dashboard
 
 load_dotenv()
 
@@ -44,7 +45,15 @@ async def load_cogs():
 # setup_hook runs once before the bot connects — safe for cog loading and tree sync
 async def setup_hook():
     await load_cogs()
+    analytics_cog = bot.get_cog("Analytics")
+    if analytics_cog is None:
+        raise RuntimeError("The Analytics cog is required to record Discord events.")
+    analytics_cog.db.attach_dispatch_logger(bot)
     await sync_commands(bot)
+    try:
+        start_dashboard(bot)
+    except (OSError, RuntimeError) as e:
+        print(f"Dashboard failed to start: {e}")
 
 bot.setup_hook = setup_hook
 

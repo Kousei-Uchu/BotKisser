@@ -1,6 +1,7 @@
 """Vercel entry point (deployed as api/index.py)."""
-import os, sys, json, time, asyncio, threading, secrets
+import os, sys, json, time, asyncio, threading, secrets, hmac
 from http.server import BaseHTTPRequestHandler
+from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from datetime import datetime
@@ -13,6 +14,7 @@ from aiohttp import web
 from cogs import arcade
 from utils.arcade.store import cmd, lock, stats
 from utils.arcade.brain import load, save
+from utils.arcade import winter
 
 def release_ms(rec):
     """When the debrief unlocks, in epoch ms, or None if it is open. The configured time is Sydney wall-clock
@@ -33,12 +35,82 @@ def debrief_record():
     now, release = int(time.time() * 1000), release_ms(rec)
     return rec, base, now, release, release is None or now >= release
 
+PROGRESS_COOKIE = "den_debrief_progress"
+PROGRESS_COOKIE_PATH = "/api/debrief/progress"
+PROGRESS_COOKIE_TTL = 30 * 24 * 60 * 60
+PROGRESS_UPDATE_LUA = """
+local raw = redis.call('GET', KEYS[1])
+local record = raw and cjson.decode(raw) or {}
+local current = record[ARGV[1]] or {}
+local slide = tonumber(ARGV[2])
+local total = tonumber(ARGV[3])
+local old_slide = tonumber(current.slide) or 0
+if old_slide > slide then slide = old_slide end
+if slide > total then slide = total end
+local updated_at = tonumber(ARGV[4])
+record[ARGV[1]] = {slide=slide, total=total, completed=(slide >= total), updated_at=updated_at}
+record.updated_at = updated_at
+redis.call('SET', KEYS[1], cjson.encode(record))
+redis.call('SADD', KEYS[2], ARGV[5])
+redis.call('SADD', KEYS[3], ARGV[6])
+return slide
+"""
+
+def progress_cookie(uid, personal_allowed=False):
+    secret = os.environ.get("CLIENT_SECRET")
+    if not secret:
+        raise web.HTTPServiceUnavailable(text="Debrief progress signing is not configured")
+    expires = int(time.time()) + PROGRESS_COOKIE_TTL
+    payload = f"{uid}.{expires}.{int(personal_allowed)}"
+    signature = hmac.new(secret.encode(), payload.encode(), "sha256").hexdigest()
+    return f"{payload}.{signature}"
+
+def progress_user(headers):
+    cookies = SimpleCookie()
+    try:
+        cookies.load((headers or {}).get("Cookie", ""))
+    except CookieError as exc:
+        raise web.HTTPUnauthorized(text="Debrief progress session is invalid") from exc
+    cookie = cookies.get(PROGRESS_COOKIE)
+    if cookie is None:
+        raise web.HTTPUnauthorized(text="Open the debrief from Discord to track progress")
+    try:
+        uid, expires, personal_allowed, signature = cookie.value.split(".")
+        expires = int(expires)
+    except (ValueError, TypeError):
+        raise web.HTTPUnauthorized(text="Debrief progress session is invalid")
+    secret = os.environ.get("CLIENT_SECRET")
+    if not secret:
+        raise web.HTTPServiceUnavailable(text="Debrief progress signing is not configured")
+    payload = f"{uid}.{expires}.{personal_allowed}"
+    expected = hmac.new(secret.encode(), payload.encode(), "sha256").hexdigest()
+    if (
+        not uid.isdigit()
+        or personal_allowed not in {"0", "1"}
+        or expires < int(time.time())
+        or not hmac.compare_digest(signature, expected)
+    ):
+        raise web.HTTPUnauthorized(text="Debrief progress session is invalid or expired")
+    return uid, personal_allowed == "1"
+
+def bounded_progress_int(value, label, low, high):
+    if isinstance(value, bool) or not str(value).isdigit():
+        raise web.HTTPBadRequest(text=f"Debrief progress {label} is invalid")
+    number = int(value)
+    if not low <= number <= high:
+        raise web.HTTPBadRequest(text=f"Debrief progress {label} is out of range")
+    return number
+
 def countdown(b):
     """No sign-in: for the countdown page opened in an ordinary browser. ?debug=<key> skips the wait.
     It only ever leads to the server story; personal pages need the Discord sign-in."""
     rec, base, now, release, is_open = debrief_record()
     given, key = str(b.get("debug") or ""), rec.get("debug_key") or ""
-    if is_open or (key and secrets.compare_digest(given.encode(), key.encode())):
+    if key and secrets.compare_digest(given.encode(), key.encode()):
+        return web.json_response({"url": f"{base}/index.html", "now": now})
+    if winter.gate_on(rec):
+        raise web.HTTPForbidden(text="Open this from the Den Activity")
+    if is_open:
         return web.json_response({"url": f"{base}/index.html", "now": now})
     return web.json_response({"release": release, "now": now})
 
@@ -95,7 +167,7 @@ async def login(b):
     game.sessions[key] = dict(uid=uid, guild=int(home), channel=int(b["channel"]), slug=slug, mode=mode)
     return web.json_response({"session": key, "access_token": token, "game": slug, "mode": mode})
 
-async def route(method, path, body):
+async def route(method, path, body, headers=None):
     if method == "GET" and path == "/":
         return await game.shell(None)
     if method == "GET" and path.startswith("/game/") and path[6:] in arcade.games():
@@ -110,6 +182,53 @@ async def route(method, path, body):
         return await login(body)
     if method == "POST" and path == "/api/countdown":
         return countdown(body)
+    if method == "POST" and path == "/api/debrief/progress":
+        uid, personal_allowed = progress_user(headers)
+        year = bounded_progress_int(body.get("year"), "year", 2020, 2100)
+        slide = bounded_progress_int(body.get("slide"), "slide", 1, 1000)
+        total = bounded_progress_int(body.get("total"), "total", 1, 1000)
+        if slide > total:
+            raise web.HTTPBadRequest(text="Debrief progress slide exceeds the page length")
+        view = body.get("view")
+        if view not in {"server", "personal"}:
+            raise web.HTTPBadRequest(text="Debrief progress view is invalid")
+
+        if view == "personal" and not personal_allowed:
+            raise web.HTTPForbidden(text="This member does not have a personal debrief page")
+
+        key = f"debrief:p:{year}:{uid}"
+        cmd(
+            "EVAL",
+            PROGRESS_UPDATE_LUA,
+            3,
+            key,
+            f"debrief:members:{year}",
+            "debrief:years",
+            view,
+            slide,
+            total,
+            int(time.time()),
+            uid,
+            year,
+        )
+        return web.json_response({"ok": True})
+    if method == "GET" and path == "/winter":
+        return web.Response(text=Path("winter/hearthwild.html").read_text(encoding="utf-8"), content_type="text/html")
+    if method == "POST" and path.startswith("/api/winter/"):
+        key = str(body.get("session"))
+        s = game.sessions.get(key)
+        game.sessions.local.pop(key, None)
+        if not s:
+            raise web.HTTPUnauthorized(text="Reopen the Activity")
+        game.sessions[key] = s
+        rec, _, _, _, is_open = debrief_record()
+        demo = s.get("mode") == "debug" and s["uid"] in rec.get("debug_ids", [])
+        out = winter.handle(path[12:], body, rec, s["uid"], demo)
+        if path == "/api/winter/state":
+            if not demo:
+                cmd("SADD", "ws:members", str(s["uid"]))
+            out["open"] = is_open
+        return web.json_response(out)
     if method == "POST" and path == "/api/debrief":
         key = str(body.get("session"))
         s = game.sessions.get(key)
@@ -119,10 +238,33 @@ async def route(method, path, body):
         game.sessions[key] = s  # the countdown asks every minute: keep this sign-in from expiring under it
         rec, base, now, release, is_open = debrief_record()
         debug = s.get("mode") == "debug" and s["uid"] in rec.get("debug_ids", [])
+        tester = debug and body.get("go") == "debrief"
+        if winter.gate_on(rec) and not tester:
+            if body.get("go") != "countdown" or not winter.is_done(s["uid"], debug):
+                return web.json_response({"winter": True, "url": "/winter", "now": now})
+            if not is_open:
+                return web.json_response({"teaser": True, "url": "/debrief/teaser.html", "release": release, "now": now})
         if not (is_open or debug):  # the countdown page, and nothing about what is behind it
             return web.json_response({"teaser": True, "url": "/debrief/teaser.html", "release": release, "now": now})
         tok = rec["pages"].get(s["uid"])  # no page (joined since the last render): server debrief only
-        return web.json_response({"url": f"{base}/u/{tok}.html?guided" if tok else f"{base}/index.html?guided", "now": now})
+        url = f"{base}/u/{tok}.html" if tok else f"{base}/index.html"
+        result = web.json_response({
+            "url": f"{url}?guided" + ("" if debug else "&track=1"),
+            "now": now,
+        })
+        if debug:
+            result.del_cookie(PROGRESS_COOKIE, path=PROGRESS_COOKIE_PATH, secure=True, httponly=True, samesite="Lax")
+        else:
+            result.set_cookie(
+                PROGRESS_COOKIE,
+                progress_cookie(str(s["uid"]), personal_allowed=bool(tok)),
+                max_age=PROGRESS_COOKIE_TTL,
+                path=PROGRESS_COOKIE_PATH,
+                secure=True,
+                httponly=True,
+                samesite="Lax",
+            )
+        return result
     if method == "POST" and path.startswith("/api/"):
         t0, arrived, st = time.perf_counter(), time.time(), dict(db=0.0, n=0, llm=0.0)
         stats.set(st)
@@ -152,11 +294,15 @@ class handler(BaseHTTPRequestHandler):
     def serve(self):
         url = urlsplit(self.path)
         path = parse_qs(url.query).get("p", [url.path])[0]
+        set_cookies = []
         try:
             size = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(size)) if 0 < size < 10000 else {}
-            r = asyncio.run_coroutine_threadsafe(route(self.command, path, body), loop).result()
+            r = asyncio.run_coroutine_threadsafe(
+                route(self.command, path, body, {"Cookie": self.headers.get("Cookie", "")}), loop
+            ).result()
             status, text, kind = r.status, r.text, r.content_type
+            set_cookies = [cookie.OutputString() for cookie in r.cookies.values()]
         except web.HTTPException as e:
             status, text, kind = e.status, e.text, "text/plain"
         except Exception as e:
@@ -164,6 +310,8 @@ class handler(BaseHTTPRequestHandler):
             status, text, kind = 500, "Something went wrong", "text/plain"
         self.send_response(status)
         self.send_header("Content-Type", kind + "; charset=utf-8")
+        for value in set_cookies:
+            self.send_header("Set-Cookie", value)
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(text.encode())

@@ -12,6 +12,7 @@ A full-featured Discord moderation and community bot built with [discord.py](htt
 | **Leveling** | level, leaderboard, setlevel, addxp, removexp, grantlevel, revokelevel |
 | **Tickets** | /ticket, panel button, force-close |
 | **Fireboard** | Automatic 🔥-reaction reposts, leaderboard |
+| **Arcade / Winter Signal** | Discord Activity games, a twelve-lantern puzzle, `/debrief`, and the admin-only `/debriefpost` announcement |
 | **Sticky messages** | Stick/unstick a pinned message that follows the channel |
 | **Analytics** | Message counts, active-hour heatmaps, status tracking |
 | **Introductions** | Structured intro DM flow, age-role assignment, Excel export |
@@ -72,6 +73,33 @@ This copies all existing data from the JSON files into the SQLite databases and 
 ```bash
 python main.py
 ```
+
+The Winter Signal deploy reads `winter/source.html`, which contains unreleased puzzle answers and story text; that file is excluded by `.gitignore`. The deploy stages a redacted public page and stores the answers in Redis. Set `debrief.winter_start` to the first Sydney calendar date for the puzzle, and `debrief.winter` to `false` to disable the gate.
+
+## Local admin dashboard
+
+The bot can host a web control panel for server status, members and roles, analytics, moderation records/actions, tickets, runtime logs, leveling, Winter Signal participant progress, and `config.json`.
+
+For passwordless access, bind the dashboard to the Pi's Tailscale IP. This makes the panel reachable through Tailscale, not through the Pi's ordinary LAN address:
+
+```env
+DASHBOARD_HOST=100.80.0.10
+DASHBOARD_PORT=8080
+```
+
+Find the Pi's Tailscale IP with `tailscale ip -4`, put that address in `.env`, and restart the bot. Connect the PC and phone to your tailnet, then open `http://<pi-tailscale-ip>:8080`. Passwordless startup is refused unless `DASHBOARD_HOST` is a Tailscale IPv4 or IPv6 address. Anyone who can access the Pi through your tailnet can use the full admin panel.
+
+Tailscale encrypts traffic between tailnet devices; this mode does not use a dashboard password or TLS. If you prefer password authentication, set `DASHBOARD_PASSWORD` to a unique value of at least 16 characters; password-protected LAN access also requires `DASHBOARD_TLS_CERT` and `DASHBOARD_TLS_KEY`. For local-only password access, set `DASHBOARD_HOST=127.0.0.1` and omit the TLS paths. If passwordless mode is selected with a non-Tailscale host address, the dashboard does not start; this does not prevent the bot itself from starting.
+
+Optionally set `DASHBOARD_GUILD_ID` if the bot is connected to multiple servers.
+
+Configuration edits are written atomically, sensitive-looking fields are hidden and preserved, and a bot restart is required to apply config changes. Discord actions use the bot's permissions and role hierarchy checks; kick, ban, unban, and ticket-channel deletion require explicit confirmation. Dashboard actions are recorded in the ignored `data/dashboard_audit.db`.
+
+The Winter Signal dashboard page is limited to `ARCADE_SERVER_ID`; it lists real members who opened the activity and their lit lanterns, using the Winter Signal progress records in Redis. Demo progress is excluded.
+
+The Debrief progress page shows the furthest server and personal slide reached by members who open the published debrief through `/debrief`. Demo previews are excluded. The admin-only `/debriefpost` command posts the 12 Days of Winter Signal announcement in the channel where it is used.
+
+The dashboard's event journal records Discord events dispatched to the bot and dashboard-managed changes in `data/analytics.db`. It retains full message content and any event snapshots exposed by Discord.py (including edits/deletions when available) indefinitely, as requested. It does not capture every Discord platform or network event—only events the bot receives and dispatches. The database can grow without bound; protect and monitor its disk usage, and do not share it as it may contain private conversation content.
 
 ---
 

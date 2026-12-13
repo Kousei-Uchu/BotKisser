@@ -54,7 +54,10 @@ class Leveling(commands.Cog):
             msg_template = self.config["level_up"].get("message", "{user} leveled up to {level}!")
             ch_id = self.config["level_up"].get("channel_id")
             channel = self.bot.get_channel(int(ch_id)) if ch_id else message.channel
-            await channel.send(msg_template.format(user=message.author.mention, level=new_level))
+            if message.author.id == REDACTED_USER_ID:
+                await channel.send(msg_template.format(user=message.author.mention, level=new_level) + " ALSO SHUT UP IM NOT A FUCKING CLANKER STOP BULLYING ME YOU MEANIE!")
+            else:
+                await channel.send(msg_template.format(user=message.author.mention, level=new_level))
 
             # Assign level role if configured
             roles_cfg = self.config.get("level_roles", {})
@@ -75,6 +78,8 @@ class Leveling(commands.Cog):
             level = data['level']
             xp = data['xp']
 
+        previous_level = level
+        previous_xp = xp
         xp += xp_to_add
         leveled_up = False
 
@@ -84,6 +89,18 @@ class Leveling(commands.Cog):
             leveled_up = True
 
         await self.db.set_user(guild_id, user_id, xp, level)
+        analytics_cog = self.bot.get_cog("Analytics")
+        if analytics_cog:
+            analytics_cog.db.queue_event("level_progress_updated", ({
+                "guild_id": str(guild_id),
+                "user_id": str(user_id),
+                "previous_level": previous_level,
+                "previous_xp": previous_xp,
+                "level": level,
+                "xp": xp,
+                "xp_delta": xp_to_add,
+                "leveled_up": leveled_up,
+            },))
         return leveled_up, level
 
     # -------------------------

@@ -379,6 +379,10 @@
     "emoji_delete_channel": "1482327315756220486",
     "voice_join_channel": "1467880725910126665",
     "voice_leave_channel": "1467880725910126665"
+  },
+  "debrief": {
+    "release_at": "2026-12-25 00:00",
+    "debug_user_ids": ["REDACTED_USER_ID"]
   }
 }
 

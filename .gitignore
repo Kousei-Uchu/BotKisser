@@ -6,6 +6,7 @@ __pycache__/
 .env
 bot.sh
 bot.pid
+winter/source.html
 
 # Local/editor and runtime artifacts
 .DS_Store
@@ -14,6 +15,9 @@ bot.pid
 *.log
 nohup.out
 bot_report.txt
+dashboard-key.pem
+dashboard-cert.pem
+.config.json.*.tmp
 
 # Python bytecode and local backups
 *.py[cod]
