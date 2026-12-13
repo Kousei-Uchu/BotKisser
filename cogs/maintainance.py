@@ -3,16 +3,16 @@ from discord import app_commands
 from discord.ext import commands
 
 from utils.config_manager import ConfigManager
-from utils.sqlite_handler import SQLiteHandler
-from utils.moderation_db import ModerationDB
-from utils.analytics_db import AnalyticsDB
+from utils.sql_handler import SQLHandler
+from utils.db_handlers.moderation_db import ModerationDB
+from utils.db_handlers.analytics_db import AnalyticsDB
 
 
 class Maintenance(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-        self.bot_sql = SQLiteHandler("data/bot.db")
+        self.bot_sql = SQLHandler("data/bot.db")
         self.mod_db = ModerationDB(self.bot_sql)
 
         self.analytics_db = AnalyticsDB()
@@ -27,7 +27,7 @@ class Maintenance(commands.Cog):
     )
     async def cleanup_db(self, interaction: discord.Interaction):
 
-        if not await self.check_command_permissions(interaction, "cleanup_db"):
+        if not await self.check_command_permissions(interaction):
             return await interaction.response.send_message(
                 "❌ You don't have permission!",
                 ephemeral=True

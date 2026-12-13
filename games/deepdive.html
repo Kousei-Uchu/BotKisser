@@ -1,0 +1,99 @@
+<!doctype html>
+<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Deep Dive</title>
+<style>
+body{margin:0;height:100vh;overflow:hidden;font:17px ui-rounded,system-ui,sans-serif;color:#fff;background:#06121f}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+header{position:fixed;top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));padding:2px 14px 8px;border-radius:18px;background:#04101ca6;text-shadow:0 2px 8px #0008}#m{font-size:3.4rem;font-weight:900;font-variant-numeric:tabular-nums}#z{font-weight:700;color:#bff6ee}
+#snd{position:fixed;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));width:auto;background:#0005;color:#fff}
+main{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:50%;translate:-50%;box-sizing:border-box;width:min(32rem,94vw);padding:14px 18px;background:#04101ccc;border-radius:24px}
+h1{font-size:1.35rem;margin:0 0 6px}p{margin:6px 0}
+input,button{box-sizing:border-box;width:100%;font:inherit;padding:.7rem 1rem;border-radius:2rem;border:2px solid #7ff0df;background:#0004;color:#fff}
+button{border:0;background:#ffcf5c;color:#14233b;font-weight:800;cursor:pointer}button:active{transform:scale(.96)}
+progress{width:100%;height:8px;accent-color:#7ff0df}progress.low{accent-color:#ff6b6b}[hidden]{display:none!important}
+#pop{position:fixed;top:44%;width:100%;text-align:center;font-size:2.2rem;font-weight:900;pointer-events:none;opacity:0;text-shadow:0 3px 0 #0008,0 0 24px #ffcf5c}
+.show{animation:pop 1.6s}@keyframes pop{0%{opacity:0;scale:3;rotate:-12deg}15%{opacity:1;scale:.9;rotate:3deg}25%,80%{opacity:1;scale:1}100%{opacity:0}}
+.shake{animation:shake .3s}@keyframes shake{25%{margin-left:-12px}75%{margin-left:12px}}
+#log{display:flex;align-items:end;gap:6px;height:0}#log.on{height:70px;margin-bottom:10px}#log i{flex:1;background:#ffcf5c;border-radius:6px;height:0;transition:height .6s cubic-bezier(.3,1.8,.5,1)}
+</style>
+<canvas id=cv></canvas>
+<header><div id=m>0 m</div><div id=z>Sunlight zone</div></header>
+<button id=snd>🔊</button>
+<main>
+<h1 id=q>Seven prompts. Rarer answers sink you deeper.</h1>
+<progress id=t max=1 value=1 hidden></progress>
+<input id=a placeholder="Type an answer, then press Enter" autocomplete=off hidden>
+<p id=s aria-live=polite></p>
+<div id=log></div>
+<button id=go>Start dive</button>
+</main>
+<div id=pop aria-live=polite></div>
+<script>
+let end,span,timer,busy,qid,at=0,fall=null,tag="",quake=0,bits=[],audio,mute=false,lastSec;
+const still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const ZONES=[[0,"Sunlight zone"],[1000,"Twilight zone"],[2500,"Midnight zone"],[4000,"The abyss"],[6000,"Hadal trench"]];
+const TIERS=[[90,"Trench legend 🔱"],[70,"Deep-sea oddity 🏺"],[50,"Rare catch 🦞"],[25,"Reef find 🐚"],[0,"Driftwood 🪵"]];
+const zone=x=>ZONES.findLast(v=>x>=v[0])[1];
+const sum=l=>l.reduce((x,y)=>x+y,0)*10;
+const call=(x,b)=>(window.api||parent.api)(x,b).catch(e=>{s.textContent=e.message;go.hidden=false;throw e});
+function tone(f,d=.12,type="sine",wait=0,vol=.12){if(mute||!audio)return;const o=audio.createOscillator(),v=audio.createGain(),n=audio.currentTime+wait;
+ o.type=type;o.frequency.value=f;v.gain.setValueAtTime(vol,n);v.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(v).connect(audio.destination);o.start(n);o.stop(n+d)}
+snd.onclick=()=>{mute=!mute;snd.textContent=mute?"🔇":"🔊"};
+function banner(x){pop.textContent=x;pop.className="";void pop.offsetWidth;pop.className="show"}
+function spray(x,y,n,hue,power){if(!still)for(let i=0;i<n;i++){const d=Math.random()*7,v=Math.random()*power;bits.push({x,y,vx:Math.cos(d)*v,vy:Math.sin(d)*v,life:1,hue,r:2+Math.random()*4})}}
+function plunge(list,pts,then){const to=sum(list);if(to<=at||still){at=to;return then()}
+ fall={from:at,to,t0:performance.now(),ms:900+pts*17,tick:at,pts,then};tone(300,.4,"triangle")}
+const g=cv.getContext("2d");let W,H;
+(onresize=()=>{const k=devicePixelRatio;W=innerWidth;H=innerHeight;cv.width=W*k;cv.height=H*k;g.setTransform(k,0,0,k,0,0)})();
+function disc(x,y,r,col){g.fillStyle=col;g.beginPath();g.arc(x,y,Math.max(0,r),0,7);g.fill()}
+function creature(x,y,i,now,d){g.save();g.translate(x,y);const w=Math.sin(now/200+i);
+ if(d<2500){if(i%2)g.scale(-1,1);g.fillStyle=`hsl(${i*47%360} 85% 65%)`;g.beginPath();g.ellipse(0,0,18,9,0,0,7);g.moveTo(-14,0);g.lineTo(-30,-10+w*4);g.lineTo(-30,10+w*4);g.fill();disc(9,-2,2.5,"#123")}
+ else if(d<5000){g.shadowBlur=18;g.shadowColor=g.strokeStyle=`hsl(${280+i*29%80} 90% 72%)`;g.lineWidth=3;g.beginPath();g.arc(0,0,16,Math.PI,0);g.closePath();
+  for(let k=-12;k<=12;k+=8){g.moveTo(k,0);g.quadraticCurveTo(k+w*9,16,k-w*5,34)}g.stroke()}
+ else{g.fillStyle="#16202e";g.beginPath();g.ellipse(0,0,24,17,0,0,7);g.fill();g.shadowBlur=25;g.shadowColor="#9ffcff";disc(30,-22+w*3,5,"#dffffe");disc(10,-4,3,"#ff8a8a")}
+ g.restore()}
+function frame(now){requestAnimationFrame(frame);let speed=0;
+ if(fall){const k=Math.min(1,(now-fall.t0)/fall.ms),u=k-1,e=k<.5?4*k**3:1+4*u**3,old=at;at=fall.from+(fall.to-fall.from)*e;speed=at-old;
+  if(at-fall.tick>100){fall.tick=at;tone(700-at/12,.05,"square",0,.04)}
+  if(!still&&Math.random()<.8)spray(W/2,H*.3-20,2,185,1.5);
+  if(k==1){const f=fall;fall=null;at=f.to;quake=f.pts/5;spray(W/2,H*.3,20+f.pts,45,3+f.pts/12);
+   [0,4,7,12,16].slice(0,1+Math.ceil(f.pts/25)).forEach((n,i)=>tone(440*2**(n/12),.35,"triangle",i*.09));
+   if(zone(f.to)!=zone(f.from))setTimeout(()=>banner("Entering the "+zone(f.to).replace("The ","").toLowerCase()),1500);f.then()}}
+ m.textContent=Math.round(at)+" m";z.textContent=zone(at);
+ const dark=Math.min(1,at/6000),sy=H*.3,scale=.6;
+ g.save();if(quake>.5){g.translate((Math.random()-.5)*quake,(Math.random()-.5)*quake);quake*=.9}
+ const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,`hsl(${190+dark*50} 75% ${48-dark*42}%)`);bg.addColorStop(1,`hsl(${215+dark*45} 70% ${24-dark*21}%)`);g.fillStyle=bg;g.fillRect(-30,-30,W+60,H+60);
+ g.fillStyle=`rgba(255,255,255,${.1*(1-Math.min(1,at/1200))})`;for(let i=0;i<5;i++){const x=W*i/4+Math.sin(now/1400+i)*30;g.beginPath();g.moveTo(x,-20);g.lineTo(x+30,-20);g.lineTo(x-60,H);g.lineTo(x-150,H);g.fill()}
+ for(let i=0;i<90;i++){const y=((i*137-at*scale*(.3+i%3*.2)-now/90)%H+H)%H;disc(i*211%W,y,1+i%3*.6,"#fff4");if(speed>6)g.fillRect(i*211%W,y,1,speed*2)}
+ g.font="700 13px system-ui";for(let d=Math.max(0,Math.floor((at-sy/scale)/250)*250);d<at+H/scale;d+=250){const y=sy+(d-at)*scale,line=ZONES.find(v=>v[0]==d);
+  g.fillStyle=line?"#bff6ee":"#fff6";g.fillRect(line?0:W-30,y,line?W:30,line?2:1);g.fillText(line?line[1]:d+" m",line?16:W-80,y-5)}
+ for(let i=Math.max(1,Math.floor((at-900)/330));i<(at+2200)/330;i++){const d=i*330,x=((i*197+now/(30+i%5*8)*(i%2?-1:1))%(W+120)+W+120)%(W+120)-60;const y=sy+(d-at)*scale*.8+Math.sin(now/700+i)*8;if(y>140)creature(x,y,i,now,d)}
+ const bx=W/2+Math.sin(now/900)*8,by=sy+Math.sin(now/600)*6+Math.min(30,speed);
+ const beam=g.createRadialGradient(bx,by,10,bx,by+90,190);beam.addColorStop(0,`rgba(255,240,170,${.15+dark*.35})`);beam.addColorStop(1,"transparent");g.fillStyle=beam;g.beginPath();g.moveTo(bx,by);g.lineTo(bx-120,by+230);g.lineTo(bx+120,by+230);g.fill();
+ g.fillStyle="#d89b2b";g.fillRect(bx-10,by-44,20,14);disc(bx,by,34,"#ffcf5c");disc(bx,by,19,"#b9772a");disc(bx,by,14,"#bdf4ff");disc(bx-5,by-5,4,"#fff");
+ if(tag){g.font="800 18px system-ui";const w=g.measureText(tag).width+24,y=by+62;g.fillStyle="#fff";g.fillRect(bx-1,by+34,2,14);g.beginPath();g.roundRect(bx-w/2,y-14,w,34,17);g.fill();g.fillStyle="#14233b";g.fillText(tag,bx-w/2+12,y+9)}
+ bits=bits.filter(p=>(p.life-=.018)>0);for(const p of bits){p.x+=p.vx;p.y+=p.vy;p.vy-=.04;p.vx*=.98;disc(p.x,p.y,p.r*p.life,`hsla(${p.hue},100%,75%,${p.life})`)}
+ g.restore()}
+requestAnimationFrame(frame);
+addEventListener("keydown",e=>{if(e.key=="Enter"&&!e.repeat&&!go.hidden&&e.target!=go){e.preventDefault();go.click()}});
+function play(on){a.hidden=t.hidden=!on;go.hidden=on}
+function finish(r,pts=0,label){clearInterval(timer);play(false);go.hidden=true;
+ plunge(r.scores,pts,()=>{if(label)banner(label);
+  if(!r.done){go.textContent="Next prompt";go.hidden=false;return}
+  q.textContent="Dive complete: "+zone(sum(r.scores));s.textContent=r.mode=="daily"?`Streak: ${r.streak}`:"Practice run";
+  log.className="on";log.innerHTML=r.scores.map(v=>`<i title="${v*10} m"></i>`).join("");
+  [...log.children].forEach((e,i)=>setTimeout(()=>{e.style.height=4+r.scores[i]*.66+"px";tone(300+r.scores[i]*6)},300+i*180));
+  if(r.mode=="solo"){go.textContent="Play next dive";go.hidden=false}})}
+go.onclick=async()=>{audio??=new AudioContext();go.hidden=true;log.className="";log.innerHTML="";tag="";const r=await call("next");if(r.done)return finish(r);
+ if(!r.scores.length)at=0;qid=r.qid;q.textContent=r.prompt;s.textContent=`Prompt ${r.round} of ${r.rounds}`;a.value="";play(true);a.focus();
+ span=Math.max(r.left,25);end=Date.now()+r.left*1000;clearInterval(timer);
+ timer=setInterval(async()=>{if(busy)return;const left=end-Date.now(),sec=Math.ceil(left/1000);t.value=left/1000/span;t.className=left<5000?"low":"";
+  if(left<5000&&sec>0&&sec!=lastSec){lastSec=sec;tone(880,.08)}
+  if(!busy&&left<-1200){clearInterval(timer);const x=await call("answer",{text:""});s.textContent="";finish(x,0,"Time’s up ⏳")}},100)};
+a.onkeydown=async e=>{if(e.key!="Enter"||busy||!a.value.trim())return;busy=true;const sent=Date.now(),said=a.value.trim();s.textContent="Checking…";tag=said.slice(0,24);
+ try{const r=await call("answer",{text:said,qid});
+  if(r.points===null){tag="";end+=Date.now()-sent;tone(120,.25,"sawtooth");s.textContent=r.error?"Couldn’t check that. Try again.":"Not accepted. Try another.";
+   a.className="";void a.offsetWidth;a.className="shake";a.select()}
+  else{const got=r.points!==undefined;if(r.fixed)tag=r.fixed.slice(0,24);s.textContent=got?`${r.fixed?`${said} → ${r.fixed}`:said}: +${r.points*10} m`:"";
+   finish(r,r.points||0,got?TIERS.find(v=>r.points>=v[0])[1]:"Time’s up ⏳")}}finally{busy=false}};
+</script>

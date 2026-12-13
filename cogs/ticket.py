@@ -16,7 +16,7 @@ TICKET_OPEN_CID = "ticket:open_ticket"
 
 class CloseConfirmButton(Button):
     def __init__(self, cog, ticket_id: int, opener_id: int):
-        super().__init__(label="Confirm Close", style=discord.ButtonStyle.red, timeout=None)
+        super().__init__(label="Confirm Close", style=discord.ButtonStyle.red, custom_id=f"ticket:close_confirm:{ticket_id}")
         self.cog = cog
         self.ticket_id = ticket_id
         self.opener_id = opener_id

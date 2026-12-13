@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 import sys
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 from utils.config_manager import ConfigManager
+from utils.arcade.sync import sync_commands
 
 load_dotenv()
 
@@ -43,7 +44,7 @@ async def load_cogs():
 # setup_hook runs once before the bot connects — safe for cog loading and tree sync
 async def setup_hook():
     await load_cogs()
-    await bot.tree.sync()
+    await sync_commands(bot)
 
 bot.setup_hook = setup_hook
 

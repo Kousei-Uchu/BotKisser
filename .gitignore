@@ -6,3 +6,15 @@ __pycache__/
 .env
 bot.sh
 bot.pid
+
+# Local/editor and runtime artifacts
+.DS_Store
+._*
+.vscode/
+*.log
+nohup.out
+bot_report.txt
+
+# Python bytecode and local backups
+*.py[cod]
+*.bak*
