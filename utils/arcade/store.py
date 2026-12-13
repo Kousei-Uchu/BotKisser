@@ -1,0 +1,55 @@
+"""Upstash Redis over HTTPS, shared by the Pi and Vercel."""
+import os, json, time, secrets, asyncio, contextlib, contextvars, urllib.request
+cache = {}
+stats = contextvars.ContextVar("stats", default=None)
+
+def _cmd(*args):
+    req = urllib.request.Request(os.environ["UPSTASH_REDIS_REST_URL"], data=json.dumps([str(a) for a in args]).encode(),
+                                 headers={"Authorization": "Bearer " + os.environ["UPSTASH_REDIS_REST_TOKEN"]})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.load(r)["result"]
+
+def cmd(*args):
+    t = time.perf_counter()
+    try:
+        return _cmd(*args)
+    finally:
+        st = stats.get()
+        if st is not None:
+            st["n"] += 1
+            st["db"] += (time.perf_counter() - t) * 1000
+
+def load(name):
+    if name in cache:
+        return cache[name]
+    raw = cmd("GET", "arc:" + name)
+    obj = json.loads(raw) if raw else {}
+    if name == "wordlist" and obj:  # large and never changes
+        cache[name] = obj
+    return obj
+
+def save(name, obj):
+    cmd("SET", "arc:" + name, json.dumps(obj))
+
+class Expiring:
+    def __init__(self, prefix, ttl):
+        self.prefix, self.ttl, self.local = prefix, ttl, {}
+    def __setitem__(self, key, value):
+        cmd("SET", f"{self.prefix}:{key}", json.dumps(value), "EX", self.ttl)
+    def get(self, key, default=None):
+        raw = cmd("GET", f"{self.prefix}:{key}")
+        if not raw:
+            return default
+        self.local[key] = json.loads(raw)
+        return self.local[key]
+
+@contextlib.asynccontextmanager
+async def lock(name):
+    token = secrets.token_hex(8)
+    while not cmd("SET", "lock:" + name, token, "NX", "EX", 90):
+        await asyncio.sleep(0.3)
+    try:
+        yield
+    finally:
+        if cmd("GET", "lock:" + name) == token:
+            cmd("DEL", "lock:" + name)

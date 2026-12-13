@@ -22,8 +22,8 @@ class Listeners(commands.Cog):
         if analytics_cog:
             await analytics_cog.process_message_for_analytics(message)
 
-        if sticky_cog:
-            await sticky_cog.on_message(message)
+        # if sticky_cog:
+        #     await sticky_cog.on_message(message)
 
         await self.bot.process_commands(message)
 
@@ -63,8 +63,8 @@ class Listeners(commands.Cog):
     @commands.Cog.listener()
     async def on_ready(self):
         sticky_cog = self.bot.get_cog('Sticky')
-        if sticky_cog:
-            await sticky_cog.sticky_on_ready()
+        # if sticky_cog:
+        #     await sticky_cog.sticky_on_ready()
 
     @commands.Cog.listener()
     async def on_message_delete(self, message):

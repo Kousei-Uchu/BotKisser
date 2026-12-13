@@ -1,7 +1,9 @@
-discord.py
+discord.py>=2.6
 python-dotenv
 gspread
 oauth2client
 flask
 requests
 openpyxl
+feedparser
+pillow

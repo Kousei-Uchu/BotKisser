@@ -1,0 +1,4 @@
+button,input{border-radius:var(--r,14px)}#go{background:var(--a);color:#101426;box-shadow:0 5px 0 #0006}h1{color:var(--a)}
+:root{--a:#e69bff;--r:99px}
+body{background:repeating-radial-gradient(circle at 50% 18%,#43206b 0 34px,#35185a 36px 70px) fixed}
+#q{font-size:1.4rem}

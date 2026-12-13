@@ -1,0 +1,4 @@
+button,input{border-radius:var(--r,14px)}#go{background:var(--a);color:#101426;box-shadow:0 5px 0 #0006}h1{color:var(--a)}
+:root{--a:#ff9d66;--r:8px}
+body{background:radial-gradient(circle at 50% 0,#9a4a32,#3a1a1c 70%,#0b0e18) fixed}
+#log{display:flex;flex-direction:column;border-inline:6px solid #ffd9a8;padding:4px 14px;margin:14px auto;max-width:16rem}#log p{text-transform:uppercase;letter-spacing:.4em;border-bottom:4px solid #ffd9a8}#quit{margin-top:12px;width:100%}

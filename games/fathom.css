@@ -1,0 +1,4 @@
+button,input{border-radius:var(--r,14px)}#go{background:var(--a);color:#101426;box-shadow:0 5px 0 #0006}h1{color:var(--a)}
+:root{--a:#7ff0df}
+body{background:linear-gradient(#0f5575,#062033 60%,#020a12) fixed}
+#q{font-size:1.3rem}#a{font-size:2rem;font-variant-numeric:tabular-nums}

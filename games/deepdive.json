@@ -1,0 +1,671 @@
+{
+ "rounds": 7,
+ "seconds": 25,
+ "questions": [
+  {
+   "id": "dd001",
+   "prompt": "Name a country in South America",
+   "answers": {
+    "brazil": 5,
+    "argentina": 8,
+    "peru": 15,
+    "colombia": 12,
+    "chile": 15,
+    "venezuela": 30,
+    "ecuador": 40,
+    "bolivia": 45,
+    "uruguay": 55,
+    "paraguay": 65,
+    "guyana": 85,
+    "suriname": 100
+   }
+  },
+  {
+   "id": "dd002",
+   "prompt": "Name a planet in our solar system",
+   "answers": {
+    "mars": 5,
+    "earth": 15,
+    "jupiter": 10,
+    "saturn": 20,
+    "venus": 40,
+    "neptune": 60,
+    "mercury": 65,
+    "uranus": 80
+   }
+  },
+  {
+   "id": "dd003",
+   "prompt": "Name a noble gas",
+   "answers": {
+    "helium": 5,
+    "neon": 15,
+    "argon": 40,
+    "krypton": 50,
+    "xenon": 65,
+    "radon": 80,
+    "oganesson": 100
+   }
+  },
+  {
+   "id": "dd004",
+   "prompt": "Name one of the Great Lakes",
+   "answers": {
+    "superior|lake superior": 15,
+    "michigan|lake michigan": 20,
+    "erie|lake erie": 50,
+    "ontario|lake ontario": 65,
+    "huron|lake huron": 80
+   }
+  },
+  {
+   "id": "dd005",
+   "prompt": "Name a member of the Beatles",
+   "answers": {
+    "john lennon|john|lennon": 10,
+    "paul mccartney|paul|mccartney": 15,
+    "ringo starr|ringo|starr": 40,
+    "george harrison|george|harrison": 75
+   }
+  },
+  {
+   "id": "dd006",
+   "prompt": "Name a colour of the rainbow",
+   "answers": {
+    "red": 5,
+    "blue": 15,
+    "green": 25,
+    "yellow": 35,
+    "orange": 55,
+    "violet": 80,
+    "indigo": 100
+   }
+  },
+  {
+   "id": "dd007",
+   "prompt": "Name a country that borders Germany",
+   "answers": {
+    "france": 5,
+    "poland": 15,
+    "austria": 20,
+    "netherlands": 30,
+    "switzerland": 35,
+    "belgium": 45,
+    "denmark": 60,
+    "czechia|czech republic": 70,
+    "luxembourg": 95
+   }
+  },
+  {
+   "id": "dd008",
+   "prompt": "Name a suit in a deck of cards",
+   "answers": {
+    "hearts": 5,
+    "spades": 37,
+    "diamonds": 68,
+    "clubs": 100
+   }
+  },
+  {
+   "id": "dd009",
+   "prompt": "Name a US state starting with M",
+   "answers": {
+    "michigan": 5,
+    "massachusetts": 19,
+    "maryland": 32,
+    "minnesota": 46,
+    "missouri": 59,
+    "maine": 73,
+    "mississippi": 86,
+    "montana": 100
+   }
+  },
+  {
+   "id": "dd010",
+   "prompt": "Name an officially recognised dwarf planet",
+   "answers": {
+    "pluto": 5,
+    "ceres": 29,
+    "eris": 52,
+    "makemake": 76,
+    "haumea": 100
+   }
+  },
+  {
+   "id": "dd011",
+   "prompt": "Name a Nordic country",
+   "answers": {
+    "sweden": 5,
+    "norway": 29,
+    "denmark": 52,
+    "finland": 76,
+    "iceland": 100
+   }
+  },
+  {
+   "id": "dd012",
+   "prompt": "Name a part of the UK",
+   "answers": {
+    "england": 5,
+    "scotland": 37,
+    "wales": 68,
+    "northern ireland": 100
+   }
+  },
+  {
+   "id": "dd013",
+   "prompt": "Name one of the five senses",
+   "answers": {
+    "sight|vision": 5,
+    "hearing": 29,
+    "touch": 52,
+    "smell": 76,
+    "taste": 100
+   }
+  },
+  {
+   "id": "dd014",
+   "prompt": "Name one of the seven deadly sins",
+   "answers": {
+    "greed": 5,
+    "lust": 21,
+    "envy": 37,
+    "wrath|anger": 52,
+    "pride": 68,
+    "gluttony": 84,
+    "sloth": 100
+   }
+  },
+  {
+   "id": "dd015",
+   "prompt": "Name a basic taste",
+   "answers": {
+    "sweet": 5,
+    "sour": 29,
+    "salty": 52,
+    "bitter": 76,
+    "umami|savoury|savory": 100
+   }
+  },
+  {
+   "id": "dd016",
+   "prompt": "Name a Wonder of the Ancient World",
+   "answers": {
+    "great pyramid|great pyramid of giza|pyramids": 5,
+    "hanging gardens|hanging gardens of babylon": 21,
+    "colossus of rhodes|colossus": 37,
+    "lighthouse of alexandria|pharos": 52,
+    "statue of zeus": 68,
+    "temple of artemis": 84,
+    "mausoleum at halicarnassus|mausoleum": 100
+   }
+  },
+  {
+   "id": "dd017",
+   "prompt": "Name an official language of the UN",
+   "answers": {
+    "english": 5,
+    "french": 24,
+    "spanish": 43,
+    "chinese|mandarin": 62,
+    "russian": 81,
+    "arabic": 100
+   }
+  },
+  {
+   "id": "dd018",
+   "prompt": "Name a country starting with C",
+   "answers": {
+    "canada": 5,
+    "china": 11,
+    "cuba": 16,
+    "colombia": 22,
+    "chile": 27,
+    "croatia": 33,
+    "cambodia": 39,
+    "costa rica": 44,
+    "cameroon": 50,
+    "cyprus": 55,
+    "chad": 61,
+    "czechia|czech republic": 66,
+    "congo|republic of the congo": 72,
+    "democratic republic of the congo|drc": 78,
+    "central african republic": 83,
+    "cote divoire|ivory coast": 89,
+    "comoros": 94,
+    "cape verde|cabo verde": 100
+   }
+  },
+  {
+   "id": "dd019",
+   "prompt": "Name a president on Mount Rushmore",
+   "answers": {
+    "lincoln|abraham lincoln": 5,
+    "washington|george washington": 37,
+    "jefferson|thomas jefferson": 68,
+    "roosevelt|theodore roosevelt|teddy roosevelt": 100
+   }
+  },
+  {
+   "id": "dd020",
+   "prompt": "Name an Australian state or territory",
+   "answers": {
+    "new south wales|nsw": 5,
+    "victoria": 19,
+    "queensland": 32,
+    "western australia": 46,
+    "tasmania": 59,
+    "south australia": 73,
+    "northern territory": 86,
+    "australian capital territory|act": 100
+   }
+  },
+  {
+   "id": "dd021",
+   "prompt": "Name a chess piece",
+   "answers": {
+    "pawn": 5,
+    "queen": 24,
+    "king": 43,
+    "knight": 62,
+    "rook|castle": 81,
+    "bishop": 100
+   }
+  },
+  {
+   "id": "dd022",
+   "prompt": "Name a main type of cloud",
+   "answers": {
+    "cumulus": 5,
+    "cirrus": 16,
+    "stratus": 26,
+    "cumulonimbus": 37,
+    "nimbostratus": 47,
+    "stratocumulus": 58,
+    "altocumulus": 68,
+    "altostratus": 79,
+    "cirrocumulus": 89,
+    "cirrostratus": 100
+   }
+  },
+  {
+   "id": "dd023",
+   "prompt": "Name a US state that borders Mexico",
+   "answers": {
+    "texas": 5,
+    "california": 37,
+    "arizona": 68,
+    "new mexico": 100
+   }
+  },
+  {
+   "id": "dd024",
+   "prompt": "Name a Greek Olympian god",
+   "answers": {
+    "zeus": 5,
+    "poseidon": 12,
+    "athena": 20,
+    "apollo": 27,
+    "ares": 34,
+    "aphrodite": 42,
+    "hera": 49,
+    "hermes": 56,
+    "artemis": 63,
+    "hades": 71,
+    "dionysus": 78,
+    "hephaestus": 85,
+    "demeter": 93,
+    "hestia": 100
+   }
+  },
+  {
+   "id": "dd025",
+   "prompt": "Name a country that borders China",
+   "answers": {
+    "russia": 5,
+    "india": 12,
+    "mongolia": 20,
+    "north korea": 27,
+    "vietnam": 34,
+    "pakistan": 42,
+    "nepal": 49,
+    "kazakhstan": 56,
+    "afghanistan": 63,
+    "myanmar|burma": 71,
+    "laos": 78,
+    "bhutan": 85,
+    "kyrgyzstan": 93,
+    "tajikistan": 100
+   }
+  },
+  {
+   "id": "dd026",
+   "prompt": "Name a country starting with J",
+   "answers": {
+    "japan": 5,
+    "jamaica": 52,
+    "jordan": 100
+   }
+  },
+  {
+   "id": "dd027",
+   "prompt": "Name a New England state",
+   "answers": {
+    "massachusetts": 5,
+    "maine": 24,
+    "vermont": 43,
+    "connecticut": 62,
+    "new hampshire": 81,
+    "rhode island": 100
+   }
+  },
+  {
+   "id": "dd028",
+   "prompt": "Name an alkali metal",
+   "answers": {
+    "sodium": 5,
+    "potassium": 24,
+    "lithium": 43,
+    "caesium|cesium": 62,
+    "francium": 81,
+    "rubidium": 100
+   }
+  },
+  {
+   "id": "dd029",
+   "prompt": "Name a layer of Earth's atmosphere",
+   "answers": {
+    "stratosphere": 5,
+    "troposphere": 29,
+    "mesosphere": 52,
+    "thermosphere": 76,
+    "exosphere": 100
+   }
+  },
+  {
+   "id": "dd030",
+   "prompt": "Name a section of the orchestra",
+   "answers": {
+    "strings|string": 5,
+    "percussion": 37,
+    "brass": 68,
+    "woodwind|woodwinds": 100
+   }
+  },
+  {
+   "id": "dd031",
+   "prompt": "Name a halogen",
+   "answers": {
+    "chlorine": 5,
+    "fluorine": 24,
+    "iodine": 43,
+    "bromine": 62,
+    "astatine": 81,
+    "tennessine": 100
+   }
+  },
+  {
+   "id": "dd032",
+   "prompt": "Name one of Japan's four main islands",
+   "answers": {
+    "honshu": 5,
+    "hokkaido": 37,
+    "kyushu": 68,
+    "shikoku": 100
+   }
+  },
+  {
+   "id": "dd033",
+   "prompt": "Name a G7 country",
+   "answers": {
+    "usa|united states|us|america": 5,
+    "japan": 21,
+    "germany": 37,
+    "uk|united kingdom|britain": 52,
+    "france": 68,
+    "canada": 84,
+    "italy": 100
+   }
+  },
+  {
+   "id": "dd034",
+   "prompt": "Name a state of matter",
+   "answers": {
+    "solid": 5,
+    "liquid": 29,
+    "gas": 52,
+    "plasma": 76,
+    "bose einstein condensate": 100
+   }
+  },
+  {
+   "id": "dd035",
+   "prompt": "Name a type of adult human tooth",
+   "answers": {
+    "molar": 5,
+    "incisor": 37,
+    "canine": 68,
+    "premolar": 100
+   }
+  },
+  {
+   "id": "dd036",
+   "prompt": "Name an Olympic ring colour",
+   "answers": {
+    "blue": 5,
+    "red": 29,
+    "yellow": 52,
+    "green": 76,
+    "black": 100
+   }
+  },
+  {
+   "id": "dd037",
+   "prompt": "Name an ocean",
+   "answers": {
+    "pacific": 5,
+    "atlantic": 29,
+    "indian": 52,
+    "arctic": 76,
+    "southern|antarctic": 100
+   }
+  },
+  {
+   "id": "dd038",
+   "prompt": "Name a continent",
+   "answers": {
+    "africa": 5,
+    "europe": 21,
+    "asia": 37,
+    "north america": 52,
+    "south america": 68,
+    "australia|oceania": 84,
+    "antarctica": 100
+   }
+  },
+  {
+   "id": "dd039",
+   "prompt": "Name a letter used as a Roman numeral",
+   "answers": {
+    "x": 5,
+    "v": 21,
+    "i": 37,
+    "c": 52,
+    "l": 68,
+    "m": 84,
+    "d": 100
+   }
+  },
+  {
+   "id": "dd040",
+   "prompt": "Name a stage of mitosis",
+   "answers": {
+    "metaphase": 5,
+    "prophase": 29,
+    "anaphase": 52,
+    "telophase": 76,
+    "prometaphase": 100
+   }
+  },
+  {
+   "id": "dd041",
+   "prompt": "Name a country starting with M",
+   "answers": {
+    "mexico": 5,
+    "morocco": 11,
+    "malaysia": 16,
+    "madagascar": 22,
+    "mongolia": 27,
+    "monaco": 33,
+    "malta": 39,
+    "mali": 44,
+    "myanmar": 50,
+    "maldives": 55,
+    "mozambique": 61,
+    "montenegro": 66,
+    "moldova": 72,
+    "mauritius": 78,
+    "malawi": 83,
+    "mauritania": 89,
+    "micronesia": 94,
+    "marshall islands": 100
+   }
+  },
+  {
+   "id": "dd042",
+   "prompt": "Name a wife of Henry VIII",
+   "answers": {
+    "anne boleyn": 5,
+    "catherine of aragon": 24,
+    "jane seymour": 43,
+    "anne of cleves": 62,
+    "catherine howard": 81,
+    "catherine parr": 100
+   }
+  },
+  {
+   "id": "dd043",
+   "prompt": "Name a Central American country",
+   "answers": {
+    "panama": 5,
+    "costa rica": 21,
+    "guatemala": 37,
+    "honduras": 52,
+    "nicaragua": 68,
+    "el salvador": 84,
+    "belize": 100
+   }
+  },
+  {
+   "id": "dd044",
+   "prompt": "Name an ASEAN member",
+   "answers": {
+    "thailand": 5,
+    "vietnam": 14,
+    "indonesia": 24,
+    "singapore": 34,
+    "malaysia": 43,
+    "philippines": 52,
+    "cambodia": 62,
+    "laos": 72,
+    "myanmar|burma": 81,
+    "brunei": 90,
+    "east timor|timor leste|timorleste": 100
+   }
+  },
+  {
+   "id": "dd045",
+   "prompt": "Name a Greek letter",
+   "answers": {
+    "alpha": 5,
+    "beta": 9,
+    "delta": 13,
+    "omega": 17,
+    "pi": 22,
+    "gamma": 26,
+    "sigma": 30,
+    "theta": 34,
+    "lambda": 38,
+    "epsilon": 42,
+    "mu": 46,
+    "phi": 50,
+    "zeta": 55,
+    "psi": 59,
+    "kappa": 63,
+    "tau": 67,
+    "rho": 71,
+    "eta": 75,
+    "chi": 79,
+    "iota": 83,
+    "nu": 88,
+    "xi": 92,
+    "omicron": 96,
+    "upsilon": 100
+   }
+  },
+  {
+   "id": "dd046",
+   "prompt": "Name a zodiac sign",
+   "answers": {
+    "leo": 5,
+    "scorpio": 14,
+    "aries": 22,
+    "gemini": 31,
+    "cancer": 40,
+    "virgo": 48,
+    "libra": 57,
+    "taurus": 65,
+    "pisces": 74,
+    "capricorn": 83,
+    "aquarius": 91,
+    "sagittarius": 100
+   }
+  },
+  {
+   "id": "dd047",
+   "prompt": "Name a main Hawaiian island",
+   "answers": {
+    "oahu": 5,
+    "maui": 19,
+    "hawaii|big island": 32,
+    "kauai": 46,
+    "molokai": 59,
+    "lanai": 73,
+    "niihau": 86,
+    "kahoolawe": 100
+   }
+  },
+  {
+   "id": "dd048",
+   "prompt": "Name a Canadian province",
+   "answers": {
+    "ontario": 5,
+    "quebec": 16,
+    "british columbia": 26,
+    "alberta": 37,
+    "manitoba": 47,
+    "nova scotia": 58,
+    "saskatchewan": 68,
+    "new brunswick": 79,
+    "newfoundland|newfoundland and labrador": 89,
+    "prince edward island|pei": 100
+   }
+  },
+  {
+   "id": "dd049",
+   "prompt": "Name a country that borders France",
+   "answers": {
+    "spain": 5,
+    "italy": 16,
+    "germany": 26,
+    "belgium": 37,
+    "switzerland": 47,
+    "luxembourg": 58,
+    "monaco": 68,
+    "andorra": 79,
+    "brazil": 89,
+    "suriname": 100
+   }
+  }
+ ]
+}

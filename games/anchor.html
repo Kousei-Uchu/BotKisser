@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Arcade</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));font:700 17px ui-rounded,"Nunito",system-ui,sans-serif;color:#fff7ec;text-align:center;background:radial-gradient(circle at 50% 0,#7a43c4,#3d1d73 45%,#1c0d38) fixed}
+main{max-width:30rem;margin:auto}h1{font-size:2.4rem;margin:.2em;text-shadow:0 5px 0 #0006}
+#chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+button,input{font:inherit;border:0;border-radius:14px;padding:14px 6px;background:#fff7ec;color:#2b1650;box-shadow:0 5px 0 #b9a58c;overflow-wrap:anywhere}
+button{cursor:pointer;transition:.1s}button:active{translate:0 4px;box-shadow:none}button.on{background:#ffae1f;scale:1.05}
+input{width:100%;margin-top:14px;text-align:center}#go{width:100%;margin-top:16px;background:#12b886;color:#fff;box-shadow:0 5px 0 #0b7d5a}
+#log p{background:#0004;border-radius:12px;padding:10px;margin:8px 0;animation:in .35s}@keyframes in{from{scale:.7;opacity:0}}
+.shake{animation:shake .35s}@keyframes shake{25%{translate:-10px}75%{translate:10px}}[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<main><h1 id=h>…</h1><p id=q></p><p id=clock></p><div id=chips></div><input id=a autocomplete=off hidden><p id=msg aria-live=polite></p><div id=log></div><button id=go hidden></button></main>
+<script>
+let st,picked=new Set,end=0,busy=false;
+async function send(action,body={}){if(busy)return;busy=true;
+ try{const r=await parent.api(action,body);st=r;draw();if(r.error){msg.textContent=r.error;q.className="";void q.offsetWidth;q.className="shake"}else if(action=="move"){a.value="";picked.clear();draw()}}
+ catch(e){msg.textContent=e.message}busy=false}
+function draw(){h.textContent=st.title;q.textContent=st.text;msg.textContent=st.done?`Finished. Score: ${st.score}`:"";
+ end=st.left!=null&&!st.done?Date.now()+st.left*1000:0;if(!end)clock.textContent="";
+ chips.replaceChildren(...(st.chips||[]).map(w=>{const b=document.createElement("button");b.textContent=w;b.className=picked.has(w)?"on":"";
+  b.onclick=()=>{if(st.pick){picked.has(w)?picked.delete(w):picked.size<st.pick&&picked.add(w);draw()}else{a.value+=w.toLowerCase();a.focus()}};return b}));
+ log.replaceChildren(...st.log.map(x=>Object.assign(document.createElement("p"),{textContent:x})));
+ a.hidden=!st.input||st.done;go.hidden=st.done&&st.mode!="solo";go.textContent=st.done?"Play again":"Submit";if(!a.hidden)a.focus()}
+go.onclick=()=>st.done?send("next",{fresh:true}):send("move",{value:st.pick?[...picked].join("|"):a.value});
+a.onkeydown=e=>{if(e.key=="Enter"&&!e.repeat){e.preventDefault();e.stopPropagation();go.click()}};
+onkeydown=e=>{if(e.key=="Enter"&&!e.repeat&&e.target==document.body&&!go.hidden)go.click()};
+setInterval(()=>{if(!end)return;const left=Math.ceil((end-Date.now())/1000);clock.textContent=Math.max(0,left)+" s";if(left<0){end=0;send("next")}},200);
+send("next");
+</script>

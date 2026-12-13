@@ -1,0 +1,4 @@
+button,input{border-radius:var(--r,14px)}#go{background:var(--a);color:#101426;box-shadow:0 5px 0 #0006}h1{color:var(--a)}
+:root{--a:#5fe0d0}
+body{background:radial-gradient(circle at 50% 0,#167d8c,#0b3550 70%,#0b0e18) fixed}
+#chips button{aspect-ratio:1.25;font-size:.85rem;text-transform:uppercase}#log p{background:#12867a}

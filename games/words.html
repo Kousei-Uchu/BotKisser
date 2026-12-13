@@ -1,0 +1,77 @@
+<!doctype html>
+<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Words</title>
+<style>
+:root{--ink:#2b1650;--face:#fff7ec;--g:#12b886;--y:#ffae1f;--x:#6d5a91}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));overflow:hidden;user-select:none;color:var(--face);text-align:center;
+ font:700 16px ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif;background:radial-gradient(circle at 50% 0,#7a43c4,#3d1d73 45%,#1c0d38)}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(#fff2 1.5px,transparent 2px) 0 0/26px 26px}
+header{display:flex;gap:4px}header i{width:34px;height:36px;display:grid;place-items:center;border-radius:9px;font-size:22px;font-weight:900;text-transform:uppercase;font-style:normal;color:var(--ink);background:var(--face);box-shadow:0 4px 0 #0006;rotate:-6deg}
+header i:nth-child(even){rotate:5deg;background:var(--y)}header i:nth-child(3){background:var(--g)}
+#lens{display:flex;gap:4px;padding:4px;border-radius:99px;background:#0004}#lens span{padding:6px 14px}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}button:focus-visible{outline:3px solid #fff}
+#lens button{width:38px;height:32px;border-radius:99px;background:none}#lens button.on{background:var(--face);color:var(--ink)}
+#stage{flex:1;min-height:0;display:grid;place-content:center}
+#grid{display:grid;gap:6px;padding:12px;border-radius:22px;background:#0003;box-shadow:inset 0 3px 12px #0005}
+.row{display:flex;gap:6px}
+.t{width:var(--c);height:var(--c);display:grid;place-items:center;border-radius:22%;font-size:calc(var(--c)*.56);font-weight:900;text-transform:uppercase;background:#ffffff14;box-shadow:inset 0 0 0 2px #ffffff2e}
+.t.full{background:var(--face);color:var(--ink);box-shadow:0 5px 0 #b9a58c;translate:0 -3px}
+.pop{animation:pop .18s}@keyframes pop{50%{scale:1.14}}
+.t.g,.t.y,.t.x{background:var(--k);color:#fff;box-shadow:0 5px 0 color-mix(in srgb,var(--k),#000 35%);translate:0 -3px;text-shadow:0 2px 0 #0004}
+.g{--k:var(--g)}.y{--k:var(--y)}.x{--k:var(--x)}
+.rev{animation:flip .6s both}@keyframes flip{0%,49%{background:var(--face);color:var(--ink);text-shadow:none;box-shadow:0 5px 0 #b9a58c}0%{transform:none}49%,50%{transform:rotateX(90deg)}100%{transform:none}}
+.win .t{animation:hop .7s both}@keyframes hop{30%{translate:0 -22px;rotate:-8deg}60%{translate:0 2px}}
+.shake{animation:shake .4s}@keyframes shake{20%,60%{translate:-9px}40%,80%{translate:9px}}
+#keys,#card{width:100%;max-width:520px}#keys div{display:flex;gap:5px;justify-content:center;margin-top:9px}
+#keys button{flex:1;height:50px;padding:0;border-radius:10px;font-size:18px;font-weight:900;text-transform:uppercase;background:var(--face);color:var(--ink);box-shadow:0 4px 0 #b9a58c}
+#keys button:active{translate:0 3px;box-shadow:0 1px 0 #b9a58c}#keys .wide{flex:1.6;background:#c9b6ff}
+#keys .g,#keys .y,#keys .x{background:var(--k);color:#fff;box-shadow:0 4px 0 color-mix(in srgb,var(--k),#000 35%)}#keys .x{opacity:.55}
+#card{padding:16px;border-radius:24px;background:var(--face);color:var(--ink);box-shadow:0 8px 0 #0005;animation:up .5s cubic-bezier(.2,1.5,.4,1)}@keyframes up{from{translate:0 120%}}
+#card h2{margin:0;font-size:26px}#card p{margin:8px 0;font-weight:500;max-height:18vh;overflow:auto}
+#card button{width:100%;padding:12px;border-radius:14px;background:var(--g);color:#fff;box-shadow:0 5px 0 #0b7d5a}
+#toast{position:fixed;top:112px;left:50%;translate:-50%;padding:10px 18px;border-radius:99px;background:var(--face);color:var(--ink);white-space:nowrap;box-shadow:0 6px 20px #0007;transition:.2s;pointer-events:none;opacity:0}#toast.on{opacity:1}
+.bit{position:fixed;top:-12px;width:9px;height:15px;border-radius:3px;pointer-events:none;animation:fall 2.2s ease-in forwards}@keyframes fall{to{translate:var(--dx) 105vh;rotate:720deg}}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-delay:0s!important}.bit{display:none}}
+</style>
+<header><i>w</i><i>o</i><i>r</i><i>d</i><i>s</i></header>
+<div id=lens><span>Loading…</span></div>
+<div id=stage><div id=grid></div></div>
+<div id=keys></div><div id=card hidden></div><div id=toast role=status></div>
+<script>
+let st,typed="",len=5,busy=false,timer;
+const call=(x,b)=>(window.api||parent.api)(x,b);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function say(x,ms=1600){toast.textContent=x;toast.className="on";clearTimeout(timer);timer=setTimeout(()=>toast.className="",ms)}
+function fail(){lens.innerHTML="<span>Couldn’t load</span>";grid.innerHTML="";keys.hidden=true;card.hidden=false;card.innerHTML="<h2>Couldn’t load the word</h2><p>Check your connection, then try again.</p><button id=retry>Try again</button>"}
+const line=()=>grid.children[st.guesses.length];
+function size(){const n=st.length;document.body.style.setProperty("--c",Math.max(26,Math.min(64,(Math.min(innerWidth,520)-44)/n-6,(innerHeight-340)/6-6))+"px")}
+function tile(ch,c){return`<div class="t ${c||(ch?"full":"")}">${ch}</div>`}
+function board(){size();let h="";for(let i=0;i<6;i++){const g=st.guesses[i];h+="<div class=row>"+Array.from({length:st.length},(_,j)=>tile(g?g[0][j]:"",g?g[1][j]:"")).join("")+"</div>"}grid.innerHTML=h}
+function keyboard(){const seen={};for(const[w,m]of st.guesses)[...w].forEach((ch,j)=>{if(!seen[ch]||"xyg".indexOf(m[j])>"xyg".indexOf(seen[ch]))seen[ch]=m[j]});
+ keys.innerHTML=["qwertyuiop","asdfghjkl","+zxcvbnm-"].map(r=>"<div>"+[...r].map(k=>`<button data-k="${k=="+"?"Enter":k=="-"?"Backspace":k}" class="${"+-".includes(k)?"wide":seen[k]||""}">${k=="+"?"⏎":k=="-"?"⌫":k}</button>`).join("")+"</div>").join("")}
+function picker(){lens.innerHTML=st.mode=="solo"?[3,4,5,6,7,8].map(x=>`<button data-n=${x} class="${x==st.length?"on":""}" aria-label="${x} letters">${x}</button>`).join(""):"<span>Today’s five-letter challenge</span>"}
+function result(){keys.hidden=st.done;card.hidden=!st.done;if(!st.done)return;
+ const praise=["Unreal!","Brilliant!","Splendid!","Nicely done","Solid solve","Phew!"][st.guesses.length-1];
+ card.innerHTML=`<h2>${st.won?praise:"It was "+st.answer.toUpperCase()}</h2><p><b>${st.answer}</b> ${st.definition||""}</p>`+(st.mode=="solo"?"<button id=next>Next word (Enter)</button>":"<p>A new word arrives tomorrow.</p>")}
+function party(){for(let i=0;i<80;i++){const e=document.createElement("i");e.className="bit";e.style.cssText=`left:${Math.random()*100}vw;background:${["#12b886","#ffae1f","#ff6b9d","#c9b6ff","#fff"][i%5]};--dx:${Math.random()*200-100}px;animation-delay:${Math.random()*.5}s`;document.body.append(e);setTimeout(()=>e.remove(),3000)}}
+async function send(action,body={}){if(busy)return;busy=true;
+ try{const r=await call(action,{...body,length:len});
+  if(r.error){say(r.error);const l=line();l.classList.remove("shake");void l.offsetWidth;l.classList.add("shake")}
+  else{const fresh=action=="guess"&&r.guesses.length;st=r;len=r.length;typed="";
+   if(fresh){const i=r.guesses.length-1,l=grid.children[i];[...l.children].forEach((e,j)=>{e.className="t rev "+r.guesses[i][1][j];e.style.animationDelay=j*.25+"s"});
+    await wait(600+len*250);if(r.won){l.className="row win";[...l.children].forEach((e,j)=>{e.className="t "+r.guesses[i][1][j];e.style.animationDelay=j*.1+"s"});party();await wait(900)}}
+   else{board();picker()}
+   keyboard();result()}}
+ catch(e){say(e.message,4000);if(!st)fail()}busy=false}
+function key(k){if(!st||busy)return;
+ if(st.done){if(k=="Enter"&&st.mode=="solo")send("next");return}
+ if(k=="Enter"){if(typed.length==len)send("guess",{guess:typed});else{say("Not enough letters");const l=line();l.classList.remove("shake");void l.offsetWidth;l.classList.add("shake")}return}
+ let i;if(k=="Backspace"&&typed){typed=typed.slice(0,-1);i=typed.length}else if(/^[a-z]$/i.test(k)&&typed.length<len){i=typed.length;typed+=k.toLowerCase()}else return;
+ const e=line().children[i],ch=typed[i]||"";e.textContent=ch;e.className="t"+(ch?" full pop":"")}
+onkeydown=e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.repeat&&e.key=="Enter")return;if(e.key=="Enter")e.preventDefault();key(e.key)};
+onclick=e=>{const b=e.target.closest("button");if(!b)return;b.blur();if(b.dataset.k)key(b.dataset.k);else if(b.dataset.n){if(!busy){len=+b.dataset.n;send("next")}}else if(b.id=="next"||b.id=="retry")send("next")};
+onresize=()=>st&&size();
+send("next");
+</script>
