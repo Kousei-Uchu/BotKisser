@@ -73,18 +73,21 @@ async function open(g,mode,day){
  document.body.replaceChildren(nav,frame,panel);
  let seen=false;try{seen=localStorage.getItem("seen-"+g.slug);localStorage.setItem("seen-"+g.slug,1)}catch{}
  seen?start():tutorial("Let’s play")}
-async function debrief(){
- const r=await api("debrief"),f=el("iframe","",{src:r.url,allow:"autoplay"});
- // before the release the frame is a countdown page: it asks what time it is, and only the server's answer opens more
- if(r.teaser)addEventListener("message",async e=>{if(e.source!==f.contentWindow||e.origin!==location.origin||e.data!=="countdown?")return;
-  try{f.contentWindow.postMessage(await api("debrief"),location.origin)}catch{}});
- document.body.replaceChildren(f)}
+let dframe=null;
+// Before the release, show Hearthwild until members finish it, then use the server-controlled countdown.
+addEventListener("message",async e=>{if(!dframe||e.source!==dframe.contentWindow||e.origin!==location.origin)return;
+ try{if(e.data==="countdown?")dframe.contentWindow.postMessage(await api("debrief",{go:"countdown"}),location.origin);
+  else if(e.data&&e.data.winter)await debrief(e.data.winter)}catch{}});
+async function debrief(go){
+ const r=await api("debrief",go?{go}:{}),src=r.winter?r.url+"?s="+encodeURIComponent(window.SESS):r.url;
+ dframe=el("iframe","",{src,allow:"autoplay"});
+ document.body.replaceChildren(dframe)}
 async function start(){
  await sdk.ready();
  const {code}=await sdk.commands.authorize({client_id:id,response_type:"code",prompt:"none",scope:["identify","guilds"]});
  const s=await post("/api/login",{code,guild:sdk.guildId,channel:sdk.channelId});
  await sdk.commands.authenticate({access_token:s.access_token});
- window.api=(action,body={})=>post("/api/"+action,{...body,session:s.session});
+ window.SESS=s.session;window.api=(action,body={})=>post("/api/"+action,{...body,session:s.session});
  if(s.game==="debrief")return debrief();
  if(!s.game)return lobby();
  const {games}=await api("lobby");await open(games.find(g=>g.slug==s.game),s.mode)}

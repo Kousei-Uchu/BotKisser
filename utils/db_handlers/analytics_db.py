@@ -1,24 +1,88 @@
 import asyncio
 import datetime
+import json
+import logging
+import re
+from enum import Enum
+from typing import Any
 
 from utils.sql_handler import SQLHandler
+
+
+logger = logging.getLogger(__name__)
+_EVENT_FIELDS = (
+    "id", "name", "display_name", "global_name", "mention", "content",
+    "created_at", "edited_at", "joined_at", "guild_id", "channel_id",
+    "user_id", "member_id", "target_id", "message_id", "type", "status",
+    "title", "description", "topic", "nsfw", "slowmode_delay", "bitrate",
+    "user_limit", "position", "colour", "mentionable", "hoist", "reason",
+    "url", "filename", "size", "content_type", "height", "width", "flags",
+    "pinned", "jump_url", "webhook_id", "author", "user", "member",
+    "channel", "guild", "target", "role", "roles", "attachments", "embeds",
+    "emoji", "reaction", "activity", "activities", "permissions",
+    "overwrites", "before", "after", "data", "options", "values",
+)
+_SENSITIVE_EVENT_KEY = re.compile(r"(token|secret|password|credential|session.?id|authorization)", re.I)
+
+
+def _serialize_event_value(value: Any, depth: int = 0) -> Any:
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, datetime.datetime):
+        return value.isoformat()
+    if isinstance(value, Enum):
+        return value.name
+    if depth >= 3:
+        identifier = getattr(value, "id", None)
+        return {"id": str(identifier)} if identifier is not None else str(value)
+    if isinstance(value, dict):
+        return {
+            str(key): _serialize_event_value(item, depth + 1)
+            for key, item in value.items()
+            if not _SENSITIVE_EVENT_KEY.search(str(key))
+        }
+    if isinstance(value, (list, tuple, set)):
+        return [_serialize_event_value(item, depth + 1) for item in value]
+
+    to_dict = getattr(value, "to_dict", None)
+    if callable(to_dict):
+        converted = to_dict()
+        if isinstance(converted, dict):
+            return _serialize_event_value(converted, depth + 1)
+
+    result = {}
+    for field in _EVENT_FIELDS:
+        if _SENSITIVE_EVENT_KEY.search(field):
+            continue
+        try:
+            item = getattr(value, field)
+        except AttributeError:
+            continue
+        if item is not None and not callable(item):
+            result[field] = _serialize_event_value(item, depth + 1)
+    if not result:
+        identifier = getattr(value, "id", None)
+        return {"id": str(identifier)} if identifier is not None else str(value)
+    result["object_type"] = type(value).__name__
+    return result
 
 
 class AnalyticsDB:
 
     FLUSH_INTERVAL = 5
 
-    def __init__(self):
-        self.db = SQLHandler("data/analytics.db")
+    def __init__(self, db_path="data/analytics.db"):
+        self.db = SQLHandler(db_path)
 
         self.message_buffer = []
         self.status_buffer  = []
         self.game_buffer    = []
+        self.event_buffer   = []
 
         self._init_tables()
         self._init_indexes()
 
-        asyncio.create_task(self._flush_worker())
+        self.flush_task = asyncio.create_task(self._flush_worker())
 
     # ------------------------
     # TABLES
@@ -85,6 +149,18 @@ class AnalyticsDB:
             PRIMARY KEY (guild_id, user_id, game)
         )
         """)
+        self.db.execute("""
+        CREATE TABLE IF NOT EXISTS event_log (
+            event_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+            guild_id   TEXT,
+            event_type TEXT NOT NULL,
+            occurred_at TEXT NOT NULL,
+            actor_id   TEXT,
+            target_id  TEXT,
+            channel_id TEXT,
+            payload_json TEXT NOT NULL
+        )
+        """)
         # SQLHandler.execute() already commits; no extra commit() needed
 
     # ------------------------
@@ -96,6 +172,8 @@ class AnalyticsDB:
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_users_last_active ON users(last_active)")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_channel_activity  ON channel_activity(channel_id)")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_games             ON games(game)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_event_log_guild_event ON event_log(guild_id, event_id)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_event_log_type_event ON event_log(event_type, event_id)")
 
     # ------------------------
     # QUEUE METHODS
@@ -127,6 +205,62 @@ class AnalyticsDB:
             "game":  game
         })
 
+    def queue_event(self, event_type, args, kwargs=None):
+        values = [_serialize_event_value(value) for value in args]
+        if kwargs:
+            values.append(_serialize_event_value(kwargs))
+        payload = json.dumps(values, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        guild_id = None
+        actor_id = None
+        target_id = None
+        channel_id = None
+        for value in values:
+            if not isinstance(value, dict):
+                continue
+            guild = value.get("guild")
+            channel = value.get("channel")
+            guild_data = guild if isinstance(guild, dict) else {}
+            channel_data = channel if isinstance(channel, dict) else {}
+            guild_id = guild_id or value.get("guild_id") or guild_data.get("id")
+            channel_id = channel_id or value.get("channel_id") or channel_data.get("id")
+            actor = value.get("author") or value.get("user") or value.get("member")
+            actor_id = actor_id or value.get("user_id") or (actor.get("id") if isinstance(actor, dict) else None)
+            target = value.get("target") or value.get("member") or value.get("user")
+            target_id = target_id or value.get("target_id") or (target.get("id") if isinstance(target, dict) else None)
+        if guild_id is None and str(event_type).startswith("guild_") and values:
+            first = values[0]
+            if isinstance(first, dict):
+                guild_id = first.get("id")
+        self.event_buffer.append({
+            "guild_id": str(guild_id) if guild_id is not None else None,
+            "event_type": str(event_type),
+            "occurred_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "actor_id": str(actor_id) if actor_id is not None else None,
+            "target_id": str(target_id) if target_id is not None else None,
+            "channel_id": str(channel_id) if channel_id is not None else None,
+            "payload_json": payload,
+        })
+
+    def attach_dispatch_logger(self, bot):
+        bot._dashboard_event_journal = self
+        if getattr(bot, "_dashboard_event_dispatch_installed", False):
+            return
+
+        original_dispatch = bot.dispatch
+
+        def dispatch_with_event_log(event, *args, **kwargs):
+            original_dispatch(event, *args, **kwargs)
+            journal = getattr(bot, "_dashboard_event_journal", None)
+            if journal is None:
+                return
+            try:
+                journal.queue_event(event, args, kwargs)
+            except Exception:
+                logger.exception("Could not serialize Discord event %s for the event journal.", event)
+
+        bot.dispatch = dispatch_with_event_log
+        bot._dashboard_event_dispatch_installed = True
+
     # ------------------------
     # FLUSH WORKER
     # ------------------------
@@ -137,16 +271,18 @@ class AnalyticsDB:
             await self.flush()
 
     async def flush(self):
-        if not self.message_buffer and not self.status_buffer and not self.game_buffer:
+        if not self.message_buffer and not self.status_buffer and not self.game_buffer and not self.event_buffer:
             return
 
         # Drain buffers atomically so new events can keep arriving
         messages = self.message_buffer[:]
         statuses = self.status_buffer[:]
         games    = self.game_buffer[:]
+        events   = self.event_buffer[:]
         self.message_buffer.clear()
         self.status_buffer.clear()
         self.game_buffer.clear()
+        self.event_buffer.clear()
 
         for event in messages:
             guild     = event["guild"]
@@ -199,6 +335,25 @@ class AnalyticsDB:
             DO UPDATE SET count = count + 1
             """, (event["guild"], event["user"], event["game"]))
 
+        if events:
+            self.db.executemany(
+                """INSERT INTO event_log
+                   (guild_id, event_type, occurred_at, actor_id, target_id, channel_id, payload_json)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                [
+                    (
+                        event["guild_id"],
+                        event["event_type"],
+                        event["occurred_at"],
+                        event["actor_id"],
+                        event["target_id"],
+                        event["channel_id"],
+                        event["payload_json"],
+                    )
+                    for event in events
+                ],
+            )
+
         # SQLHandler commits on each execute(); nothing extra needed here
 
     # ------------------------
@@ -247,6 +402,14 @@ class AnalyticsDB:
         ORDER BY count DESC
         LIMIT 1
         """, (guild_id,))
+
+    async def close(self):
+        self.flush_task.cancel()
+        try:
+            await self.flush_task
+        except asyncio.CancelledError:
+            await self.flush()
+        self.db.close()
 
     def cleanup_status_changes(self, days=30):
         cutoff = (datetime.datetime.utcnow() - datetime.timedelta(days=days)).isoformat()

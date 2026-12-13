@@ -17,7 +17,9 @@ def sh(*cmd, text=None, check=True):
     return r
 
 def debrief_settings(old):
-    """config.json -> "debrief": {"release_at": "2026-12-25 00:00", "debug_user_ids": ["123..."]}
+    """config.json -> "debrief": {"release_at": "2026-12-25 00:00", "winter_start": "2026-12-13",
+    "winter": true, "debug_user_ids": ["123..."]}. winter_start is the Sydney date lantern 1 wakes;
+    "winter": false switches the Hearthwild gate off.
     release_at is Australia/Sydney wall-clock time; "" means open now. It must be there, so that a missing
     or mistyped setting stops the deploy instead of giving the surprise away."""
     try:
@@ -34,6 +36,7 @@ def debrief_settings(old):
     else:
         print("Debrief release_at is empty: open to everyone now")
     return {"release": release, "debug_ids": [str(x) for x in cfg.get("debug_user_ids", [])],
+            "winter": cfg.get("winter", True) is not False, "winter_start": str(cfg.get("winter_start") or "2026-12-13"),
             "debug_key": str(cfg.get("debug_key") or old.get("debug_key") or secrets.token_urlsafe(9))}
 
 def test_link():
@@ -90,9 +93,19 @@ def stage_debrief():
     save("debrief", {"pages": pages, "base": base, **settings})
     print(f"Debrief staged: {len(pages)} personal pages")
 
+def stage_winter():
+    """Publish the redacted Hearthwild page and keep its answers in Redis."""
+    from utils.arcade import winter
+    from utils.arcade.store import save
+    page, secret = winter.build(Path("winter/source.html").read_text(encoding="utf-8"))
+    (SITE / "winter").mkdir(parents=True, exist_ok=True)
+    (SITE / "winter/hearthwild.html").write_text(page, encoding="utf-8")
+    save("winter", secret)
+    print("Hearthwild staged")
+
 def main():
     name = os.getenv("VERCEL_PROJECT", "den-arcade")
-    for d in ("cogs", "utils", "games", "api", "debrief"):
+    for d in ("cogs", "utils", "games", "api", "debrief", "winter"):
         shutil.rmtree(SITE / d, ignore_errors=True)
     # only arcade files are staged: never .env or the rest of the bot
     paths = ["cogs/arcade.py", *map(str, Path("utils/arcade").glob("*.py")), *map(str, Path("games").glob("*.*"))]
@@ -106,6 +119,7 @@ def main():
         (SITE / rel).write_text(data)
     (SITE / "debrief").mkdir(exist_ok=True)
     stage_debrief()
+    stage_winter()
     if not (SITE / ".vercel").exists():
         sh("vercel", "project", "add", name, check=False)
         sh("vercel", "link", "--yes", "--project", name)

@@ -1,0 +1,1708 @@
+(() => {
+  "use strict";
+
+  const csrf = document.querySelector('meta[name="csrf-token"]').content;
+  const guildSelect = document.getElementById("guild-select");
+  const pageTitles = {
+    overview: ["Overview", "A clear view of your community and the things that need you."],
+    members: ["Members", "Find people and manage roles without chasing IDs."],
+    analytics: ["Analytics", "Understand the activity BotKisser has recorded."],
+    events: ["Event journal", "Search detailed Discord events and dashboard-managed actions."],
+    winter: ["Winter Signal", "See each member’s lantern progress in Hearthwild."],
+    debrief: ["Debrief progress", "See how far each member has read the server and personal stories."],
+    moderation: ["Moderation", "Review cases and keep the server safe."],
+    tickets: ["Tickets", "Keep support conversations moving."],
+    stickies: ["Sticky messages", "Manage messages that stay visible in active channels."],
+    fireboard: ["Fireboard", "Review highlighted messages and contributor rankings."],
+    leveling: ["Leveling", "Inspect and manage community XP and leaderboards."],
+    commands: ["Commands & features", "Browse every command loaded by BotKisser."],
+    logs: ["Runtime logs", "Search recent output and troubleshoot the bot."],
+    config: ["Bot settings", "Tune features, channels and roles."],
+  };
+  const state = {
+    guilds: [],
+    members: [],
+    membersById: new Map(),
+    assignableRoles: [],
+    selectedMember: null,
+    moderationCases: [],
+    warnings: [],
+    auditEntries: [],
+    bans: [],
+    tickets: [],
+    ticketFilter: "open",
+    closingTicket: null,
+    logLines: [],
+    configDraft: null,
+    configRawMode: false,
+    configResources: { roles: [], channels: [] },
+    analyticsOffset: 0,
+    analyticsRows: [],
+    analyticsTotal: 0,
+    levelingOffset: 0,
+    levelingRows: [],
+    levelingTotal: 0,
+    fireboardEntries: [],
+    stickies: [],
+    commands: [],
+    events: [],
+    winterMembers: [],
+    debriefMembers: [],
+    eventBefore: null,
+    eventNextBefore: null,
+    eventPrevious: [],
+  };
+  let toastTimer;
+  let memberSearchTimer;
+  let actionSearchTimer;
+  let logRefreshTimer;
+  let analyticsSearchTimer;
+  let eventSearchTimer;
+  let levelingSearchTimer;
+
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[char]);
+  }
+
+  function showToast(message, isError = false) {
+    const toast = document.getElementById("toast");
+    toast.textContent = message;
+    toast.classList.toggle("error", isError);
+    toast.classList.add("show");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => toast.classList.remove("show"), 3600);
+  }
+
+  function showPageError(message) {
+    const error = document.getElementById("page-error");
+    error.textContent = message;
+    error.hidden = false;
+  }
+
+  function clearPageError() {
+    const error = document.getElementById("page-error");
+    error.textContent = "";
+    error.hidden = true;
+  }
+
+  async function api(path, options = {}) {
+    const headers = { Accept: "application/json", ...(options.headers || {}) };
+    if (options.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      headers["X-CSRF-Token"] = csrf;
+    }
+    let response;
+    try {
+      response = await fetch(path, { ...options, headers, credentials: "same-origin" });
+    } catch {
+      throw new Error("Could not reach the dashboard server. Check that the bot is running.");
+    }
+    if (response.status === 401) {
+      window.location.assign("/login");
+      throw new Error("Your admin session ended. Sign in again.");
+    }
+    const isJson = response.headers.get("content-type")?.includes("application/json");
+    const result = isJson
+      ? await response.json()
+      : { error: `Dashboard request failed (${response.status}).` };
+    if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
+    return result;
+  }
+
+  function currentGuild() {
+    return guildSelect.value || "";
+  }
+
+  function guildQuery() {
+    return `guild_id=${encodeURIComponent(currentGuild())}`;
+  }
+
+  function formatNumber(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number.toLocaleString() : "—";
+  }
+
+  function formatDate(value, options = {}) {
+    if (!value) return "Date unavailable";
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return String(value);
+    return new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      ...options,
+    }).format(parsed);
+  }
+
+  function initials(name) {
+    const parts = String(name || "?").trim().split(/\s+/).slice(0, 2);
+    return parts.map((part) => part.slice(0, 1)).join("").toUpperCase() || "?";
+  }
+
+  function memberAvatar(member, className = "avatar") {
+    const name = member.display_name || member.name || "Member";
+    return member.avatar_url
+      ? `<img class="${className} avatar-image" src="${escapeHtml(member.avatar_url)}" alt="${escapeHtml(name)}" loading="lazy" referrerpolicy="no-referrer">`
+      : `<span class="${className} ${member.bot ? "bot" : ""}">${escapeHtml(initials(name))}</span>`;
+  }
+
+  function renderEmpty(message, className = "empty-state") {
+    return `<div class="${className}">${escapeHtml(message)}</div>`;
+  }
+
+  function metricCards(items) {
+    const tones = ["", "violet", "amber", "blue"];
+    return items.map((item, index) => `
+      <article class="metric-card">
+        <div class="metric-topline">
+          <span class="metric-label">${escapeHtml(item.label)}</span>
+          <span class="metric-icon ${tones[index % tones.length]}">${escapeHtml(item.icon)}</span>
+        </div>
+        <strong class="metric-value">${escapeHtml(item.value)}</strong>
+        <small class="metric-foot">${escapeHtml(item.foot)}</small>
+      </article>
+    `).join("");
+  }
+
+  function renderActivityChart(container, busyHours, full = false) {
+    if (!Array.isArray(busyHours)) {
+      container.innerHTML = renderEmpty("Activity data is unavailable.");
+      return;
+    }
+    const counts = new Map(busyHours.map((row) => [Number(row.hour), Number(row.count)]));
+    const max = Math.max(1, ...counts.values());
+    container.innerHTML = Array.from({ length: 24 }, (_, hour) => {
+      const count = counts.get(hour) || 0;
+      const bucket = count === 0 ? 0 : Math.max(1, Math.ceil((count / max) * 10));
+      const label = `${String(hour).padStart(2, "0")}:00 UTC`;
+      return `
+        <div class="${full ? "hour-column" : "activity-bar-wrap"}" title="${escapeHtml(label)} · ${formatNumber(count)} messages">
+          <div class="${full ? `hour-bar h${bucket}` : `activity-bar bar-${bucket}`}"></div>
+          ${full && hour % 3 === 0 ? `<span class="hour-label">${hour}</span>` : ""}
+        </div>
+      `;
+    }).join("");
+  }
+
+  async function loadGuilds() {
+    const guilds = await api("/api/guilds");
+    state.guilds = guilds;
+    const selected = currentGuild();
+    guildSelect.replaceChildren();
+    for (const guild of guilds) {
+      const option = document.createElement("option");
+      option.value = guild.id;
+      option.textContent = guild.name;
+      guildSelect.append(option);
+    }
+    if (!guilds.length) {
+      const option = document.createElement("option");
+      option.textContent = "No connected server";
+      guildSelect.append(option);
+      guildSelect.disabled = true;
+      return;
+    }
+    guildSelect.disabled = false;
+    guildSelect.value = guilds.some((guild) => guild.id === selected) ? selected : guilds[0].id;
+    updateGuildBrand();
+  }
+
+  function updateGuildBrand() {
+    const guild = state.guilds.find((item) => item.id === currentGuild());
+    if (!guild) return;
+    document.getElementById("sidebar-guild-name").textContent = guild.name;
+    const image = document.getElementById("workspace-avatar-image");
+    const fallback = document.getElementById("workspace-avatar-fallback");
+    image.hidden = !guild.icon_url;
+    fallback.hidden = Boolean(guild.icon_url);
+    fallback.textContent = initials(guild.name);
+    if (guild.icon_url) image.src = guild.icon_url;
+  }
+
+  function settledValue(result) {
+    return result.status === "fulfilled" ? { data: result.value } : { error: result.reason.message };
+  }
+
+  async function loadOverview() {
+    const [overviewResult, analyticsResult, ticketsResult, moderationResult] = await Promise.allSettled([
+      api("/api/overview"),
+      api(`/api/analytics?${guildQuery()}`),
+      api(`/api/tickets?${guildQuery()}`),
+      api(`/api/moderation?${guildQuery()}`),
+    ]);
+    const overview = settledValue(overviewResult);
+    if (overview.error) throw new Error(overview.error);
+
+    const analytics = settledValue(analyticsResult);
+    const tickets = settledValue(ticketsResult);
+    const moderation = settledValue(moderationResult);
+    const guild = overview.data.guilds.find((item) => item.id === currentGuild()) || overview.data.guilds[0];
+    const openTickets = tickets.data?.tickets.filter((ticket) => !ticket.closed_at) || [];
+    const cases = moderation.data?.modlogs || [];
+    const latency = overview.data.latency_ms == null ? "—" : `${overview.data.latency_ms} ms`;
+    const messageTotal = analytics.data ? formatNumber(analytics.data.summary.messages) : "Unavailable";
+    const memberTotal = guild ? formatNumber(guild.members) : "—";
+
+    document.getElementById("overview-metrics").innerHTML = metricCards([
+      { label: "Community members", value: memberTotal, foot: guild?.name || "Selected server", icon: "♙" },
+      { label: "Messages tracked", value: messageTotal, foot: analytics.error ? analytics.error : "All recorded history", icon: "▥" },
+      { label: "Open tickets", value: tickets.error ? "Unavailable" : formatNumber(openTickets.length), foot: tickets.error || "Waiting for a reply or resolution", icon: "▤" },
+      { label: "Bot response", value: latency, foot: overview.data.ready ? `Online for ${formatDuration(overview.data.uptime_seconds)}` : "Bot is connecting", icon: "◉" },
+    ]);
+    document.getElementById("overview-greeting").textContent = `Good to see you, ${guild?.name || "admin"}.`;
+    document.getElementById("overview-summary").textContent = overview.data.ready
+      ? `${guild?.name || "Your server"} is connected. Here's what needs attention today.`
+      : "BotKisser is starting up; some live controls may not be ready yet.";
+    document.getElementById("overview-updated").textContent = `Updated ${new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date())}`;
+    const status = document.getElementById("bot-status");
+    status.textContent = overview.data.ready ? "Bot online" : "Bot connecting";
+    status.classList.toggle("offline", !overview.data.ready);
+    document.getElementById("sidebar-status").textContent = overview.data.ready ? "BotKisser is online" : "Bot is connecting";
+    document.getElementById("sidebar-latency").textContent = overview.data.latency_ms == null ? "Response time pending" : `${overview.data.latency_ms} ms response`;
+    document.getElementById("sidebar-status-dot").classList.toggle("offline", !overview.data.ready);
+    document.getElementById("workspace-dot")?.classList.toggle("offline", !overview.data.ready);
+    document.getElementById("member-nav-count").textContent = guild ? formatNumber(guild.members) : "";
+    document.getElementById("ticket-nav-count").textContent = tickets.data ? String(openTickets.length) : "";
+
+    if (analytics.data) {
+      renderActivityChart(document.getElementById("overview-activity-chart"), analytics.data.busy_hours);
+    } else {
+      document.getElementById("overview-activity-chart").innerHTML = renderEmpty(`Analytics unavailable: ${analytics.error}`);
+    }
+
+    const attention = document.getElementById("overview-attention");
+    if (tickets.error) {
+      attention.innerHTML = renderEmpty(`Ticket queue unavailable: ${tickets.error}`);
+    } else if (!openTickets.length) {
+      attention.innerHTML = `<div class="attention-empty"><span aria-hidden="true">✓</span><div><strong>All caught up</strong><small>No open tickets need attention right now.</small></div></div>`;
+    } else {
+      attention.innerHTML = `
+        <div class="attention-summary"><strong class="attention-number">${openTickets.length}</strong><div class="attention-copy"><strong>Open conversations</strong><small>These tickets still have an active channel.</small></div></div>
+        ${openTickets.slice(0, 2).map((ticket) => `
+          <div class="attention-ticket"><span>#${escapeHtml(ticket.ticket_id)} · ${escapeHtml(ticket.owner_name || "Member")}</span><span>${formatDate(ticket.created_at)}</span></div>
+        `).join("")}
+      `;
+    }
+
+    const recent = document.getElementById("overview-recent-cases");
+    recent.innerHTML = moderation.error
+      ? renderEmpty(`Moderation history unavailable: ${moderation.error}`)
+      : renderActivityRows(cases.slice(0, 4));
+  }
+
+  function formatDuration(seconds) {
+    const total = Math.max(0, Number(seconds) || 0);
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    if (days) return `${days}d ${hours}h`;
+    if (hours) return `${hours}h ${minutes}m`;
+    return `${minutes}m`;
+  }
+
+  function actionTone(action) {
+    const name = String(action || "").toLowerCase();
+    if (name.includes("warn")) return "warn";
+    if (name.includes("ban")) return "ban";
+    if (name.includes("kick")) return "kick";
+    return "";
+  }
+
+  function actionSymbol(action) {
+    const name = String(action || "").toLowerCase();
+    if (name.includes("warn")) return "!";
+    if (name.includes("ban")) return "⊘";
+    if (name.includes("kick")) return "↗";
+    if (name.includes("timeout")) return "◷";
+    return "•";
+  }
+
+  function renderActivityRows(rows) {
+    return rows.length ? rows.map((row) => `
+      <div class="activity-row">
+        <span class="activity-symbol ${actionTone(row.action)}">${actionSymbol(row.action)}</span>
+        <span class="activity-detail"><strong>${escapeHtml(row.action || "Moderation action")} · ${escapeHtml(row.member_name || "Member not in cache")}</strong><small>${escapeHtml(row.reason || "No reason recorded")}</small></span>
+        <span class="activity-time">${formatDate(row.timestamp, { year: undefined })}</span>
+      </div>
+    `).join("") : renderEmpty("No moderation activity recorded yet.");
+  }
+
+  function switchPage(page) {
+    if (!pageTitles[page]) return;
+    const activePage = document.querySelector(".page.active")?.id.replace("page-", "");
+    if (activePage === "config" && page !== "config" && document.getElementById("config-state").classList.contains("dirty")) {
+      if (!window.confirm("Leave settings without saving your changes?")) return;
+    }
+    document.querySelectorAll(".page").forEach((section) => section.classList.toggle("active", section.id === `page-${page}`));
+    document.querySelectorAll(".nav-link[data-page]").forEach((button) => button.classList.toggle("active", button.dataset.page === page));
+    document.getElementById("page-title").textContent = pageTitles[page][0];
+    document.getElementById("page-subtitle").textContent = pageTitles[page][1];
+    document.getElementById("sidebar").classList.remove("open");
+    clearPageError();
+    loadPage(page);
+    updateLogRefresh();
+  }
+
+  const loaders = {
+    overview: loadOverview,
+    members: () => loadMembers(document.getElementById("member-query").value),
+    analytics: loadAnalytics,
+    events: loadEvents,
+    winter: loadWinterProgress,
+    debrief: loadDebriefProgress,
+    moderation: loadModeration,
+    tickets: loadTickets,
+    stickies: loadStickies,
+    fireboard: loadFireboard,
+    leveling: loadLeveling,
+    commands: loadCommands,
+    logs: loadLogs,
+    config: loadConfig,
+  };
+
+  async function loadPage(page) {
+    if (!loaders[page]) return;
+    clearPageError();
+    try {
+      await loaders[page]();
+    } catch (error) {
+      showPageError(error.message || `Could not load ${pageTitles[page][0].toLowerCase()}.`);
+    }
+  }
+
+  function pageIsActive(name) {
+    return document.getElementById(`page-${name}`).classList.contains("active");
+  }
+
+  function rememberMembers(members) {
+    state.members = members;
+    for (const member of members) state.membersById.set(String(member.id), member);
+  }
+
+  async function loadMembers(query = "") {
+    const response = await api(`/api/members?${guildQuery()}&q=${encodeURIComponent(query.trim())}`);
+    rememberMembers(response.members);
+    state.assignableRoles = response.roles;
+    const count = response.members.length;
+    document.getElementById("member-count").textContent = query
+      ? `${count} match${count === 1 ? "" : "es"}`
+      : `${formatNumber(response.cached_member_count)} cached · showing ${formatNumber(count)}`;
+    renderMemberCards();
+    if (state.selectedMember && state.membersById.has(String(state.selectedMember.id))) {
+      state.selectedMember = state.membersById.get(String(state.selectedMember.id));
+      renderMemberDetail();
+    }
+  }
+
+  function renderMemberCards() {
+    const filter = document.getElementById("member-filter").value;
+    const members = state.members.filter((member) => (
+      filter === "all" || (filter === "bots" ? member.bot : !member.bot)
+    ));
+    const container = document.getElementById("members-grid");
+    container.innerHTML = members.length ? members.map((member) => `
+      <button class="member-card ${String(state.selectedMember?.id) === String(member.id) ? "selected" : ""}" type="button" data-open-member="${escapeHtml(member.id)}">
+        ${memberAvatar(member)}
+        <span class="member-card-copy"><strong>${escapeHtml(member.display_name)}${member.bot ? " · bot" : ""}</strong><small>@${escapeHtml(member.name)} · ${member.roles.length} role${member.roles.length === 1 ? "" : "s"}</small></span>
+        <span class="member-card-arrow" aria-hidden="true">›</span>
+      </button>
+    `).join("") : renderEmpty("No matching members. Try a name or paste their Discord ID.");
+  }
+
+  function renderMemberDetail() {
+    const member = state.selectedMember;
+    const panel = document.getElementById("member-detail");
+    if (!member) {
+      panel.innerHTML = `<div class="detail-empty"><span class="detail-empty-icon">♙</span><h3>Pick a member</h3><p>Choose someone from the directory to view roles and actions.</p></div>`;
+      return;
+    }
+    const currentRoleIds = new Set(member.roles.map((role) => String(role.id)));
+    const availableRoles = state.assignableRoles.filter((role) => !currentRoleIds.has(String(role.id)));
+    panel.innerHTML = `
+      <div class="detail-header">
+        ${memberAvatar(member)}
+        <div class="detail-title"><h3>${escapeHtml(member.display_name)}</h3><p>@${escapeHtml(member.name)}${member.bot ? " · Bot" : ""}</p></div>
+        <button class="copy-id" type="button" data-copy-id="${escapeHtml(member.id)}" title="Copy Discord ID">Copy ID</button>
+      </div>
+      <div class="detail-meta"><span>Joined</span><strong>${escapeHtml(member.joined_at ? formatDate(member.joined_at, { year: "numeric" }) : "Date unavailable")}</strong></div>
+      <div class="detail-section-title"><span>Roles</span><span>${member.roles.length}</span></div>
+      <div class="role-chip-list">
+        ${member.roles.length ? member.roles.map((role) => `<span class="role-chip">${escapeHtml(role.name)}<button type="button" data-role-remove="${escapeHtml(role.id)}" aria-label="Remove ${escapeHtml(role.name)} role">×</button></span>`).join("") : `<span class="muted">No assigned roles</span>`}
+      </div>
+      <div class="role-add-row">
+        <select id="role-add-select" aria-label="Choose a role to add">
+          <option value="">Add a role…</option>
+          ${availableRoles.map((role) => `<option value="${escapeHtml(role.id)}">${escapeHtml(role.name)}</option>`).join("")}
+        </select>
+        <button class="button secondary" type="button" id="role-add-button" ${availableRoles.length ? "" : "disabled"}>Add</button>
+      </div>
+      <div class="detail-section-title"><span>Member actions</span></div>
+      <div class="detail-actions">
+        <button class="button secondary" type="button" data-member-action="warn">Warn</button>
+        <button class="button secondary" type="button" data-member-action="timeout">Timeout</button>
+        <button class="button secondary" type="button" data-member-action="clear_timeout">Clear timeout</button>
+        <button class="button secondary" type="button" data-member-action="kick">Kick</button>
+        <button class="button danger" type="button" data-member-action="ban">Ban member</button>
+      </div>
+    `;
+  }
+
+  async function searchMembersForAction(query) {
+    const results = document.getElementById("action-member-results");
+    const action = document.getElementById("action-type").value;
+    if (query.trim().length < 2) {
+      results.innerHTML = query.trim() ? renderEmpty("Type at least two characters to search.") : "";
+      return;
+    }
+    try {
+      if (action === "unban") {
+        await loadBans(false);
+        const matches = state.bans.filter((user) => `${user.name} ${user.id} ${user.reason}`.toLowerCase().includes(query.toLowerCase()));
+        renderActionMemberResults(matches.map((user) => ({ id: user.id, name: user.name, display_name: user.name, bot: false, banned: true })));
+        return;
+      }
+      const response = await api(`/api/members?${guildQuery()}&q=${encodeURIComponent(query.trim())}`);
+      for (const member of response.members) state.membersById.set(String(member.id), member);
+      renderActionMemberResults(response.members);
+    } catch (error) {
+      results.innerHTML = renderEmpty(error.message);
+    }
+  }
+
+  function renderActionMemberResults(members) {
+    const results = document.getElementById("action-member-results");
+    results.innerHTML = members.length ? members.slice(0, 8).map((member) => `
+      <button type="button" class="member-search-result" data-action-member="${escapeHtml(member.id)}">
+        ${memberAvatar(member)}
+        <span><strong>${escapeHtml(member.display_name || member.name)}</strong><small>${member.bot ? "Bot account" : `@${escapeHtml(member.name)}`}</small></span>
+      </button>
+    `).join("") : renderEmpty("No matching members found.");
+  }
+
+  function setActionTarget(member) {
+    state.actionTarget = member;
+    const selected = document.getElementById("action-selected-member");
+    const searchWrap = document.getElementById("action-member-search-wrap");
+    selected.hidden = !member;
+    searchWrap.hidden = Boolean(member);
+    document.getElementById("action-member-results").innerHTML = "";
+    if (member) {
+      selected.innerHTML = `<strong>${escapeHtml(member.display_name || member.name || "Selected member")}</strong><button type="button" data-clear-action-member>Change</button>`;
+    } else {
+      selected.replaceChildren();
+      document.getElementById("action-member-query").value = "";
+    }
+  }
+
+  function updateActionDialogFields() {
+    const action = document.getElementById("action-type").value;
+    const labels = {
+      warn: ["Record a warning", "Record warning"],
+      timeout: ["Timeout member", "Apply timeout"],
+      clear_timeout: ["Clear member timeout", "Clear timeout"],
+      kick: ["Kick member", "Kick member"],
+      ban: ["Ban member", "Ban member"],
+      unban: ["Unban member", "Unban member"],
+    };
+    document.getElementById("action-dialog-title").textContent = labels[action][0];
+    document.getElementById("action-submit").textContent = labels[action][1];
+    document.getElementById("timeout-fields").hidden = action !== "timeout";
+    const destructive = ["kick", "ban", "unban"].includes(action);
+    document.getElementById("action-confirm-wrap").hidden = !destructive;
+    document.getElementById("action-confirm").checked = false;
+    document.getElementById("action-confirm-copy").textContent = action === "unban"
+      ? "Confirm this user should be unbanned from the server."
+      : `Confirm you want to ${action} this member.`;
+    document.getElementById("action-submit").classList.toggle("danger", ["kick", "ban"].includes(action));
+  }
+
+  function openActionDialog(member = null, action = "warn") {
+    const dialog = document.getElementById("action-dialog");
+    document.getElementById("member-action-form").reset();
+    document.getElementById("action-type").value = action;
+    document.getElementById("action-reason").value = "";
+    updateActionDialogFields();
+    setActionTarget(member);
+    dialog.showModal();
+    if (!member) document.getElementById("action-member-query").focus();
+    else document.getElementById("action-reason").focus();
+  }
+
+  async function submitMemberAction(event) {
+    event.preventDefault();
+    const action = document.getElementById("action-type").value;
+    const member = state.actionTarget;
+    const reason = document.getElementById("action-reason").value.trim();
+    if (!member) {
+      showToast("Choose a member first.", true);
+      document.getElementById("action-member-query").focus();
+      return;
+    }
+    if (!reason) {
+      showToast("Add a reason so the action has context.", true);
+      return;
+    }
+    if (["kick", "ban", "unban"].includes(action) && !document.getElementById("action-confirm").checked) {
+      showToast("Confirm the action before continuing.", true);
+      return;
+    }
+    const submit = document.getElementById("action-submit");
+    submit.disabled = true;
+    try {
+      const payload = { guild_id: currentGuild(), user_id: String(member.id), reason };
+      if (action === "warn") {
+        await api("/api/moderation/warnings", { method: "POST", body: JSON.stringify(payload) });
+      } else if (action === "unban") {
+        payload.confirm_id = String(member.id);
+        await api("/api/moderation/unban", { method: "POST", body: JSON.stringify(payload) });
+      } else {
+        payload.action = action;
+        if (action === "timeout") payload.minutes = Number(document.getElementById("action-minutes").value);
+        if (action === "kick" || action === "ban") payload.confirm_id = String(member.id);
+        await api(`/api/members/${encodeURIComponent(member.id)}/action`, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+      }
+      document.getElementById("action-dialog").close();
+      const displayName = member.display_name || member.name || "Member";
+      showToast(`${action.replace("_", " ")} recorded for ${displayName}.`);
+      const refreshResults = await Promise.allSettled([
+        loadModeration(),
+        pageIsActive("members") ? loadMembers(document.getElementById("member-query").value) : Promise.resolve(),
+        pageIsActive("overview") ? loadOverview() : Promise.resolve(),
+      ]);
+      const refreshError = refreshResults.find((result) => result.status === "rejected");
+      if (refreshError) showToast(`Action succeeded, but refresh failed: ${refreshError.reason.message}`, true);
+    } catch (error) {
+      showToast(error.message, true);
+    } finally {
+      submit.disabled = false;
+    }
+  }
+
+  async function updateRole(member, roleId, action) {
+    const button = document.getElementById(action === "add" ? "role-add-button" : "role-add-button");
+    if (button) button.disabled = true;
+    try {
+      await api(`/api/members/${encodeURIComponent(member.id)}/roles`, {
+        method: "POST",
+        body: JSON.stringify({ guild_id: currentGuild(), role_id: roleId, action }),
+      });
+      const response = await api(`/api/members?${guildQuery()}&q=${encodeURIComponent(member.id)}`);
+      const refreshed = response.members[0];
+      if (refreshed) {
+        state.membersById.set(String(refreshed.id), refreshed);
+        state.selectedMember = refreshed;
+      }
+      showToast("Member roles updated.");
+      await loadMembers(document.getElementById("member-query").value);
+    } catch (error) {
+      showToast(error.message, true);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function loadAnalytics() {
+    const data = await api(`/api/analytics?${guildQuery()}`);
+    document.getElementById("analytics-metrics").innerHTML = metricCards([
+      { label: "Tracked members", value: formatNumber(data.summary.users), foot: "People with activity records", icon: "♙" },
+      { label: "Messages recorded", value: formatNumber(data.summary.messages), foot: "All-time analytics total", icon: "▥" },
+      { label: "Active channels", value: formatNumber(data.summary.channels), foot: "Channels with recorded messages", icon: "#" },
+      { label: "Events retained", value: formatNumber(data.summary.events), foot: "Detailed journal records · indefinite", icon: "◷" },
+    ]);
+    renderRanking("top-users", data.top_users, (row) => row.member_name || "Member not in cache", (row) => `${formatNumber(row.message_count)} messages · last active ${row.last_active ? formatDate(row.last_active) : "unknown"}`, (row) => formatNumber(row.message_count));
+    renderRanking("top-channels", data.top_channels, (row) => row.channel_name ? `#${row.channel_name}` : "Channel not in cache", (row) => `${formatNumber(row.messages)} messages`, (row) => formatNumber(row.messages));
+    renderRanking("top-levels", data.levels, (row) => row.member_name || "Member not in cache", (row) => `Level ${formatNumber(row.level)} · ${formatNumber(row.xp)} XP`, (row) => `Lv ${formatNumber(row.level)}`);
+    renderRanking("top-games", data.games, (row) => row.game, (row) => `${formatNumber(row.plays)} recorded status events`, (row) => formatNumber(row.plays));
+    renderActivityChart(document.getElementById("hour-chart"), data.busy_hours, true);
+    await loadAnalyticsDetails(state.analyticsOffset);
+  }
+
+  function renderDataTable(container, rows, columns, emptyMessage) {
+    if (!rows.length) {
+      container.innerHTML = renderEmpty(emptyMessage);
+      return;
+    }
+    container.innerHTML = `
+      <table class="data-table">
+        <thead><tr>${columns.map((column) => `<th>${escapeHtml(column === "member_name" ? "Member" : column === "channel_name" ? "Channel" : column.endsWith("_id") ? `${humanize(column.replace(/_id$/, ""))} ID` : humanize(column))}</th>`).join("")}</tr></thead>
+        <tbody>${rows.map((row) => `<tr>${columns.map((column) => {
+          if (column === "member_name") {
+            return `<td><span class="table-member">${memberAvatar({ display_name: row.member_name, avatar_url: row.avatar_url })}<span>${escapeHtml(row.member_name || "Member not in cache")}</span></span></td>`;
+          }
+          const value = column === "channel_name" ? row.channel_name ? `#${row.channel_name}` : "Channel not in cache"
+            : row[column] == null ? "—" : row[column];
+          return `<td>${escapeHtml(value)}</td>`;
+        }).join("")}</tr>`).join("")}</tbody>
+      </table>
+    `;
+  }
+
+  async function loadAnalyticsDetails(offset = 0) {
+    const dataset = document.getElementById("analytics-dataset").value;
+    const query = document.getElementById("analytics-search").value.trim();
+    const response = await api(`/api/analytics/details?${guildQuery()}&dataset=${encodeURIComponent(dataset)}&offset=${offset}&limit=100&q=${encodeURIComponent(query)}`);
+    state.analyticsOffset = response.offset;
+    state.analyticsRows = response.rows;
+    state.analyticsTotal = response.total;
+    renderDataTable(document.getElementById("analytics-table"), response.rows, response.columns, "No records match this dataset and search.");
+    const page = Math.floor(response.offset / response.limit) + 1;
+    document.getElementById("analytics-row-count").textContent = `${formatNumber(response.total)} records`;
+    document.getElementById("analytics-page-label").textContent = `Page ${page} · ${response.rows.length} rows`;
+    document.getElementById("analytics-prev").disabled = response.offset === 0;
+    document.getElementById("analytics-next").disabled = !response.has_more;
+  }
+
+  async function loadEvents() {
+    const scope = document.getElementById("event-scope").value;
+    const guildId = scope === "all" ? "all" : currentGuild();
+    const eventType = document.getElementById("event-type").value;
+    const query = document.getElementById("event-search").value.trim();
+    const before = state.eventBefore ? `&before=${encodeURIComponent(state.eventBefore)}` : "";
+    const response = await api(`/api/events?guild_id=${encodeURIComponent(guildId)}&type=${encodeURIComponent(eventType)}&q=${encodeURIComponent(query)}&limit=50${before}`);
+    state.events = response.events;
+    state.eventNextBefore = response.next_before;
+    const typeSelect = document.getElementById("event-type");
+    const selectedType = typeSelect.value;
+    typeSelect.innerHTML = `<option value="">All event types</option>${response.types.map((item) => `<option value="${escapeHtml(item.event_type)}">${escapeHtml(item.event_type)} · ${formatNumber(item.count)}</option>`).join("")}`;
+    if (response.types.some((item) => item.event_type === selectedType)) typeSelect.value = selectedType;
+    renderEvents();
+    const total = response.types.reduce((sum, item) => sum + Number(item.count), 0);
+    document.getElementById("event-count").textContent = `${formatNumber(total)} matching event records · newest first`;
+    document.getElementById("event-page-label").textContent = state.eventBefore ? `Older events · ${response.events.length} shown` : `${response.events.length} latest events`;
+    document.getElementById("event-prev").disabled = !state.eventPrevious.length;
+    document.getElementById("event-next").disabled = !response.has_more;
+  }
+
+  function renderEvents() {
+    const container = document.getElementById("event-list");
+    container.innerHTML = state.events.length ? state.events.map((row) => {
+      const eventLabel = humanize(row.event_type);
+      const who = row.actor_name || row.target_name || (row.actor_id ? `User ${row.actor_id}` : "Discord event");
+      const channel = row.channel_name ? `#${row.channel_name}` : row.channel_id ? `Channel ${row.channel_id}` : "No channel";
+      const payload = JSON.stringify(row.payload, null, 2);
+      return `
+        <article class="event-card">
+          <div class="event-card-heading">
+            <span class="event-kind">${escapeHtml(eventLabel)}</span>
+            <time datetime="${escapeHtml(row.occurred_at)}">${escapeHtml(formatDate(row.occurred_at, { year: "numeric" }))}</time>
+          </div>
+          <div class="event-summary">
+            <span><strong>${escapeHtml(who)}</strong>${row.target_name && row.actor_name ? ` → ${escapeHtml(row.target_name)}` : ""}</span>
+            <span>${escapeHtml(channel)}${row.guild_id ? ` · Server ${escapeHtml(row.guild_id)}` : " · Direct message / global"}</span>
+          </div>
+          <details class="event-payload"><summary>Full event payload</summary><pre>${escapeHtml(payload)}</pre></details>
+          <small class="event-record-id">Event #${escapeHtml(row.event_id)}</small>
+        </article>
+      `;
+    }).join("") : renderEmpty("No events match this server, event type and search.");
+  }
+
+  async function loadCommands() {
+    const response = await api("/api/commands");
+    state.commands = response;
+    renderCommands();
+  }
+
+  function renderCommands() {
+    const query = document.getElementById("command-search").value.trim().toLowerCase();
+    const commands = state.commands.filter((command) => (
+      !query || `${command.name} ${command.description} ${command.subsystem} ${command.kind}`.toLowerCase().includes(query)
+    ));
+    document.getElementById("command-count").textContent = `${formatNumber(state.commands.length)} loaded commands · ${formatNumber(commands.length)} shown`;
+    const groups = new Map();
+    for (const command of commands) {
+      if (!groups.has(command.subsystem)) groups.set(command.subsystem, []);
+      groups.get(command.subsystem).push(command);
+    }
+    document.getElementById("command-list").innerHTML = groups.size ? Array.from(groups, ([subsystem, items]) => `
+      <details class="command-group" open>
+        <summary><strong>${escapeHtml(humanize(subsystem.replace(/Cog$/, "")))}</strong><span>${items.length} commands</span></summary>
+        <div class="command-group-items">${items.map((command) => `
+          <article class="command-item">
+            <span class="command-name">/${escapeHtml(command.name)}</span>
+            <span class="command-kind">${escapeHtml(command.kind)}</span>
+            <p>${escapeHtml(command.description)}</p>
+          </article>
+        `).join("")}</div>
+      </details>
+    `).join("") : renderEmpty("No loaded commands match this search.");
+  }
+
+  function resetEventCursor() {
+    state.eventBefore = null;
+    state.eventNextBefore = null;
+    state.eventPrevious = [];
+  }
+
+  async function loadLeveling(offset = state.levelingOffset) {
+    const query = document.getElementById("leveling-search").value.trim();
+    const response = await api(`/api/analytics/details?${guildQuery()}&dataset=leveling&offset=${offset}&limit=100&q=${encodeURIComponent(query)}`);
+    state.levelingRows = response.rows;
+    state.levelingTotal = response.total;
+    state.levelingOffset = response.offset;
+    document.getElementById("leveling-metrics").innerHTML = metricCards([
+      { label: "Members with XP", value: formatNumber(response.total), foot: "All recorded leveling profiles", icon: "♙" },
+      { label: "Page size", value: formatNumber(response.rows.length), foot: "Members in this page", icon: "▤" },
+      { label: "Leaderboard", value: "Live", foot: "Sorted by level, then XP", icon: "↑" },
+      { label: "XP curve", value: "75 + 100 × level", foot: "XP required for each next level", icon: "✦" },
+    ]);
+    document.getElementById("leveling-table").innerHTML = response.rows.length ? `
+      <table class="data-table">
+        <thead><tr><th>Rank</th><th>Member</th><th>Discord ID</th><th>Level</th><th>XP in level</th><th>Progress</th><th>Manage</th></tr></thead>
+        <tbody>${response.rows.map((row, index) => {
+          const needed = 75 + 100 * (Number(row.level) - 1);
+          const progress = needed ? Math.min(100, Math.round((Number(row.xp) / needed) * 100)) : 0;
+          return `<tr>
+            <td>#${formatNumber(response.offset + index + 1)}</td>
+            <td><span class="table-member">${memberAvatar({ display_name: row.member_name, avatar_url: row.avatar_url })}<span>${escapeHtml(row.member_name || "Member not in cache")}</span></span></td>
+            <td class="table-id">${escapeHtml(row.user_id)}</td>
+            <td>${formatNumber(row.level)}</td>
+            <td>${formatNumber(row.xp)} / ${formatNumber(needed)}</td>
+            <td><span class="level-progress"><span style="width:${progress}%"></span></span>${progress}%</td>
+            <td><button class="button secondary table-action" type="button" data-edit-level="${escapeHtml(row.user_id)}" data-member-name="${escapeHtml(row.member_name || "Member")}">Manage</button></td>
+          </tr>`;
+        }).join("")}</tbody>
+      </table>
+    ` : renderEmpty("No leveling profiles match this search.");
+    const page = Math.floor(response.offset / response.limit) + 1;
+    document.getElementById("leveling-page-label").textContent = `Page ${page} · ${response.rows.length} rows`;
+    document.getElementById("leveling-prev").disabled = response.offset === 0;
+    document.getElementById("leveling-next").disabled = !response.has_more;
+  }
+
+  async function loadWinterProgress() {
+    const response = await api(`/api/winter/progress?${guildQuery()}`);
+    state.winterMembers = response.members;
+    document.getElementById("winter-progress-metrics").innerHTML = metricCards([
+      { label: "Participants", value: formatNumber(response.participants), foot: "Opened the Winter Signal activity", icon: "♙" },
+      { label: "Completed", value: formatNumber(response.completed), foot: `All ${response.puzzle_count} lanterns lit`, icon: "✦" },
+      { label: "Average progress", value: `${response.average_lit} / ${response.puzzle_count}`, foot: "Lanterns lit per participant", icon: "🏮" },
+    ]);
+    renderWinterProgress();
+  }
+
+  function renderWinterProgress() {
+    const query = document.getElementById("winter-progress-search").value.trim().toLowerCase();
+    const members = state.winterMembers.filter((member) => (
+      !query || `${member.member_name} ${member.user_id}`.toLowerCase().includes(query)
+    ));
+    document.getElementById("winter-progress-count").textContent =
+      `${formatNumber(members.length)} of ${formatNumber(state.winterMembers.length)} participants`;
+    const container = document.getElementById("winter-progress-table");
+    container.innerHTML = members.length ? `
+      <table class="data-table">
+        <thead><tr><th>Member</th><th>Lanterns lit</th><th>Progress</th><th>Status</th><th>Lantern numbers</th></tr></thead>
+        <tbody>${members.map((member) => `
+          <tr>
+            <td><span class="table-member">${memberAvatar({ display_name: member.member_name, avatar_url: member.avatar_url })}<span>${escapeHtml(member.member_name)}</span></span></td>
+            <td>${formatNumber(member.lit_count)} / 12</td>
+            <td><span class="level-progress"><span style="width:${member.progress_percent}%"></span></span>${member.progress_percent}%</td>
+            <td>${member.completed ? "Completed" : member.met ? "In progress" : "Started"}</td>
+            <td>${member.lit.length ? member.lit.map((number) => `#${number}`).join(", ") : "None yet"}</td>
+          </tr>
+        `).join("")}</tbody>
+      </table>
+    ` : renderEmpty("No Winter Signal participants match this search.");
+  }
+
+  async function loadDebriefProgress() {
+    const response = await api(`/api/debrief/progress?${guildQuery()}`);
+    state.debriefMembers = response.members;
+    document.getElementById("debrief-progress-metrics").innerHTML = metricCards([
+      { label: "Participants", value: formatNumber(response.participants), foot: `Opened the ${response.year} debrief`, icon: "♙" },
+      { label: "Server stories complete", value: `${formatNumber(response.server_completed)} / ${formatNumber(response.participants)}`, foot: `${formatNumber(response.server_total)} slides`, icon: "✦" },
+      { label: "Personal stories complete", value: `${formatNumber(response.personal_completed)} / ${formatNumber(response.personal_available)}`, foot: `${formatNumber(response.personal_total)} slides`, icon: "▤" },
+    ]);
+    renderDebriefProgress();
+  }
+
+  function renderDebriefProgress() {
+    const query = document.getElementById("debrief-progress-search").value.trim().toLowerCase();
+    const members = state.debriefMembers.filter((member) => (
+      !query || `${member.member_name} ${member.user_id}`.toLowerCase().includes(query)
+    ));
+    document.getElementById("debrief-progress-count").textContent =
+      `${formatNumber(members.length)} of ${formatNumber(state.debriefMembers.length)} participants`;
+    const progressCell = (progress, available = true) => {
+      if (!available) return '<span class="muted">No personal page</span>';
+      if (!progress) return '<span class="muted">Not started</span>';
+      return `<progress class="debrief-progress-bar" max="100" value="${progress.progress_percent}">${progress.progress_percent}%</progress>
+        <strong>${formatNumber(progress.slide)} / ${formatNumber(progress.total)}</strong>
+        <small>${progress.completed ? "Complete" : `${progress.progress_percent}%`}</small>`;
+    };
+    const container = document.getElementById("debrief-progress-table");
+    container.innerHTML = members.length ? `
+      <table class="data-table">
+        <thead><tr><th>Member</th><th>Server story</th><th>Personal story</th><th>Last active</th></tr></thead>
+        <tbody>${members.map((member) => `
+          <tr>
+            <td><span class="table-member">${memberAvatar({ display_name: member.member_name, avatar_url: member.avatar_url })}<span>${escapeHtml(member.member_name)}</span></span></td>
+            <td>${progressCell(member.server)}</td>
+            <td>${progressCell(member.personal, member.personal_available)}</td>
+            <td>${member.updated_at ? new Date(Number(member.updated_at) * 1000).toLocaleString() : "—"}</td>
+          </tr>
+        `).join("")}</tbody>
+      </table>
+    ` : renderEmpty("No members have opened the debrief yet.");
+  }
+
+  async function loadStickies() {
+    const [stickyResponse, resources] = await Promise.all([
+      api(`/api/stickies?${guildQuery()}`),
+      api(`/api/resources?${guildQuery()}`),
+    ]);
+    state.stickies = stickyResponse.stickies;
+    const channelSelect = document.getElementById("sticky-channel");
+    const textChannels = resources.channels.filter((channel) => ["text", "news"].includes(channel.type));
+    const currentValue = channelSelect.value;
+    channelSelect.innerHTML = textChannels.length
+      ? textChannels.map((channel) => `<option value="${escapeHtml(channel.id)}">#${escapeHtml(channel.name)}</option>`).join("")
+      : `<option value="">No text channels available</option>`;
+    channelSelect.disabled = !textChannels.length;
+    if (textChannels.some((channel) => channel.id === currentValue)) channelSelect.value = currentValue;
+    document.getElementById("sticky-count").textContent = `${state.stickies.length} active`;
+    const container = document.getElementById("sticky-list");
+    container.innerHTML = state.stickies.length ? state.stickies.map((sticky) => `
+      <article class="sticky-card">
+        <div class="sticky-card-header"><strong>#${escapeHtml(sticky.channel_name)}</strong><span>Last activity ${escapeHtml(formatDate(sticky.last_activity, { year: undefined }))}</span></div>
+        <pre>${escapeHtml(sticky.content)}</pre>
+        <div class="sticky-card-actions"><a class="button secondary" href="${escapeHtml(sticky.jump_url)}" target="_blank" rel="noopener noreferrer">Open message ↗</a><button class="button secondary" type="button" data-edit-sticky="${escapeHtml(sticky.channel_id)}">Edit</button><button class="button danger" type="button" data-remove-sticky="${escapeHtml(sticky.channel_id)}">Remove</button></div>
+      </article>
+    `).join("") : renderEmpty("No sticky messages are configured for this server.");
+  }
+
+  function resetStickyEditor() {
+    document.getElementById("sticky-form").reset();
+    document.getElementById("sticky-form").dataset.editingChannel = "";
+    document.getElementById("sticky-editor-title").textContent = "Add a sticky message";
+    document.getElementById("sticky-editing-label").textContent = "New sticky";
+    document.getElementById("sticky-save").textContent = "Save sticky";
+    document.getElementById("sticky-cancel-edit").hidden = true;
+  }
+
+  async function submitSticky(event) {
+    event.preventDefault();
+    const form = document.getElementById("sticky-form");
+    const channelId = form.dataset.editingChannel || document.getElementById("sticky-channel").value;
+    const content = document.getElementById("sticky-content").value.trim();
+    if (!channelId || !content) {
+      showToast("Choose a text channel and enter sticky content.", true);
+      return;
+    }
+    const button = document.getElementById("sticky-save");
+    button.disabled = true;
+    try {
+      const response = await api(`/api/stickies/${encodeURIComponent(channelId)}`, {
+        method: "PUT",
+        body: JSON.stringify({ guild_id: currentGuild(), content }),
+      });
+      showToast(`Sticky message saved in #${response.channel_name}.`);
+      resetStickyEditor();
+      await loadStickies();
+    } catch (error) {
+      showToast(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function loadFireboard() {
+    const response = await api(`/api/fireboard?${guildQuery()}`);
+    state.fireboardEntries = response.entries;
+    document.getElementById("fireboard-metrics").innerHTML = metricCards([
+      { label: "Featured messages", value: formatNumber(response.entries.length), foot: "Latest 200 recorded entries", icon: "🔥" },
+      { label: "Contributors", value: formatNumber(response.leaderboard.length), foot: "Members with at least one fire", icon: "♙" },
+      { label: "Top contribution", value: formatNumber(response.leaderboard[0]?.fires || 0), foot: response.leaderboard[0]?.member_name || "No fires recorded yet", icon: "✦" },
+      { label: "Server", value: state.guilds.find((guild) => guild.id === currentGuild())?.name || "Selected server", foot: "Fireboard entries saved locally", icon: "◈" },
+    ]);
+    document.getElementById("fireboard-list").innerHTML = response.entries.length ? response.entries.map((entry) => `
+      <article class="fireboard-card">
+        <div class="fireboard-card-header">
+          <span>${memberAvatar({ display_name: entry.author_name, avatar_url: entry.author_avatar_url })}<strong>${escapeHtml(entry.author_name || "Member not in cache")}</strong></span>
+          <span class="fireboard-fire">${escapeHtml(entry.reaction_type)} ${formatNumber(entry.fires)}</span>
+        </div>
+        <p>${escapeHtml(entry.content || "No text content")}</p>
+        ${entry.attachments.length ? `<div class="fireboard-attachments">${entry.attachments.map((url) => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url.split("/").pop()?.split("?")[0] || "Attachment")} ↗</a>`).join("")}</div>` : ""}
+        <div class="fireboard-card-footer"><span>#${escapeHtml(entry.channel_name || "Channel unavailable")} · ${escapeHtml(entry.created_at ? formatDate(entry.created_at, { year: "numeric" }) : "Date unavailable")}</span><div><a class="button secondary" href="${escapeHtml(entry.jump_url)}" target="_blank" rel="noopener noreferrer">Open source ↗</a><button class="button danger table-action" type="button" data-remove-fire="${escapeHtml(entry.message_id)}">Remove</button></div></div>
+      </article>
+    `).join("") : renderEmpty("No fireboard messages have been recorded.");
+    renderRanking("fireboard-leaderboard", response.leaderboard, (row) => row.member_name || "Member not in cache", (row) => `${formatNumber(row.fires)} reactions`, (row) => formatNumber(row.fires));
+  }
+
+  async function removeFireboardEntry(messageId) {
+    if (!window.confirm(`Remove fireboard entry for Discord message ${messageId}? This deletes the fireboard repost and its saved reaction records.`)) return;
+    try {
+      await api(`/api/fireboard/${encodeURIComponent(messageId)}/remove`, {
+        method: "POST",
+        body: JSON.stringify({ guild_id: currentGuild(), confirm_id: String(messageId) }),
+      });
+      showToast("Fireboard entry removed.");
+      await loadFireboard();
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  }
+
+  function openLevelingDialog(userId, memberName) {
+    document.getElementById("leveling-form").reset();
+    document.getElementById("leveling-member-id").value = userId;
+    document.getElementById("leveling-member-name").textContent = memberName;
+    updateLevelingFields();
+    document.getElementById("leveling-dialog").showModal();
+  }
+
+  function updateLevelingFields() {
+    const action = document.getElementById("leveling-action").value;
+    const isSet = action === "set";
+    document.getElementById("leveling-set-fields").hidden = !isSet;
+    document.getElementById("leveling-level").required = isSet;
+    document.getElementById("leveling-xp").required = isSet;
+    document.getElementById("leveling-amount-wrap").hidden = isSet;
+    document.getElementById("leveling-amount").required = !isSet;
+    document.getElementById("leveling-amount").max = action.endsWith("_xp") ? "10000000000" : "100000";
+    document.getElementById("leveling-submit").textContent = isSet ? "Save leveling" : humanize(action);
+  }
+
+  async function submitLeveling(event) {
+    event.preventDefault();
+    const action = document.getElementById("leveling-action").value;
+    const userId = document.getElementById("leveling-member-id").value;
+    const payload = { guild_id: currentGuild(), action };
+    if (action === "set") {
+      payload.level = Number(document.getElementById("leveling-level").value);
+      payload.xp = Number(document.getElementById("leveling-xp").value);
+    } else {
+      payload.amount = Number(document.getElementById("leveling-amount").value);
+    }
+    const button = document.getElementById("leveling-submit");
+    button.disabled = true;
+    try {
+      const result = await api(`/api/leveling/${encodeURIComponent(userId)}`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      document.getElementById("leveling-dialog").close();
+      showToast(`${result.member_name}: level ${result.level}, ${formatNumber(result.xp)} XP.`);
+      await loadLeveling(state.levelingOffset);
+      if (pageIsActive("analytics")) await loadAnalytics();
+    } catch (error) {
+      showToast(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function renderRanking(target, rows, title, detail, value) {
+    const container = document.getElementById(target);
+    container.innerHTML = rows.length ? rows.map((row, index) => `
+      <div class="ranking-row">
+        <span class="rank-number">${String(index + 1).padStart(2, "0")}</span>
+        <span class="ranking-main"><strong>${escapeHtml(title(row))}</strong><small>${escapeHtml(detail(row))}</small></span>
+        <span class="ranking-value">${escapeHtml(value(row))}</span>
+      </div>
+    `).join("") : renderEmpty("No activity recorded yet.");
+  }
+
+  async function loadModeration() {
+    const data = await api(`/api/moderation?${guildQuery()}`);
+    state.moderationCases = data.modlogs;
+    state.warnings = data.warnings;
+    state.auditEntries = data.audit;
+    const highImpact = data.modlogs.filter((row) => ["ban", "kick"].includes(String(row.action).toLowerCase())).length;
+    document.getElementById("moderation-metrics").innerHTML = metricCards([
+      { label: "Recent cases", value: formatNumber(data.modlogs.length), foot: "Latest cases in the log", icon: "⚖" },
+      { label: "Warnings", value: formatNumber(data.warnings.length), foot: "Latest warning records", icon: "!", },
+      { label: "High-impact actions", value: formatNumber(highImpact), foot: "Kicks and bans in recent cases", icon: "↗" },
+      { label: "Audit entries", value: formatNumber(data.audit.length), foot: "Actions taken from this panel", icon: "⌕" },
+    ]);
+    renderCases();
+    renderAuditEntries();
+  }
+
+  function renderAuditEntries() {
+    const container = document.getElementById("moderation-audit-list");
+    container.innerHTML = state.auditEntries.length ? state.auditEntries.slice(0, 12).map((row) => `
+      <div class="activity-row">
+        <span class="activity-symbol">${actionSymbol(row.action)}</span>
+        <span class="activity-detail"><strong>${escapeHtml(humanize(row.action))}</strong><small>${escapeHtml(row.details || "No additional details")}</small></span>
+        <span class="activity-time">${formatDate(row.timestamp)}</span>
+      </div>
+    `).join("") : renderEmpty("No dashboard actions recorded yet.");
+  }
+
+  function renderCases() {
+    const query = document.getElementById("moderation-search").value.trim().toLowerCase();
+    const filter = document.getElementById("moderation-filter").value;
+    const cases = state.moderationCases.filter((row) => {
+      const action = String(row.action || "").toLowerCase();
+      const searchText = `${row.member_name || ""} ${row.moderator_name || ""} ${row.reason || ""} ${action}`.toLowerCase();
+      return (filter === "all" || action.includes(filter)) && (!query || searchText.includes(query));
+    });
+    document.getElementById("case-list").innerHTML = cases.length ? cases.map((row) => `
+      <article class="case-row">
+        <span class="case-icon ${actionTone(row.action)}">${actionSymbol(row.action)}</span>
+        <span class="case-person"><strong>${escapeHtml(row.member_name || "Member not in cache")}</strong><small>Case #${escapeHtml(row.case_id)}</small></span>
+        <span class="case-action">${escapeHtml(row.action || "Action")}<small class="case-action-meta">${escapeHtml(row.moderator_name || "Moderator unavailable")}</small></span>
+        <span class="case-reason" title="${escapeHtml(row.reason || "")}">${escapeHtml(row.reason || "No reason recorded")}</span>
+        <time class="case-time" datetime="${escapeHtml(row.timestamp)}">${formatDate(row.timestamp)}</time>
+      </article>
+    `).join("") : renderEmpty(query || filter !== "all" ? "No cases match these filters." : "No moderation cases recorded yet.");
+  }
+
+  async function loadBans(revealPanel = true) {
+    const bans = await api(`/api/moderation/bans?${guildQuery()}`);
+    state.bans = bans;
+    const panel = document.getElementById("bans-panel");
+    if (revealPanel) panel.hidden = false;
+    document.getElementById("bans-list").innerHTML = bans.length ? bans.map((user) => `
+      <article class="ban-card">
+        <span class="avatar">${escapeHtml(initials(user.name))}</span>
+        <span class="ban-card-copy"><strong>${escapeHtml(user.name)}</strong><small>${escapeHtml(user.reason || "No ban reason recorded")}</small></span>
+        <button class="button secondary" type="button" data-unban-id="${escapeHtml(user.id)}" data-unban-name="${escapeHtml(user.name)}">Unban</button>
+      </article>
+    `).join("") : renderEmpty("No banned users were returned by Discord.");
+  }
+
+  function renderTickets() {
+    const query = document.getElementById("ticket-search").value.trim().toLowerCase();
+    const tickets = state.tickets.filter((ticket) => {
+      const matchesStatus = state.ticketFilter === "open" ? !ticket.closed_at
+        : state.ticketFilter === "closed" ? Boolean(ticket.closed_at) : true;
+      const matchesQuery = !query || `${ticket.owner_name || ""} ${ticket.channel_name || ""} ${ticket.ticket_id}`.toLowerCase().includes(query);
+      return matchesStatus && matchesQuery;
+    });
+    document.getElementById("ticket-result-count").textContent = `${tickets.length} shown`;
+    document.querySelectorAll("[data-ticket-filter]").forEach((button) => button.classList.toggle("active", button.dataset.ticketFilter === state.ticketFilter));
+    document.getElementById("ticket-list").innerHTML = tickets.length ? tickets.map((ticket) => {
+      const isClosed = Boolean(ticket.closed_at);
+      const channelName = ticket.channel_name ? `#${ticket.channel_name}` : "Open in Discord";
+      const channelLink = ticket.channel_id
+        ? `<a href="https://discord.com/channels/${encodeURIComponent(ticket.guild_id)}/${encodeURIComponent(ticket.channel_id)}" target="_blank" rel="noopener noreferrer">${escapeHtml(channelName)} ↗</a>`
+        : "Channel unavailable";
+      return `
+        <article class="ticket-card ${isClosed ? "closed" : ""}">
+          <div class="ticket-card-top"><span class="ticket-number">Ticket #${escapeHtml(ticket.ticket_id)}</span><span class="ticket-status ${isClosed ? "closed" : ""}">${isClosed ? "Resolved" : "Open"}</span></div>
+          <h3>${escapeHtml(ticket.owner_name || "Member not in cache")}</h3>
+          <p>Opened ${formatDate(ticket.created_at, { year: "numeric" })}</p>
+          <div class="ticket-card-meta"><span>${channelLink}</span><span>${isClosed ? `Closed ${formatDate(ticket.closed_at)}` : "Awaiting resolution"}</span></div>
+          ${isClosed ? "" : `<button class="button secondary close-ticket" type="button" data-close-ticket="${escapeHtml(ticket.ticket_id)}" data-close-owner="${escapeHtml(ticket.owner_name || "this member")}" data-close-channel="${escapeHtml(ticket.channel_name || "ticket channel")}">Mark resolved</button>`}
+        </article>
+      `;
+    }).join("") : renderEmpty(state.ticketFilter === "open" ? "Nothing waiting in the queue. Nice work." : "No tickets match this view.");
+  }
+
+  async function loadTickets() {
+    const response = await api(`/api/tickets?${guildQuery()}`);
+    state.tickets = response.tickets;
+    const open = state.tickets.filter((ticket) => !ticket.closed_at).length;
+    const closed = state.tickets.length - open;
+    document.getElementById("ticket-summary").innerHTML = metricCards([
+      { label: "Open conversations", value: formatNumber(open), foot: "Need a reply or resolution", icon: "◷" },
+      { label: "Resolved", value: formatNumber(closed), foot: "Closed tickets in the latest 200", icon: "✓" },
+      { label: "Queue size", value: formatNumber(state.tickets.length), foot: "Tickets currently in the database view", icon: "▤" },
+      { label: "Server", value: state.guilds.find((guild) => guild.id === currentGuild())?.name || "Selected server", foot: "Ticket channels are managed by Discord", icon: "◈" },
+    ]);
+    document.getElementById("ticket-nav-count").textContent = String(open);
+    renderTickets();
+  }
+
+  async function confirmTicketClose(ticket) {
+    state.closingTicket = ticket;
+    document.getElementById("ticket-close-description").textContent = `Resolve ticket #${ticket.ticketId} for ${ticket.owner}? The Discord channel “${ticket.channel}” will be deleted.`;
+    document.getElementById("ticket-close-confirm").checked = false;
+    document.getElementById("ticket-confirm").disabled = true;
+    document.getElementById("ticket-dialog").showModal();
+  }
+
+  async function submitTicketClose(event) {
+    event.preventDefault();
+    const ticket = state.closingTicket;
+    if (!ticket || !document.getElementById("ticket-close-confirm").checked) return;
+    const button = document.getElementById("ticket-confirm");
+    button.disabled = true;
+    try {
+      await api(`/api/tickets/${encodeURIComponent(ticket.ticketId)}/close`, {
+        method: "POST",
+        body: JSON.stringify({ confirm_id: String(ticket.ticketId) }),
+      });
+      document.getElementById("ticket-dialog").close();
+      state.closingTicket = null;
+      showToast(`Ticket #${ticket.ticketId} marked resolved.`);
+      await loadTickets();
+    } catch (error) {
+      showToast(error.message, true);
+    } finally {
+      button.disabled = !document.getElementById("ticket-close-confirm").checked;
+    }
+  }
+
+  async function loadLogs() {
+    const response = await api("/api/logs?limit=250");
+    state.logLines = response.lines;
+    document.getElementById("log-meta").textContent = response.present
+      ? `${formatNumber(response.size_bytes)} bytes · ${response.truncated ? "latest lines shown" : "complete file"}`
+      : "bot.log is not present at the project root.";
+    renderLogs();
+  }
+
+  function getLogLevel(line) {
+    if (/\b(CRITICAL|FATAL|ERROR)\b/i.test(line)) return "error";
+    if (/\b(WARNING|WARN)\b/i.test(line)) return "warning";
+    if (/\b(INFO)\b/i.test(line)) return "info";
+    return "other";
+  }
+
+  function renderLogs() {
+    const query = document.getElementById("logs-search").value.trim().toLowerCase();
+    const level = document.getElementById("logs-level").value;
+    const visible = state.logLines.filter((line) => {
+      const foundLevel = getLogLevel(line);
+      return (!query || line.toLowerCase().includes(query))
+        && (level === "all" || (level === "info" ? foundLevel === "info" || foundLevel === "other" : foundLevel === level));
+    });
+    document.getElementById("log-visible-count").textContent = `${visible.length} of ${state.logLines.length} lines`;
+    document.getElementById("log-output").innerHTML = visible.length ? visible.map((line) => {
+      const severity = getLogLevel(line);
+      return `<div class="log-entry ${severity}"><span class="log-level">${severity === "other" ? "Log" : severity}</span><span class="log-message">${escapeHtml(line)}</span></div>`;
+    }).join("") : renderEmpty("No log lines match these filters.");
+  }
+
+  function updateLogRefresh() {
+    window.clearInterval(logRefreshTimer);
+    logRefreshTimer = null;
+    if (pageIsActive("logs") && document.getElementById("logs-auto-refresh").checked) {
+      logRefreshTimer = window.setInterval(() => loadLogs().catch((error) => showToast(error.message, true)), 15000);
+    }
+  }
+
+  function humanize(value) {
+    return String(value)
+      .replace(/_/g, " ")
+      .replace(/\bid\b/gi, "ID")
+      .replace(/\bxp\b/gi, "XP")
+      .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
+
+  function configResourceKind(path) {
+    const value = path.join(".").toLowerCase();
+    if (value.includes("category")) return "category";
+    if (value.includes("channel")) return "channel";
+    if (value.includes("role")) return "role";
+    return null;
+  }
+
+  function configPathAttribute(path) {
+    return `data-config-path="${escapeHtml(JSON.stringify(path))}"`;
+  }
+
+  function resourceOptions(kind, currentValue) {
+    const choices = kind === "role"
+      ? state.configResources.roles
+      : state.configResources.channels.filter((channel) => (
+        kind === "category" ? channel.type === "category" : !["category", "voice", "stage_voice"].includes(channel.type)
+      ));
+    const ids = new Set(choices.map((item) => String(item.id)));
+    const current = currentValue == null ? "" : String(currentValue);
+    const missing = current && current !== "0" && !ids.has(current);
+    return { choices, current, missing };
+  }
+
+  function renderResourceField(path, value, kind) {
+    const { choices, current, missing } = resourceOptions(kind, value);
+    const label = humanize(path.at(-1));
+    const valueType = typeof value;
+    const options = choices.map((item) => `<option value="${escapeHtml(item.id)}" ${String(item.id) === current ? "selected" : ""}>${escapeHtml(kind === "channel" ? `#${item.name}` : item.name)}</option>`).join("");
+    const missingOption = missing ? `<option value="${escapeHtml(current)}" selected>Current selection · unavailable</option>` : "";
+    return `
+      <label class="config-field"><span>${escapeHtml(label)}</span>
+        <select ${configPathAttribute(path)} data-config-type="resource" data-value-type="${valueType}">
+          <option value="${valueType === "number" ? "0" : ""}" ${!current || current === "0" ? "selected" : ""}>Not set</option>
+          ${missingOption}${options}
+        </select>
+      </label>
+    `;
+  }
+
+  function renderConfigValue(key, value, path) {
+    const label = humanize(key);
+    if (typeof value === "string" && value === "[hidden]") {
+      return `<div class="config-field"><span>${escapeHtml(label)}</span><div class="protected-value"><span aria-hidden="true">◈</span> Secret saved · hidden and preserved</div></div>`;
+    }
+    if (Array.isArray(value)) {
+      const type = value.length ? typeof value[0] : "string";
+      const likelyIdArray = (type === "number" || ["staff_roles", "lockdown_categories_exclude"].includes(key));
+      const kind = likelyIdArray ? configResourceKind(path) : null;
+      const itemType = ["staff_roles", "lockdown_categories_exclude"].includes(key) ? "number" : type;
+      if (kind && itemType === "number") {
+        const { choices } = resourceOptions(kind, "");
+        const availableIds = new Set(choices.map((item) => String(item.id)));
+        const missingIds = [...new Set(value.map(String).filter((id) => !availableIds.has(id)))];
+        const missingOptions = missingIds.map((id) => `<option value="${escapeHtml(id)}" selected>Saved selection · unavailable</option>`).join("");
+        return `
+          <label class="config-field"><span>${escapeHtml(label)}<small>Hold Ctrl or ⌘ to select multiple.</small></span>
+            <select multiple class="config-multi-select" ${configPathAttribute(path)} data-config-type="resource-array" data-value-type="${itemType}">
+              ${missingOptions}
+              ${choices.map((item) => `<option value="${escapeHtml(item.id)}" ${value.map(String).includes(String(item.id)) ? "selected" : ""}>${escapeHtml(kind === "channel" ? `#${item.name}` : item.name)}</option>`).join("")}
+            </select>
+          </label>
+        `;
+      }
+      return `
+        <label class="config-field"><span>${escapeHtml(label)}<small>One item per line</small></span>
+          <textarea rows="${Math.min(5, Math.max(2, value.length + 1))}" ${configPathAttribute(path)} data-config-type="array" data-item-type="${type}">${escapeHtml(value.join("\n"))}</textarea>
+        </label>
+      `;
+    }
+    if (value && typeof value === "object") {
+      const children = Object.entries(value).map(([childKey, childValue]) => renderConfigValue(childKey, childValue, [...path, childKey])).join("");
+      const open = path.length === 1 && key !== "commands" && Object.keys(value).length < 10;
+      return `
+        <details class="config-group" ${open ? "open" : ""}>
+          <summary>${escapeHtml(label)}<small>${Object.keys(value).length} settings</small></summary>
+          <div class="config-group-content">${children}</div>
+        </details>
+      `;
+    }
+    if (typeof value === "boolean") {
+      return `<label class="config-toggle"><span>${escapeHtml(label)}</span><input type="checkbox" ${configPathAttribute(path)} data-config-type="boolean" ${value ? "checked" : ""}></label>`;
+    }
+    const resourceKind = configResourceKind(path);
+    if (resourceKind && (typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value)))) {
+      return renderResourceField(path, value, resourceKind);
+    }
+    const valueType = typeof value;
+    const isLong = typeof value === "string" && (value.length > 70 || value.includes("\n"));
+    if (isLong) {
+      return `<label class="config-field"><span>${escapeHtml(label)}</span><textarea rows="3" ${configPathAttribute(path)} data-config-type="scalar" data-value-type="${valueType}">${escapeHtml(value)}</textarea></label>`;
+    }
+    return `<label class="config-field"><span>${escapeHtml(label)}</span><input type="${valueType === "number" ? "number" : "text"}" ${configPathAttribute(path)} data-config-type="scalar" data-value-type="${valueType}" value="${escapeHtml(value)}"></label>`;
+  }
+
+  function renderConfigSections() {
+    const container = document.getElementById("config-sections");
+    if (!state.configDraft) {
+      container.innerHTML = renderEmpty("Configuration is not available.");
+      return;
+    }
+    container.innerHTML = Object.entries(state.configDraft).map(([section, values], index) => {
+      const summary = typeof values === "object" && values ? Object.keys(values).length : 0;
+      const fields = Object.entries(values || {}).map(([key, value]) => renderConfigValue(key, value, [section, key])).join("");
+      return `
+        <details class="config-section" ${index === 0 || ["moderation", "ticket", "leveling"].includes(section) ? "open" : ""}>
+          <summary><span class="config-section-title"><strong>${escapeHtml(humanize(section))}</strong><small>${summary} groups and settings</small></span></summary>
+          <div class="config-fields">${fields}</div>
+        </details>
+      `;
+    }).join("");
+  }
+
+  async function loadConfig() {
+    const status = document.getElementById("config-state");
+    status.classList.remove("error", "dirty");
+    const response = await api("/api/config");
+    state.configDraft = JSON.parse(JSON.stringify(response.config));
+    state.configRawMode = false;
+    try {
+      state.configResources = await api(`/api/resources?${guildQuery()}`);
+    } catch (error) {
+      state.configResources = { roles: [], channels: [] };
+      status.textContent = `Discord role/channel pickers unavailable: ${error.message}`;
+      status.classList.add("error");
+    }
+    renderConfigSections();
+    document.getElementById("config-editor-panel").hidden = true;
+    document.getElementById("config-sections").hidden = false;
+    document.getElementById("config-raw-toggle").textContent = "Open advanced JSON editor ↗";
+    document.getElementById("config-editor").value = JSON.stringify(state.configDraft, null, 2);
+    document.getElementById("save-config").disabled = true;
+    if (!status.classList.contains("error")) status.textContent = "All settings are up to date.";
+    status.classList.remove("dirty");
+  }
+
+  function setNestedValue(target, path, value) {
+    let cursor = target;
+    for (const key of path.slice(0, -1)) cursor = cursor[key];
+    cursor[path.at(-1)] = value;
+  }
+
+  function convertValue(value, type) {
+    if (type !== "number") return value;
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) throw new Error("Enter a valid number for every numeric setting.");
+    return parsed;
+  }
+
+  function collectConfigForm() {
+    const draft = JSON.parse(JSON.stringify(state.configDraft));
+    for (const control of document.querySelectorAll("#config-sections [data-config-path]")) {
+      const path = JSON.parse(control.dataset.configPath);
+      const kind = control.dataset.configType;
+      let value;
+      if (kind === "boolean") value = control.checked;
+      else if (kind === "resource") value = convertValue(control.value, control.dataset.valueType);
+      else if (kind === "resource-array") value = Array.from(control.selectedOptions, (option) => convertValue(option.value, control.dataset.valueType));
+      else if (kind === "array") {
+        value = control.value.split("\n").map((item) => item.trim()).filter(Boolean)
+          .map((item) => convertValue(item, control.dataset.itemType));
+      } else value = convertValue(control.value, control.dataset.valueType);
+      setNestedValue(draft, path, value);
+    }
+    return draft;
+  }
+
+  function markConfigDirty() {
+    const status = document.getElementById("config-state");
+    status.textContent = "Unsaved changes";
+    status.classList.remove("error");
+    status.classList.add("dirty");
+    document.getElementById("save-config").disabled = false;
+  }
+
+  async function saveConfig() {
+    const status = document.getElementById("config-state");
+    let config;
+    try {
+      config = state.configRawMode
+        ? JSON.parse(document.getElementById("config-editor").value)
+        : collectConfigForm();
+    } catch (error) {
+      status.textContent = error.message || "Configuration is invalid.";
+      status.classList.add("error");
+      showToast(error.message || "Configuration is invalid.", true);
+      return;
+    }
+    status.textContent = "Saving changes…";
+    status.classList.remove("dirty", "error");
+    document.getElementById("save-config").disabled = true;
+    try {
+      const result = await api("/api/config", { method: "PUT", body: JSON.stringify({ config }) });
+      showToast("Settings saved. Restart BotKisser to apply them.");
+      status.textContent = result.restart_required ? "Saved · restart BotKisser to apply changes." : "Saved.";
+      await loadConfig();
+    } catch (error) {
+      status.textContent = error.message;
+      status.classList.add("error");
+      showToast(error.message, true);
+      document.getElementById("save-config").disabled = false;
+    }
+  }
+
+  function toggleRawConfig() {
+    const panel = document.getElementById("config-editor-panel");
+    const sections = document.getElementById("config-sections");
+    const button = document.getElementById("config-raw-toggle");
+    if (!state.configRawMode) {
+      try {
+        document.getElementById("config-editor").value = JSON.stringify(collectConfigForm(), null, 2);
+      } catch (error) {
+        showToast(error.message || "Settings contain an invalid value.", true);
+        return;
+      }
+      state.configRawMode = true;
+      panel.hidden = false;
+      sections.hidden = true;
+      button.textContent = "Back to settings form";
+    } else {
+      try {
+        state.configDraft = JSON.parse(document.getElementById("config-editor").value);
+      } catch {
+        showToast("Fix the JSON before returning to the settings form.", true);
+        return;
+      }
+      state.configRawMode = false;
+      renderConfigSections();
+      panel.hidden = true;
+      sections.hidden = false;
+      button.textContent = "Open advanced JSON editor ↗";
+      markConfigDirty();
+    }
+  }
+
+  function filterConfigSections() {
+    const query = document.getElementById("config-search").value.trim().toLowerCase();
+    for (const section of document.querySelectorAll(".config-section")) {
+      section.hidden = Boolean(query) && !section.textContent.toLowerCase().includes(query);
+    }
+  }
+
+  function focusMemberSearch() {
+    switchPage("members");
+    window.setTimeout(() => document.getElementById("member-query").focus(), 0);
+  }
+
+  document.querySelectorAll("[data-page]").forEach((button) => {
+    button.addEventListener("click", () => switchPage(button.dataset.page));
+  });
+  document.querySelectorAll("[data-refresh]").forEach((button) => {
+    button.addEventListener("click", () => loadPage(button.dataset.refresh));
+  });
+
+  guildSelect.addEventListener("change", () => {
+    updateGuildBrand();
+    state.selectedMember = null;
+    state.analyticsOffset = 0;
+    state.levelingOffset = 0;
+    resetEventCursor();
+    loadPage(document.querySelector(".page.active")?.id.replace("page-", "") || "overview");
+  });
+  document.getElementById("refresh-page").addEventListener("click", () => {
+    loadPage(document.querySelector(".page.active")?.id.replace("page-", "") || "overview");
+  });
+  document.getElementById("quick-action-open").addEventListener("click", () => openActionDialog());
+  document.querySelectorAll("[data-open-action]").forEach((button) => button.addEventListener("click", () => openActionDialog()));
+  document.getElementById("shortcut-member-search").addEventListener("click", focusMemberSearch);
+  document.getElementById("mobile-nav-toggle").addEventListener("click", () => document.getElementById("sidebar").classList.toggle("open"));
+  document.getElementById("member-query").addEventListener("input", (event) => {
+    window.clearTimeout(memberSearchTimer);
+    memberSearchTimer = window.setTimeout(() => loadMembers(event.target.value).catch((error) => showPageError(error.message)), 260);
+  });
+  document.getElementById("member-filter").addEventListener("change", renderMemberCards);
+  document.getElementById("members-grid").addEventListener("click", (event) => {
+    const card = event.target.closest("[data-open-member]");
+    if (!card) return;
+    state.selectedMember = state.membersById.get(String(card.dataset.openMember));
+    renderMemberCards();
+    renderMemberDetail();
+  });
+  document.getElementById("member-detail").addEventListener("click", (event) => {
+    const action = event.target.closest("[data-member-action]");
+    const removeRole = event.target.closest("[data-role-remove]");
+    const copyButton = event.target.closest("[data-copy-id]");
+    if (action && state.selectedMember) openActionDialog(state.selectedMember, action.dataset.memberAction);
+    if (removeRole && state.selectedMember) updateRole(state.selectedMember, removeRole.dataset.roleRemove, "remove");
+    if (copyButton) copyToClipboard(copyButton.dataset.copyId, "Discord ID copied.");
+    if (event.target.closest("#role-add-button") && state.selectedMember) {
+      const roleId = document.getElementById("role-add-select").value;
+      if (roleId) updateRole(state.selectedMember, roleId, "add");
+    }
+  });
+
+  const actionDialog = document.getElementById("action-dialog");
+  document.getElementById("action-close").addEventListener("click", () => actionDialog.close());
+  document.getElementById("action-cancel").addEventListener("click", () => actionDialog.close());
+  document.getElementById("member-action-form").addEventListener("submit", submitMemberAction);
+  document.getElementById("action-type").addEventListener("change", () => {
+    updateActionDialogFields();
+    document.getElementById("action-member-results").replaceChildren();
+    if (document.getElementById("action-member-query").value.trim()) searchMembersForAction(document.getElementById("action-member-query").value);
+  });
+  document.getElementById("action-member-query").addEventListener("input", (event) => {
+    window.clearTimeout(actionSearchTimer);
+    actionSearchTimer = window.setTimeout(() => searchMembersForAction(event.target.value), 240);
+  });
+  document.getElementById("action-member-results").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-action-member]");
+    if (!button) return;
+    const id = button.dataset.actionMember;
+    const member = state.membersById.get(String(id))
+      || state.bans.find((user) => String(user.id) === String(id));
+    if (member) setActionTarget({ ...member, display_name: member.display_name || member.name });
+  });
+  document.getElementById("action-selected-member").addEventListener("click", (event) => {
+    if (event.target.closest("[data-clear-action-member]")) setActionTarget(null);
+  });
+  document.getElementById("bans-list").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-unban-id]");
+    if (!button) return;
+    openActionDialog({ id: button.dataset.unbanId, name: button.dataset.unbanName, display_name: button.dataset.unbanName, banned: true }, "unban");
+  });
+  document.getElementById("load-bans").addEventListener("click", () => loadBans().catch((error) => showToast(error.message, true)));
+  document.getElementById("close-bans").addEventListener("click", () => { document.getElementById("bans-panel").hidden = true; });
+  document.getElementById("moderation-search").addEventListener("input", renderCases);
+  document.getElementById("moderation-filter").addEventListener("change", renderCases);
+
+  document.querySelectorAll("[data-ticket-filter]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.ticketFilter = button.dataset.ticketFilter;
+      renderTickets();
+    });
+  });
+  document.getElementById("ticket-search").addEventListener("input", renderTickets);
+  document.getElementById("ticket-list").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-close-ticket]");
+    if (!button) return;
+    confirmTicketClose({
+      ticketId: button.dataset.closeTicket,
+      owner: button.dataset.closeOwner,
+      channel: button.dataset.closeChannel,
+    });
+  });
+  document.getElementById("ticket-close-confirm").addEventListener("change", (event) => {
+    document.getElementById("ticket-confirm").disabled = !event.target.checked;
+  });
+  document.getElementById("ticket-close-form").addEventListener("submit", submitTicketClose);
+  document.getElementById("ticket-cancel").addEventListener("click", () => document.getElementById("ticket-dialog").close());
+  document.getElementById("ticket-close-x").addEventListener("click", () => document.getElementById("ticket-dialog").close());
+
+  document.getElementById("analytics-dataset").addEventListener("change", () => {
+    state.analyticsOffset = 0;
+    loadAnalyticsDetails().catch((error) => showPageError(error.message));
+  });
+  document.getElementById("analytics-search").addEventListener("input", () => {
+    window.clearTimeout(analyticsSearchTimer);
+    analyticsSearchTimer = window.setTimeout(() => {
+      state.analyticsOffset = 0;
+      loadAnalyticsDetails().catch((error) => showPageError(error.message));
+    }, 250);
+  });
+  document.getElementById("analytics-prev").addEventListener("click", () => {
+    const offset = Math.max(0, state.analyticsOffset - 100);
+    loadAnalyticsDetails(offset).catch((error) => showPageError(error.message));
+  });
+  document.getElementById("analytics-next").addEventListener("click", () => {
+    loadAnalyticsDetails(state.analyticsOffset + 100).catch((error) => showPageError(error.message));
+  });
+
+  document.getElementById("event-search").addEventListener("input", () => {
+    window.clearTimeout(eventSearchTimer);
+    eventSearchTimer = window.setTimeout(() => {
+      resetEventCursor();
+      loadEvents().catch((error) => showPageError(error.message));
+    }, 280);
+  });
+  document.getElementById("event-type").addEventListener("change", () => {
+    resetEventCursor();
+    loadEvents().catch((error) => showPageError(error.message));
+  });
+  document.getElementById("winter-progress-search").addEventListener("input", renderWinterProgress);
+  document.getElementById("debrief-progress-search").addEventListener("input", renderDebriefProgress);
+  document.getElementById("event-scope").addEventListener("change", () => {
+    resetEventCursor();
+    loadEvents().catch((error) => showPageError(error.message));
+  });
+  document.getElementById("event-next").addEventListener("click", () => {
+    if (!state.eventNextBefore) return;
+    state.eventPrevious.push(state.eventBefore);
+    state.eventBefore = state.eventNextBefore;
+    loadEvents().catch((error) => showPageError(error.message));
+  });
+  document.getElementById("event-prev").addEventListener("click", () => {
+    if (!state.eventPrevious.length) return;
+    state.eventBefore = state.eventPrevious.pop();
+    loadEvents().catch((error) => showPageError(error.message));
+  });
+
+  document.getElementById("sticky-form").addEventListener("submit", submitSticky);
+  document.getElementById("sticky-cancel-edit").addEventListener("click", resetStickyEditor);
+  document.getElementById("sticky-list").addEventListener("click", async (event) => {
+    const edit = event.target.closest("[data-edit-sticky]");
+    const remove = event.target.closest("[data-remove-sticky]");
+    if (edit) {
+      const sticky = state.stickies.find((row) => row.channel_id === edit.dataset.editSticky);
+      if (!sticky) return;
+      const channelSelect = document.getElementById("sticky-channel");
+      if (Array.from(channelSelect.options).some((option) => option.value === sticky.channel_id)) channelSelect.value = sticky.channel_id;
+      document.getElementById("sticky-content").value = sticky.content;
+      document.getElementById("sticky-form").dataset.editingChannel = sticky.channel_id;
+      document.getElementById("sticky-editor-title").textContent = `Edit sticky in #${sticky.channel_name}`;
+      document.getElementById("sticky-editing-label").textContent = `Editing #${sticky.channel_name}`;
+      document.getElementById("sticky-save").textContent = "Save changes";
+      document.getElementById("sticky-cancel-edit").hidden = false;
+      document.getElementById("sticky-content").focus();
+    } else if (remove) {
+      const sticky = state.stickies.find((row) => row.channel_id === remove.dataset.removeSticky);
+      if (!sticky || !window.confirm(`Remove the sticky message from #${sticky.channel_name}? The bot’s pinned sticky message will also be deleted.`)) return;
+      remove.disabled = true;
+      try {
+        await api(`/api/stickies/${encodeURIComponent(sticky.channel_id)}`, {
+          method: "DELETE",
+          body: JSON.stringify({ guild_id: currentGuild() }),
+        });
+        showToast(`Sticky removed from #${sticky.channel_name}.`);
+        await loadStickies();
+      } catch (error) {
+        showToast(error.message, true);
+      } finally {
+        remove.disabled = false;
+      }
+    }
+  });
+
+  document.getElementById("fireboard-list").addEventListener("click", (event) => {
+    const remove = event.target.closest("[data-remove-fire]");
+    if (remove) removeFireboardEntry(remove.dataset.removeFire);
+  });
+
+  document.getElementById("leveling-search").addEventListener("input", () => {
+    window.clearTimeout(levelingSearchTimer);
+    levelingSearchTimer = window.setTimeout(() => loadLeveling(0).catch((error) => showPageError(error.message)), 260);
+  });
+  document.getElementById("leveling-prev").addEventListener("click", () => {
+    loadLeveling(Math.max(0, state.levelingOffset - 100)).catch((error) => showPageError(error.message));
+  });
+  document.getElementById("leveling-next").addEventListener("click", () => {
+    loadLeveling(state.levelingOffset + 100).catch((error) => showPageError(error.message));
+  });
+  document.getElementById("leveling-table").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-edit-level]");
+    if (button) openLevelingDialog(button.dataset.editLevel, button.dataset.memberName);
+  });
+  document.getElementById("leveling-form").addEventListener("submit", submitLeveling);
+  document.getElementById("leveling-action").addEventListener("change", updateLevelingFields);
+  document.getElementById("leveling-close").addEventListener("click", () => document.getElementById("leveling-dialog").close());
+  document.getElementById("leveling-cancel").addEventListener("click", () => document.getElementById("leveling-dialog").close());
+
+  document.getElementById("command-search").addEventListener("input", renderCommands);
+
+  document.getElementById("logs-search").addEventListener("input", renderLogs);
+  document.getElementById("logs-level").addEventListener("change", renderLogs);
+  document.getElementById("logs-auto-refresh").addEventListener("change", updateLogRefresh);
+  document.getElementById("copy-logs").addEventListener("click", () => {
+    const visible = Array.from(document.querySelectorAll("#log-output .log-message"), (node) => node.textContent);
+    copyToClipboard(visible.join("\n"), `${visible.length} visible log lines copied.`);
+  });
+
+  document.getElementById("config-sections").addEventListener("input", (event) => {
+    if (event.target.matches("[data-config-path]")) markConfigDirty();
+  });
+  document.getElementById("config-sections").addEventListener("change", (event) => {
+    if (event.target.matches("[data-config-path]")) markConfigDirty();
+  });
+  document.getElementById("config-search").addEventListener("input", filterConfigSections);
+  document.getElementById("save-config").addEventListener("click", saveConfig);
+  document.getElementById("config-raw-toggle").addEventListener("click", toggleRawConfig);
+  document.getElementById("config-editor").addEventListener("input", markConfigDirty);
+
+  document.addEventListener("keydown", (event) => {
+    const isTyping = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
+    if (!isTyping && event.key.toLowerCase() === "q") {
+      event.preventDefault();
+      openActionDialog();
+    } else if (!isTyping && event.key === "/") {
+      event.preventDefault();
+      if (pageIsActive("members")) document.getElementById("member-query").focus();
+      else if (pageIsActive("logs")) document.getElementById("logs-search").focus();
+      else if (pageIsActive("events")) document.getElementById("event-search").focus();
+      else if (pageIsActive("analytics")) document.getElementById("analytics-search").focus();
+      else focusMemberSearch();
+    }
+  });
+
+  async function copyToClipboard(value, successMessage) {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable in this browser context.");
+      await navigator.clipboard.writeText(value);
+      showToast(successMessage);
+    } catch (error) {
+      showToast(error.message || "Could not copy to clipboard.", true);
+    }
+  }
+
+  async function boot() {
+    try {
+      await loadGuilds();
+    } catch (error) {
+      showPageError(error.message);
+    }
+    await loadOverview().catch((error) => showPageError(error.message));
+    updateLogRefresh();
+  }
+
+  boot();
+})();

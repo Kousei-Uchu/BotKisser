@@ -1,39 +1,1766 @@
-from flask import Flask, render_template, jsonify, request
+from __future__ import annotations
+
+import asyncio
+import hmac
+import ipaddress
 import json
+import logging
 import os
-from utils.config_manager import ConfigManager
+import re
+import secrets
+import sqlite3
+import threading
+import time
+from contextlib import contextmanager
+from concurrent.futures import TimeoutError as FutureTimeoutError
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Iterator
 
-app = Flask(__name__)
+import discord
+from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.serving import make_server
 
-config_manager = ConfigManager('config.json')
 
-@app.route('/')
-def index():
-    return render_template('index.html')
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_GUILD_ID = "1071601574616498248"
+SENSITIVE_KEY = re.compile(r"(token|secret|password|credential|api.?key|private.?key|webhook)", re.I)
+MAX_CONFIG_BYTES = 256 * 1024
+DISCORD_TIMEOUT = 20
+logger = logging.getLogger(__name__)
 
-@app.route('/api/config', methods=['GET', 'POST'])
-def config():
-    if request.method == 'POST':
-        data = request.json
-        config_manager.save_config(data)
-        return jsonify({"status": "success"})
-    return jsonify(config_manager.get_config())
 
-@app.route('/api/leveling', methods=['GET'])
-def leveling_data():
+class DashboardError(Exception):
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
+def _read_json(path: Path) -> dict[str, Any]:
     try:
-        with open('data/leveling.json', 'r') as f:
-            return jsonify(json.load(f))
-    except FileNotFoundError:
-        return jsonify({})
+        with path.open(encoding="utf-8") as file:
+            config = json.load(file)
+    except FileNotFoundError as exc:
+        raise DashboardError("Configuration file was not found.", 404) from exc
+    except json.JSONDecodeError as exc:
+        raise DashboardError("Configuration file contains invalid JSON.", 409) from exc
+    if not isinstance(config, dict):
+        raise DashboardError("Configuration root must be a JSON object.", 409)
+    return config
 
-@app.route('/api/tickets', methods=['GET'])
-def tickets_data():
+
+def _redact(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: "[hidden]" if SENSITIVE_KEY.search(key) else _redact(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact(item) for item in value]
+    return value
+
+
+def _reject_new_sensitive(value: Any) -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if SENSITIVE_KEY.search(key):
+                raise DashboardError(f"Sensitive field '{key}' cannot be added through this editor.")
+            _reject_new_sensitive(item)
+    elif isinstance(value, list):
+        for item in value:
+            _reject_new_sensitive(item)
+
+
+def _contains_sensitive(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any(SENSITIVE_KEY.search(key) or _contains_sensitive(item) for key, item in value.items())
+    if isinstance(value, list):
+        return any(_contains_sensitive(item) for item in value)
+    return False
+
+
+def _is_tailscale_ip(value: str) -> bool:
     try:
-        with open('data/tickets.json', 'r') as f:
-            return jsonify(json.load(f))
-    except FileNotFoundError:
-        return jsonify({})
+        address = ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    tailscale_network = (
+        ipaddress.ip_network("100.64.0.0/10")
+        if isinstance(address, ipaddress.IPv4Address)
+        else ipaddress.ip_network("fd7a:115c:a1e0::/48")
+    )
+    return address in tailscale_network
 
-if __name__ == '__main__':
-    app.run()
+
+def _restore_sensitive(original: Any, submitted: Any) -> Any:
+    if isinstance(original, dict) and isinstance(submitted, dict):
+        restored = {}
+        for key, value in original.items():
+            if SENSITIVE_KEY.search(key):
+                restored[key] = value
+            elif key in submitted:
+                restored[key] = _restore_sensitive(value, submitted[key])
+            elif _contains_sensitive(value):
+                restored[key] = value
+        for key, value in submitted.items():
+            if key not in original:
+                _reject_new_sensitive({key: value})
+                restored[key] = value
+        return restored
+
+    if isinstance(original, list) and isinstance(submitted, list):
+        if any(_contains_sensitive(item) for item in original) and len(submitted) != len(original):
+            raise DashboardError("Lists containing sensitive fields cannot change length.")
+        return [
+            _restore_sensitive(original[index], value) if index < len(original) else _new_value(value)
+            for index, value in enumerate(submitted)
+        ]
+    if original is not None and type(original) is not type(submitted):
+        if not (isinstance(original, (int, float)) and isinstance(submitted, (int, float))):
+            raise DashboardError("Configuration values must keep their existing JSON types.")
+    return submitted
+
+
+def _new_value(value: Any) -> Any:
+    _reject_new_sensitive(value)
+    return value
+
+
+def _open_readonly(path: Path) -> sqlite3.Connection | None:
+    if not path.is_file():
+        return None
+    connection = sqlite3.connect(
+        f"{path.resolve().as_uri()}?mode=ro",
+        uri=True,
+        timeout=3,
+    )
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+@contextmanager
+def _transaction(path: Path, timeout: float = 5) -> Iterator[sqlite3.Connection]:
+    connection = sqlite3.connect(path, timeout=timeout)
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
+
+
+def _json_rows(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
+    return [dict(row) for row in rows]
+
+
+def _validate_id(value: Any, label: str = "ID") -> int:
+    text = str(value or "")
+    if not text.isdigit() or len(text) > 22:
+        raise DashboardError(f"Enter a valid {label}.")
+    return int(text)
+
+
+def _required_text(value: Any, label: str, max_length: int = 500) -> str:
+    text = str(value or "").strip()
+    if not text:
+        raise DashboardError(f"{label} is required.")
+    if len(text) > max_length:
+        raise DashboardError(f"{label} must be {max_length} characters or fewer.")
+    return text
+
+
+def create_app(
+    bot: Any = None,
+    *,
+    loop: asyncio.AbstractEventLoop | None = None,
+    password: str | None = None,
+    config_path: str | Path = ROOT / "config.json",
+    log_path: str | Path = ROOT / "bot.log",
+    data_path: str | Path = ROOT / "data",
+    secure_cookie: bool = False,
+    tailscale_only: bool = False,
+) -> Flask:
+    app = Flask(
+        __name__,
+        template_folder=str(Path(__file__).parent / "templates"),
+        static_folder=str(Path(__file__).parent / "static"),
+    )
+    app.config.update(
+        SECRET_KEY=os.getenv("DASHBOARD_SECRET_KEY") or secrets.token_hex(32),
+        DASHBOARD_PASSWORD=password if password is not None else os.getenv("DASHBOARD_PASSWORD", ""),
+        DASHBOARD_TAILSCALE_ONLY=tailscale_only,
+        BOT=bot,
+        BOT_LOOP=loop,
+        CONFIG_PATH=Path(config_path).resolve(),
+        LOG_PATH=Path(log_path).resolve(),
+        DATA_PATH=Path(data_path).resolve(),
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Strict",
+        SESSION_COOKIE_SECURE=secure_cookie,
+        PERMANENT_SESSION_LIFETIME=timedelta(minutes=45),
+        MAX_CONTENT_LENGTH=MAX_CONFIG_BYTES,
+        STARTED_AT=time.monotonic(),
+    )
+    config_lock = threading.Lock()
+    login_attempts: dict[str, list[float]] = {}
+
+    @app.after_request
+    def set_security_headers(response):
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self'; "
+            "img-src 'self' data: https://cdn.discordapp.com https://media.discordapp.net; "
+            "connect-src 'self'; frame-ancestors 'none'; "
+            "base-uri 'self'; form-action 'self'"
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        if request.path.startswith("/api/") or request.endpoint in {"login", "index"}:
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.before_request
+    def require_authentication():
+        if request.endpoint == "static" or request.endpoint == "login":
+            return None
+        password = app.config["DASHBOARD_PASSWORD"]
+        if not password and not app.config["DASHBOARD_TAILSCALE_ONLY"]:
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Passwordless access requires a Tailscale-only listener."}), 503
+            return "Passwordless access requires a Tailscale-only listener.", 503
+        if password and not session.get("authenticated"):
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Authentication required."}), 401
+            return redirect(url_for("login"))
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            expected = session.get("csrf_token", "")
+            supplied = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token", "")
+            if not expected or not supplied or not hmac.compare_digest(expected, supplied):
+                abort(403)
+        return None
+
+    @app.errorhandler(DashboardError)
+    def handle_dashboard_error(error: DashboardError):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": str(error)}), error.status
+        return str(error), error.status
+
+    @app.errorhandler(sqlite3.Error)
+    def handle_database_error(error: sqlite3.Error):
+        logger.error("Dashboard database operation failed (%s)", type(error).__name__)
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "A dashboard database operation failed."}), 503
+        return "A dashboard database operation failed.", 503
+
+    @app.get("/login")
+    @app.post("/login")
+    def login():
+        if not app.config["DASHBOARD_PASSWORD"]:
+            return redirect(url_for("index"))
+        if session.get("authenticated"):
+            return redirect(url_for("index"))
+        csrf_token = session.setdefault("login_csrf", secrets.token_urlsafe(32))
+        error = None
+        status = 200
+        if request.method == "POST":
+            supplied_csrf = request.form.get("csrf_token", "")
+            if not supplied_csrf or not hmac.compare_digest(csrf_token, supplied_csrf):
+                abort(403)
+            remote = request.remote_addr or "unknown"
+            now = time.monotonic()
+            attempts = [stamp for stamp in login_attempts.get(remote, []) if now - stamp < 300]
+            login_attempts[remote] = attempts
+            if len(attempts) >= 5:
+                error = "Too many failed sign-in attempts. Try again in five minutes."
+                status = 429
+            elif hmac.compare_digest(request.form.get("password", ""), app.config["DASHBOARD_PASSWORD"]):
+                session.clear()
+                session.permanent = True
+                session["authenticated"] = True
+                session["csrf_token"] = secrets.token_urlsafe(32)
+                login_attempts.pop(remote, None)
+                return redirect(url_for("index"))
+            else:
+                attempts.append(now)
+                login_attempts[remote] = attempts
+                error = "Incorrect password."
+                status = 401
+        return render_template("login.html", csrf_token=csrf_token, error=error), status
+
+    @app.post("/logout")
+    def logout():
+        session.clear()
+        return redirect(url_for("login"))
+
+    @app.get("/")
+    def index():
+        csrf_token = session.setdefault("csrf_token", secrets.token_urlsafe(32))
+        return render_template(
+            "dashboard.html",
+            csrf_token=csrf_token,
+            auth_enabled=bool(app.config["DASHBOARD_PASSWORD"]),
+        )
+
+    def _require_bot():
+        if app.config["BOT"] is None:
+            raise DashboardError("The Discord bot is not connected to the dashboard.", 503)
+        return app.config["BOT"]
+
+    def _run_discord(coroutine):
+        if app.config["BOT"] is None:
+            coroutine.close()
+            raise DashboardError("The Discord bot is not connected to the dashboard.", 503)
+        event_loop = app.config["BOT_LOOP"]
+        if event_loop is None or not event_loop.is_running():
+            coroutine.close()
+            raise DashboardError("The Discord event loop is not running.", 503)
+        future = asyncio.run_coroutine_threadsafe(coroutine, event_loop)
+        try:
+            return future.result(timeout=DISCORD_TIMEOUT)
+        except FutureTimeoutError as exc:
+            future.cancel()
+            raise DashboardError("The Discord request timed out.", 504) from exc
+        except discord.HTTPException as exc:
+            raise DashboardError(f"Discord API request failed: {exc.text or exc}", 502) from exc
+
+    def _selected_guild_id(payload: dict[str, Any] | None = None) -> str:
+        value = request.args.get("guild_id") or (payload or {}).get("guild_id")
+        if value is None:
+            value = os.getenv("DASHBOARD_GUILD_ID", DEFAULT_GUILD_ID)
+        text = str(value)
+        if not text.isdigit() or len(text) > 22:
+            raise DashboardError("Select a valid server.")
+        return text
+
+    async def _get_guild(guild_id: str):
+        bot_instance = _require_bot()
+        guild = bot_instance.get_guild(int(guild_id))
+        if guild is None:
+            raise DashboardError("The selected server is not available to the bot.", 404)
+        return guild
+
+    def _resolve_names(guild_id: str, member_ids=(), channel_ids=()):
+        if app.config["BOT"] is None:
+            return {}, {}
+
+        async def resolve():
+            guild = await _get_guild(guild_id)
+            members = {
+                str(member_id): member.display_name
+                for member_id in member_ids
+                if str(member_id).isdigit()
+                and (member := guild.get_member(int(member_id))) is not None
+            }
+            channels = {
+                str(channel_id): channel.name
+                for channel_id in channel_ids
+                if str(channel_id).isdigit()
+                and (channel := guild.get_channel(int(channel_id))) is not None
+            }
+            return members, channels
+
+        return _run_discord(resolve())
+
+    def _resolve_member_profiles(guild_id: str, member_ids):
+        if app.config["BOT"] is None:
+            return {}
+
+        async def resolve():
+            guild = await _get_guild(guild_id)
+            profiles = {}
+            for member_id in member_ids:
+                if not str(member_id).isdigit():
+                    continue
+                member = guild.get_member(int(member_id))
+                if member is not None:
+                    avatar = getattr(member, "display_avatar", None)
+                    profiles[str(member_id)] = {
+                        "member_name": member.display_name,
+                        "avatar_url": str(avatar.url) if avatar else None,
+                    }
+            return profiles
+
+        return _run_discord(resolve())
+
+    def _audit(action: str, target: str, details: str = "") -> None:
+        audit_path = app.config["DATA_PATH"] / "dashboard_audit.db"
+        audit_path.parent.mkdir(parents=True, exist_ok=True)
+        with _transaction(audit_path, timeout=5) as connection:
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS dashboard_audit (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    target TEXT NOT NULL,
+                    details TEXT NOT NULL
+                )"""
+            )
+            connection.execute(
+                "INSERT INTO dashboard_audit (timestamp, action, target, details) VALUES (?, ?, ?, ?)",
+                (datetime.now(timezone.utc).isoformat(), action, target, details[:1000]),
+            )
+
+    def _record_dashboard_event(
+        guild_id: str,
+        event_type: str,
+        payload: dict[str, Any],
+        *,
+        actor_id: str | None = None,
+        target_id: str | None = None,
+        channel_id: str | None = None,
+    ) -> None:
+        db_path = app.config["DATA_PATH"] / "analytics.db"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        with _transaction(db_path, timeout=5) as connection:
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS event_log (
+                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    guild_id TEXT,
+                    event_type TEXT NOT NULL,
+                    occurred_at TEXT NOT NULL,
+                    actor_id TEXT,
+                    target_id TEXT,
+                    channel_id TEXT,
+                    payload_json TEXT NOT NULL
+                )
+            """)
+            connection.execute(
+                """INSERT INTO event_log
+                   (guild_id, event_type, occurred_at, actor_id, target_id, channel_id, payload_json)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    guild_id,
+                    event_type,
+                    datetime.now(timezone.utc).isoformat(),
+                    actor_id,
+                    target_id,
+                    channel_id,
+                    json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
+                ),
+            )
+
+    def _write_modlog(guild_id: str, action: str, user_id: int | None, reason: str) -> None:
+        db_path = app.config["DATA_PATH"] / "bot.db"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        timestamp = datetime.now(timezone.utc).isoformat()
+        with _transaction(db_path, timeout=10) as connection:
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS modlogs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    case_id INTEGER NOT NULL,
+                    guild_id TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    user_id INTEGER,
+                    moderator_id INTEGER NOT NULL,
+                    reason TEXT,
+                    duration TEXT,
+                    timestamp TEXT NOT NULL
+                )"""
+            )
+            connection.execute("BEGIN IMMEDIATE")
+            case_id = connection.execute(
+                "SELECT COALESCE(MAX(case_id), 0) + 1 FROM modlogs WHERE guild_id = ?",
+                (guild_id,),
+            ).fetchone()[0]
+            connection.execute(
+                """INSERT INTO modlogs
+                   (case_id, guild_id, action, user_id, moderator_id, reason, duration, timestamp)
+                   VALUES (?, ?, ?, ?, 0, ?, NULL, ?)""",
+                (case_id, guild_id, action, user_id, f"[Dashboard admin] {reason}", timestamp),
+            )
+
+    @app.get("/api/session")
+    def api_session():
+        return jsonify({"authenticated": True, "csrf_token": session["csrf_token"]})
+
+    @app.get("/api/commands")
+    def api_commands():
+        async def list_commands():
+            bot_instance = _require_bot()
+            commands_list = []
+            for kind, commands_to_list in (
+                ("slash", bot_instance.tree.walk_commands()),
+                ("text", bot_instance.walk_commands()),
+            ):
+                for command in commands_to_list:
+                    parts = []
+                    parent = command
+                    while parent is not None:
+                        parts.insert(0, parent.name)
+                        parent = getattr(parent, "parent", None)
+                    binding = getattr(command, "binding", None)
+                    cog = getattr(command, "cog", None)
+                    subsystem = type(binding or cog).__name__ if binding or cog else "Bot"
+                    description = (
+                        getattr(command, "description", None)
+                        or getattr(command, "help", None)
+                        or getattr(getattr(command, "callback", None), "__doc__", None)
+                        or "No description provided."
+                    )
+                    commands_list.append({
+                        "kind": kind,
+                        "name": " ".join(parts),
+                        "description": str(description),
+                        "subsystem": subsystem,
+                    })
+            commands_list.sort(key=lambda item: (item["subsystem"].casefold(), item["kind"], item["name"].casefold()))
+            return commands_list
+
+        return jsonify(_run_discord(list_commands()))
+
+    @app.get("/api/guilds")
+    def api_guilds():
+        async def get_guilds():
+            return [
+                {
+                    "id": str(guild.id),
+                    "name": guild.name,
+                    "member_count": guild.member_count or len(guild.members),
+                    "icon_url": str(guild.icon.url) if getattr(guild, "icon", None) else None,
+                }
+                for guild in sorted(_require_bot().guilds, key=lambda item: item.name.casefold())
+            ]
+
+        return jsonify(_run_discord(get_guilds()))
+
+    @app.get("/api/resources")
+    def api_resources():
+        guild_id = _selected_guild_id()
+
+        async def get_resources():
+            guild = await _get_guild(guild_id)
+            return {
+                "guild": {
+                    "id": str(guild.id),
+                    "name": guild.name,
+                    "icon_url": str(guild.icon.url) if getattr(guild, "icon", None) else None,
+                },
+                "roles": [
+                    {
+                        "id": str(role.id),
+                        "name": role.name,
+                        "assignable": role.is_assignable() and not role.permissions.administrator,
+                    }
+                    for role in guild.roles
+                    if role != guild.default_role and not role.managed
+                ],
+                "channels": [
+                    {
+                        "id": str(channel.id),
+                        "name": channel.name,
+                        "type": channel.type.name,
+                        "category_id": str(channel.category_id) if channel.category_id else None,
+                    }
+                    for channel in guild.channels
+                ],
+            }
+
+        return jsonify(_run_discord(get_resources()))
+
+    @app.get("/api/overview")
+    def api_overview():
+        async def get_overview():
+            bot_instance = _require_bot()
+            guilds = [
+                {
+                    "id": str(guild.id),
+                    "name": guild.name,
+                    "members": guild.member_count or len(guild.members),
+                    "icon_url": str(guild.icon.url) if getattr(guild, "icon", None) else None,
+                }
+                for guild in bot_instance.guilds
+            ]
+            return {
+                "bot_name": str(bot_instance.user) if bot_instance.user else "Connecting",
+                "ready": bot_instance.is_ready(),
+                "latency_ms": round(bot_instance.latency * 1000, 1) if bot_instance.is_ready() else None,
+                "guilds": guilds,
+                "uptime_seconds": int(time.monotonic() - app.config["STARTED_AT"]),
+            }
+
+        data = _run_discord(get_overview())
+        log_path = app.config["LOG_PATH"]
+        data["log_file_present"] = log_path.is_file()
+        data["log_size_bytes"] = log_path.stat().st_size if log_path.is_file() else 0
+        return jsonify(data)
+
+    @app.get("/api/config")
+    def api_config():
+        with config_lock:
+            config = _read_json(app.config["CONFIG_PATH"])
+        return jsonify({"config": _redact(config)})
+
+    @app.put("/api/config")
+    def update_config():
+        if not request.is_json:
+            raise DashboardError("Send configuration as JSON.")
+        payload = request.get_json()
+        if not isinstance(payload, dict) or not isinstance(payload.get("config"), dict):
+            raise DashboardError("Configuration must be a JSON object.")
+        path = app.config["CONFIG_PATH"]
+        with config_lock:
+            current = _read_json(path)
+            updated = _restore_sensitive(current, payload["config"])
+            missing_sections = set(current) - set(updated)
+            if missing_sections:
+                raise DashboardError("Existing top-level configuration sections cannot be removed.")
+            encoded = json.dumps(updated, indent=2, ensure_ascii=False) + "\n"
+            if len(encoded.encode("utf-8")) > MAX_CONFIG_BYTES:
+                raise DashboardError("Configuration is too large.", 413)
+            temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
+            try:
+                temporary.write_text(encoded, encoding="utf-8")
+                temporary.chmod(0o600)
+                os.replace(temporary, path)
+            finally:
+                temporary.unlink(missing_ok=True)
+        _audit("config_updated", str(path.name))
+        return jsonify({"saved": True, "restart_required": True})
+
+    @app.get("/api/logs")
+    def api_logs():
+        try:
+            limit = max(1, min(int(request.args.get("limit", "200")), 300))
+        except ValueError as exc:
+            raise DashboardError("Log limit must be a number.") from exc
+        path = app.config["LOG_PATH"]
+        if not path.is_file():
+            return jsonify({"lines": [], "present": False, "truncated": False})
+        max_bytes = 256 * 1024
+        with path.open("rb") as file:
+            size = file.seek(0, os.SEEK_END)
+            start = max(0, size - max_bytes)
+            file.seek(start)
+            content = file.read().decode("utf-8", errors="replace")
+        lines = content.splitlines()
+        truncated = start > 0
+        if len(lines) > limit:
+            lines = lines[-limit:]
+            truncated = True
+        return jsonify({"lines": lines, "present": True, "truncated": truncated, "size_bytes": size})
+
+    @app.get("/api/events")
+    def api_events():
+        db = _open_readonly(app.config["DATA_PATH"] / "analytics.db")
+        if db is None:
+            raise DashboardError("The event journal is not initialized yet.", 503)
+        try:
+            guild_id = request.args.get("guild_id") or os.getenv("DASHBOARD_GUILD_ID", DEFAULT_GUILD_ID)
+            if guild_id != "all" and (not guild_id.isdigit() or len(guild_id) > 22):
+                raise DashboardError("Select a valid server or all servers.")
+            event_type = request.args.get("type", "").strip()[:100]
+            query = request.args.get("q", "").strip()[:200]
+            try:
+                limit = max(1, min(int(request.args.get("limit", "50")), 100))
+                before = int(request.args["before"]) if request.args.get("before") else None
+            except ValueError as exc:
+                raise DashboardError("Event pagination values must be numeric.") from exc
+            if before is not None and before < 1:
+                raise DashboardError("Event cursor must be positive.")
+
+            scope_filters = []
+            scope_params: list[Any] = []
+            if guild_id != "all":
+                scope_filters.append("guild_id = ?")
+                scope_params.append(guild_id)
+            base_filters = list(scope_filters)
+            base_params = list(scope_params)
+            if event_type:
+                base_filters.append("event_type = ?")
+                base_params.append(event_type)
+            if query:
+                base_filters.append("payload_json LIKE ?")
+                base_params.append(f"%{query}%")
+            filters = list(base_filters)
+            params = list(base_params)
+            if before is not None:
+                filters.append("event_id < ?")
+                params.append(before)
+            where = f"WHERE {' AND '.join(filters)}" if filters else ""
+            types_where = f"WHERE {' AND '.join(scope_filters)}" if scope_filters else ""
+            rows = _json_rows(db.execute(
+                f"""SELECT event_id, guild_id, event_type, occurred_at, actor_id, target_id,
+                           channel_id, payload_json
+                    FROM event_log {where} ORDER BY event_id DESC LIMIT ?""",
+                (*params, limit + 1),
+            ).fetchall())
+            has_more = len(rows) > limit
+            rows = rows[:limit]
+            types = _json_rows(db.execute(
+                f"""SELECT event_type, COUNT(*) AS count
+                    FROM event_log {types_where}
+                    GROUP BY event_type ORDER BY event_type""",
+                tuple(scope_params),
+            ).fetchall())
+        except sqlite3.OperationalError as exc:
+            raise DashboardError("The event journal is not ready yet.", 503) from exc
+        finally:
+            db.close()
+        member_ids = {
+            str(row[key])
+            for row in rows
+            for key in ("actor_id", "target_id")
+            if row[key]
+        }
+        channel_ids = {str(row["channel_id"]) for row in rows if row["channel_id"]}
+        member_names, channel_names = _resolve_names(guild_id, member_ids, channel_ids) if guild_id != "all" else ({}, {})
+        for row in rows:
+            row["actor_name"] = member_names.get(str(row["actor_id"]))
+            row["target_name"] = member_names.get(str(row["target_id"]))
+            row["channel_name"] = channel_names.get(str(row["channel_id"]))
+            row["payload"] = json.loads(row.pop("payload_json"))
+        return jsonify({
+            "events": rows,
+            "types": types,
+            "has_more": has_more,
+            "next_before": rows[-1]["event_id"] if rows and has_more else None,
+        })
+
+    @app.get("/api/winter/progress")
+    def api_winter_progress():
+        guild_id = _selected_guild_id()
+        arcade_guild_id = os.getenv("ARCADE_SERVER_ID", "").strip()
+        if not arcade_guild_id:
+            raise DashboardError("ARCADE_SERVER_ID is required to read Winter Signal progress.", 503)
+        if guild_id != arcade_guild_id:
+            raise DashboardError("Winter Signal progress is only available for its configured server.", 404)
+
+        try:
+            from utils.arcade.store import cmd as redis_command
+            from utils.arcade.store import load as redis_load
+
+            member_ids = redis_command("SMEMBERS", "ws:members") or []
+            if not isinstance(member_ids, list):
+                raise TypeError("Winter Signal member index is not a list.")
+            member_ids = sorted({
+                str(member_id)
+                for member_id in member_ids
+                if str(member_id).isdigit() and len(str(member_id)) <= 22
+            })
+            stored_names = redis_load("names")
+            stored_names = stored_names if isinstance(stored_names, dict) else {}
+            raw_records = redis_command("MGET", *(f"ws:p:{member_id}" for member_id in member_ids)) if member_ids else []
+            if not isinstance(raw_records, list) or len(raw_records) != len(member_ids):
+                raise TypeError("Winter Signal progress records are not a list.")
+            records = []
+            for member_id, raw_record in zip(member_ids, raw_records):
+                record = json.loads(raw_record) if raw_record else {}
+                if not isinstance(record, dict):
+                    record = {}
+                raw_lit = record.get("lit", [])
+                if not isinstance(raw_lit, (list, tuple, set)):
+                    raw_lit = []
+                lit = sorted({
+                    int(number)
+                    for number in raw_lit
+                    if str(number).isdigit() and 1 <= int(number) <= 12
+                })
+                records.append({
+                    "user_id": member_id,
+                    "member_name": str(stored_names.get(member_id) or f"User {member_id}"),
+                    "lit": lit,
+                    "lit_count": len(lit),
+                    "completed": bool(record.get("done")),
+                    "met": bool(record.get("met")),
+                })
+        except (KeyError, OSError, TypeError, ValueError) as exc:
+            raise DashboardError("Could not read Winter Signal progress from Redis.", 503) from exc
+
+        profiles = _resolve_member_profiles(guild_id, member_ids)
+        for record in records:
+            member_id = record["user_id"]
+            profile = profiles.get(member_id) or {}
+            record["member_name"] = profile.get("member_name") or record["member_name"]
+            record["avatar_url"] = profile.get("avatar_url")
+            record["progress_percent"] = round(record["lit_count"] / 12 * 100)
+        records.sort(key=lambda item: (-item["lit_count"], not item["completed"], item["member_name"].casefold()))
+        return jsonify({
+            "members": records,
+            "puzzle_count": 12,
+            "participants": len(records),
+            "completed": sum(record["completed"] for record in records),
+            "average_lit": round(sum(record["lit_count"] for record in records) / len(records), 1) if records else 0,
+        })
+
+    @app.get("/api/debrief/progress")
+    def api_debrief_progress():
+        guild_id = _selected_guild_id()
+        arcade_guild_id = os.getenv("ARCADE_SERVER_ID", "").strip()
+        if not arcade_guild_id:
+            raise DashboardError("ARCADE_SERVER_ID is required to read debrief progress.", 503)
+        if guild_id != arcade_guild_id:
+            raise DashboardError("Debrief progress is only available for its configured server.", 404)
+
+        try:
+            from utils.arcade.store import cmd as redis_command
+            from utils.arcade.store import load as redis_load
+
+            years = redis_command("SMEMBERS", "debrief:years") or []
+            if not isinstance(years, list):
+                raise TypeError("Debrief years are not a list.")
+            valid_years = [
+                int(year) for year in years
+                if str(year).isdigit() and 2020 <= int(year) <= 2100
+            ]
+            year = max(valid_years, default=datetime.now().year)
+            member_ids = redis_command("SMEMBERS", f"debrief:members:{year}") or []
+            if not isinstance(member_ids, list):
+                raise TypeError("Debrief member index is not a list.")
+            member_ids = sorted({
+                str(member_id)
+                for member_id in member_ids
+                if str(member_id).isdigit() and len(str(member_id)) <= 22
+            })
+            raw_records = redis_command(
+                "MGET", *(f"debrief:p:{year}:{member_id}" for member_id in member_ids)
+            ) if member_ids else []
+            if not isinstance(raw_records, list) or len(raw_records) != len(member_ids):
+                raise TypeError("Debrief progress records are not a list.")
+
+            stored_names = redis_load("names")
+            stored_names = stored_names if isinstance(stored_names, dict) else {}
+            debrief = redis_load("debrief")
+            pages = debrief.get("pages", {}) if isinstance(debrief, dict) else {}
+            pages = pages if isinstance(pages, dict) else {}
+            records = []
+            for member_id, raw_record in zip(member_ids, raw_records):
+                record = json.loads(raw_record) if raw_record else {}
+                if not isinstance(record, dict):
+                    raise TypeError("A debrief progress record is not an object.")
+                page_progress = {}
+                for view in ("server", "personal"):
+                    raw_progress = record.get(view)
+                    if raw_progress is None:
+                        page_progress[view] = None
+                        continue
+                    if not isinstance(raw_progress, dict):
+                        raise TypeError("A debrief page progress record is not an object.")
+                    slide, total = raw_progress.get("slide"), raw_progress.get("total")
+                    if (
+                        isinstance(slide, bool) or not isinstance(slide, int)
+                        or isinstance(total, bool) or not isinstance(total, int)
+                        or not 1 <= slide <= total <= 1000
+                    ):
+                        raise ValueError("A debrief page progress record has invalid slide counts.")
+                    page_progress[view] = {
+                        "slide": slide,
+                        "total": total,
+                        "completed": slide >= total,
+                        "progress_percent": round(slide / total * 100),
+                    }
+                records.append({
+                    "user_id": member_id,
+                    "member_name": str(stored_names.get(member_id) or f"User {member_id}"),
+                    "server": page_progress["server"],
+                    "personal": page_progress["personal"],
+                    "personal_available": member_id in pages,
+                    "updated_at": record.get("updated_at"),
+                })
+        except (KeyError, OSError, TypeError, ValueError) as exc:
+            raise DashboardError("Could not read debrief progress from Redis.", 503) from exc
+
+        profiles = _resolve_member_profiles(guild_id, member_ids)
+        for record in records:
+            profile = profiles.get(record["user_id"]) or {}
+            record["member_name"] = profile.get("member_name") or record["member_name"]
+            record["avatar_url"] = profile.get("avatar_url")
+        records.sort(key=lambda item: (
+            -(item["server"]["progress_percent"] if item["server"] else 0),
+            -(item["personal"]["progress_percent"] if item["personal"] else 0),
+            item["member_name"].casefold(),
+        ))
+        server_totals = [item["server"]["total"] for item in records if item["server"]]
+        personal_totals = [item["personal"]["total"] for item in records if item["personal"]]
+        return jsonify({
+            "year": year,
+            "members": records,
+            "participants": len(records),
+            "server_total": max(server_totals, default=0),
+            "personal_total": max(personal_totals, default=0),
+            "server_completed": sum(bool(item["server"] and item["server"]["completed"]) for item in records),
+            "personal_completed": sum(bool(item["personal"] and item["personal"]["completed"]) for item in records),
+            "personal_available": sum(item["personal_available"] for item in records),
+        })
+
+    @app.get("/api/members")
+    def api_members():
+        guild_id = _selected_guild_id()
+        query = request.args.get("q", "").strip().casefold()[:100]
+
+        async def get_members():
+            guild = await _get_guild(guild_id)
+            members = list(guild.members)
+            matches = [
+                member for member in members
+                if not query
+                or query in member.display_name.casefold()
+                or query in member.name.casefold()
+                or query in str(member.id)
+            ]
+            if query.isdigit() and not any(str(member.id) == query for member in matches):
+                try:
+                    member = await guild.fetch_member(int(query))
+                    matches.append(member)
+                except discord.NotFound:
+                    pass
+            matches.sort(key=lambda member: member.display_name.casefold())
+            roles = [
+                {
+                    "id": str(role.id),
+                    "name": role.name,
+                    "assignable": role.is_assignable() and not role.permissions.administrator,
+                }
+                for role in guild.roles
+                if role != guild.default_role and not role.managed
+            ]
+            return {
+                "guild": {
+                    "id": str(guild.id),
+                    "name": guild.name,
+                    "icon_url": str(guild.icon.url) if getattr(guild, "icon", None) else None,
+                },
+                "cached_member_count": len(members),
+                "members": [
+                    {
+                        "id": str(member.id),
+                        "name": member.name,
+                        "display_name": member.display_name,
+                        "bot": member.bot,
+                        "avatar_url": str(member.display_avatar.url) if getattr(member, "display_avatar", None) else None,
+                        "joined_at": member.joined_at.isoformat() if member.joined_at else None,
+                        "roles": [{"id": str(role.id), "name": role.name} for role in member.roles if role != guild.default_role],
+                    }
+                    for member in matches[:200]
+                ],
+                "roles": roles,
+            }
+
+        return jsonify(_run_discord(get_members()))
+
+    @app.post("/api/members/<member_id>/roles")
+    def update_member_roles(member_id: str):
+        payload = request.get_json(silent=True) or {}
+        user_id = _validate_id(member_id, "member ID")
+        role_id = _validate_id(payload.get("role_id"), "role ID")
+        action = payload.get("action")
+        if action not in {"add", "remove"}:
+            raise DashboardError("Role action must be add or remove.")
+        guild_id = _selected_guild_id(payload)
+        reason = _required_text(payload.get("reason", "Managed from dashboard"), "Reason", 400)
+
+        async def change_role():
+            guild = await _get_guild(guild_id)
+            member = guild.get_member(user_id)
+            role = guild.get_role(role_id)
+            bot_member = guild.me
+            if member is None or role is None:
+                raise DashboardError("Member or role was not found in the selected server.", 404)
+            if bot_member is None or not bot_member.guild_permissions.manage_roles:
+                raise DashboardError("The bot lacks permission to manage roles.", 403)
+            if not role.is_assignable() or role.permissions.administrator:
+                raise DashboardError("The bot cannot safely assign or remove this role.", 403)
+            if action == "add":
+                await member.add_roles(role, reason=f"Dashboard admin: {reason}")
+            else:
+                await member.remove_roles(role, reason=f"Dashboard admin: {reason}")
+            return {"member": member.display_name, "role": role.name}
+
+        result = _run_discord(change_role())
+        _audit(f"role_{action}", f"{user_id}:{role_id}", reason)
+        return jsonify(result)
+
+    @app.post("/api/members/<member_id>/action")
+    def member_action(member_id: str):
+        payload = request.get_json(silent=True) or {}
+        user_id = _validate_id(member_id, "member ID")
+        action = payload.get("action")
+        if action not in {"timeout", "clear_timeout", "kick", "ban"}:
+            raise DashboardError("Unsupported member action.")
+        if action in {"kick", "ban"} and str(payload.get("confirm_id", "")) != str(user_id):
+            raise DashboardError("Confirmation must exactly match the member ID.")
+        guild_id = _selected_guild_id(payload)
+        reason = _required_text(payload.get("reason"), "Reason", 400)
+        minutes = None
+        if action == "timeout":
+            try:
+                minutes = int(payload.get("minutes", 0))
+            except (TypeError, ValueError) as exc:
+                raise DashboardError("Timeout duration must be a number.") from exc
+            if not 1 <= minutes <= 40_320:
+                raise DashboardError("Timeout duration must be between 1 minute and 28 days.")
+
+        async def perform_action():
+            guild = await _get_guild(guild_id)
+            member = guild.get_member(user_id)
+            if member is None:
+                try:
+                    member = await guild.fetch_member(user_id)
+                except discord.NotFound as exc:
+                    raise DashboardError("Member was not found in the selected server.", 404) from exc
+            bot_member = guild.me
+            if bot_member is None or member.id == guild.owner_id or member.top_role >= bot_member.top_role:
+                raise DashboardError("The bot cannot manage this member due to role hierarchy.", 403)
+            if action == "timeout":
+                if not bot_member.guild_permissions.moderate_members:
+                    raise DashboardError("The bot lacks permission to timeout members.", 403)
+                await member.timeout(timedelta(minutes=minutes), reason=f"Dashboard admin: {reason}")
+            elif action == "clear_timeout":
+                if not bot_member.guild_permissions.moderate_members:
+                    raise DashboardError("The bot lacks permission to manage timeouts.", 403)
+                await member.timeout(None, reason=f"Dashboard admin: {reason}")
+            elif action == "kick":
+                if not bot_member.guild_permissions.kick_members:
+                    raise DashboardError("The bot lacks permission to kick members.", 403)
+                await member.kick(reason=f"Dashboard admin: {reason}")
+            else:
+                if not bot_member.guild_permissions.ban_members:
+                    raise DashboardError("The bot lacks permission to ban members.", 403)
+                await member.ban(reason=f"Dashboard admin: {reason}", delete_message_seconds=0)
+            return {"member": member.display_name, "action": action}
+
+        result = _run_discord(perform_action())
+        _write_modlog(guild_id, action, user_id, reason)
+        _audit(action, str(user_id), reason)
+        return jsonify(result)
+
+    @app.get("/api/analytics")
+    def api_analytics():
+        guild_id = _selected_guild_id()
+        data_path = app.config["DATA_PATH"]
+        analytics_path = data_path / "analytics.db"
+        leveling_path = data_path / "leveling.db"
+        result: dict[str, Any] = {
+            "guild_id": guild_id,
+            "summary": {"users": 0, "messages": 0, "channels": 0, "events": 0},
+            "top_users": [],
+            "top_channels": [],
+            "busy_hours": [],
+            "games": [],
+            "levels": [],
+        }
+        analytics = _open_readonly(analytics_path)
+        if analytics is None:
+            raise DashboardError("Analytics database is not initialized.", 503)
+        try:
+            row = analytics.execute(
+                "SELECT COUNT(*) AS users, COALESCE(SUM(message_count), 0) AS messages FROM users WHERE guild_id = ?",
+                (guild_id,),
+            ).fetchone()
+            result["summary"] = {
+                **dict(row),
+                "channels": analytics.execute(
+                    "SELECT COUNT(DISTINCT channel_id) FROM channel_activity WHERE guild_id = ?",
+                    (guild_id,),
+                ).fetchone()[0],
+                "events": analytics.execute(
+                    "SELECT COUNT(*) FROM event_log WHERE guild_id = ?",
+                    (guild_id,),
+                ).fetchone()[0]
+                if analytics.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'event_log'"
+                ).fetchone()
+                else 0,
+            }
+            result["top_users"] = _json_rows(analytics.execute(
+                "SELECT user_id, message_count, last_active FROM users WHERE guild_id = ? ORDER BY message_count DESC LIMIT 10",
+                (guild_id,),
+            ).fetchall())
+            result["top_channels"] = _json_rows(analytics.execute(
+                """SELECT channel_id, SUM(count) AS messages
+                   FROM channel_activity WHERE guild_id = ?
+                   GROUP BY channel_id ORDER BY messages DESC LIMIT 10""",
+                (guild_id,),
+            ).fetchall())
+            result["busy_hours"] = _json_rows(analytics.execute(
+                "SELECT hour, count FROM server_hours WHERE guild_id = ? ORDER BY hour",
+                (guild_id,),
+            ).fetchall())
+            result["games"] = _json_rows(analytics.execute(
+                """SELECT game, SUM(count) AS plays FROM games WHERE guild_id = ?
+                   GROUP BY game ORDER BY plays DESC LIMIT 10""",
+                (guild_id,),
+            ).fetchall())
+        except sqlite3.OperationalError as exc:
+            raise DashboardError("Analytics tables are not ready yet.", 503) from exc
+        finally:
+            analytics.close()
+        levels = _open_readonly(leveling_path)
+        if levels is None:
+            raise DashboardError("Leveling database is not initialized.", 503)
+        try:
+            result["levels"] = _json_rows(levels.execute(
+                """SELECT user_id, level, xp FROM leveling WHERE guild_id = ?
+                   ORDER BY level DESC, xp DESC LIMIT 10""",
+                (guild_id,),
+            ).fetchall())
+        except sqlite3.OperationalError as exc:
+            raise DashboardError("Leveling tables are not ready yet.", 503) from exc
+        finally:
+            levels.close()
+        member_ids = {
+            str(row["user_id"])
+            for key in ("top_users", "levels")
+            for row in result[key]
+        }
+        channel_ids = {str(row["channel_id"]) for row in result["top_channels"]}
+        member_names, channel_names = _resolve_names(guild_id, member_ids, channel_ids)
+        for key in ("top_users", "levels"):
+            for row in result[key]:
+                row["member_name"] = member_names.get(str(row["user_id"]))
+        for row in result["top_channels"]:
+            row["channel_name"] = channel_names.get(str(row["channel_id"]))
+        return jsonify(result)
+
+    @app.get("/api/analytics/details")
+    def api_analytics_details():
+        guild_id = _selected_guild_id()
+        dataset = request.args.get("dataset", "members")
+        try:
+            limit = max(1, min(int(request.args.get("limit", "100")), 200))
+            offset = max(0, min(int(request.args.get("offset", "0")), 10_000_000))
+        except ValueError as exc:
+            raise DashboardError("Analytics pagination values must be numeric.") from exc
+        query = request.args.get("q", "").strip()[:100]
+        datasets = {
+            "members": {
+                "path": "analytics.db",
+                "base": "SELECT user_id, message_count, last_active FROM users WHERE guild_id = ?",
+                "order": "message_count DESC, user_id",
+                "search": ("user_id", "message_count", "last_active"),
+                "columns": ("member_name", "user_id", "message_count", "last_active"),
+            },
+            "channels": {
+                "path": "analytics.db",
+                "base": """SELECT channel_id, SUM(count) AS message_count FROM channel_activity
+                           WHERE guild_id = ? GROUP BY channel_id""",
+                "order": "message_count DESC, channel_id",
+                "search": ("channel_id", "message_count"),
+                "columns": ("channel_name", "channel_id", "message_count"),
+            },
+            "member_hours": {
+                "path": "analytics.db",
+                "base": "SELECT user_id, hour, count FROM user_hours WHERE guild_id = ?",
+                "order": "user_id, hour",
+                "search": ("user_id", "hour", "count"),
+                "columns": ("member_name", "user_id", "hour", "count"),
+            },
+            "server_hours": {
+                "path": "analytics.db",
+                "base": "SELECT hour, count FROM server_hours WHERE guild_id = ?",
+                "order": "hour",
+                "search": ("hour", "count"),
+                "columns": ("hour", "count"),
+            },
+            "status_changes": {
+                "path": "analytics.db",
+                "base": """SELECT user_id, timestamp, from_status, to_status
+                           FROM status_changes WHERE guild_id = ?""",
+                "order": "timestamp DESC",
+                "search": ("user_id", "timestamp", "from_status", "to_status"),
+                "columns": ("member_name", "user_id", "timestamp", "from_status", "to_status"),
+            },
+            "games": {
+                "path": "analytics.db",
+                "base": "SELECT user_id, game, count FROM games WHERE guild_id = ?",
+                "order": "count DESC, game",
+                "search": ("user_id", "game", "count"),
+                "columns": ("member_name", "user_id", "game", "count"),
+            },
+            "leveling": {
+                "path": "leveling.db",
+                "base": "SELECT user_id, level, xp FROM leveling WHERE guild_id = ?",
+                "order": "level DESC, xp DESC, user_id",
+                "search": ("user_id", "level", "xp"),
+                "columns": ("member_name", "user_id", "level", "xp"),
+            },
+        }
+        spec = datasets.get(dataset)
+        if spec is None:
+            raise DashboardError("Choose a supported analytics dataset.")
+        db = _open_readonly(app.config["DATA_PATH"] / spec["path"])
+        if db is None:
+            raise DashboardError(f"The {dataset.replace('_', ' ')} data store is not initialized yet.", 503)
+        try:
+            base = spec["base"]
+            filters = []
+            params: list[Any] = [guild_id]
+            if query:
+                filters.append("(" + " OR ".join(
+                    f"CAST({column} AS TEXT) LIKE ?" for column in spec["search"]
+                ) + ")")
+                params.extend([f"%{query}%"] * len(spec["search"]))
+            where = f"WHERE {' AND '.join(filters)}" if filters else ""
+            total = db.execute(
+                f"SELECT COUNT(*) AS count FROM ({base}) AS dataset {where}",
+                tuple(params),
+            ).fetchone()["count"]
+            rows = _json_rows(db.execute(
+                f"""SELECT * FROM ({base}) AS dataset {where}
+                    ORDER BY {spec["order"]} LIMIT ? OFFSET ?""",
+                (*params, limit, offset),
+            ).fetchall())
+        except sqlite3.OperationalError as exc:
+            raise DashboardError(f"The {dataset.replace('_', ' ')} tables are not ready yet.", 503) from exc
+        finally:
+            db.close()
+        member_ids = {str(row["user_id"]) for row in rows if row.get("user_id")}
+        channel_ids = {str(row["channel_id"]) for row in rows if row.get("channel_id")}
+        member_names, channel_names = _resolve_names(guild_id, member_ids, channel_ids)
+        member_profiles = _resolve_member_profiles(guild_id, member_ids)
+        for row in rows:
+            if row.get("user_id"):
+                row["member_name"] = member_names.get(str(row["user_id"]))
+                row["avatar_url"] = member_profiles.get(str(row["user_id"]), {}).get("avatar_url")
+            if row.get("channel_id"):
+                row["channel_name"] = channel_names.get(str(row["channel_id"]))
+        return jsonify({
+            "dataset": dataset,
+            "columns": spec["columns"],
+            "rows": rows,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "has_more": offset + len(rows) < total,
+        })
+
+    @app.post("/api/leveling/<member_id>")
+    def update_leveling(member_id: str):
+        payload = request.get_json(silent=True) or {}
+        user_id = _validate_id(member_id, "member ID")
+        guild_id = _selected_guild_id(payload)
+        action = payload.get("action")
+        if action not in {"set", "add_xp", "remove_xp", "grant_levels", "revoke_levels"}:
+            raise DashboardError("Choose a supported leveling action.")
+
+        def read_integer(key: str, minimum: int, maximum: int) -> int:
+            value = payload.get(key)
+            if isinstance(value, bool):
+                raise DashboardError(f"{key.replace('_', ' ').capitalize()} must be a whole number.")
+            try:
+                number = int(value)
+            except (TypeError, ValueError) as exc:
+                raise DashboardError(f"{key.replace('_', ' ').capitalize()} must be a whole number.") from exc
+            if number < minimum or number > maximum:
+                raise DashboardError(f"{key.replace('_', ' ').capitalize()} must be between {minimum} and {maximum}.")
+            return number
+
+        amount = None
+        level = None
+        xp = None
+        if action == "set":
+            level = read_integer("level", 1, 100_000)
+            xp = read_integer("xp", 0, 10_000_000_000)
+            xp_needed = 75 + 100 * (level - 1)
+            if xp >= xp_needed:
+                raise DashboardError(f"XP for level {level} must be below {xp_needed}.")
+        else:
+            maximum = 10_000_000_000 if action.endswith("_xp") else 100_000
+            amount = read_integer("amount", 1, maximum)
+
+        async def verify_member():
+            guild = await _get_guild(guild_id)
+            member = guild.get_member(user_id)
+            if member is None:
+                try:
+                    member = await guild.fetch_member(user_id)
+                except discord.NotFound as exc:
+                    raise DashboardError("Member was not found in the selected server.", 404) from exc
+            return member.display_name
+
+        member_name = _run_discord(verify_member())
+        db_path = app.config["DATA_PATH"] / "leveling.db"
+        with _transaction(db_path, timeout=10) as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS leveling (
+                    guild_id TEXT NOT NULL,
+                    user_id TEXT NOT NULL,
+                    level INTEGER NOT NULL DEFAULT 1,
+                    xp INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (guild_id, user_id)
+                )
+            """)
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT level, xp FROM leveling WHERE guild_id = ? AND user_id = ?",
+                (guild_id, str(user_id)),
+            ).fetchone()
+            current_level = row["level"] if row else 1
+            current_xp = row["xp"] if row else 0
+            new_level = current_level
+            new_xp = current_xp
+
+            if action == "set":
+                new_level, new_xp = level, xp
+            elif action in {"add_xp", "remove_xp"}:
+                if action == "add_xp":
+                    new_xp += amount
+                else:
+                    total_xp = sum(75 + 100 * (index - 1) for index in range(1, new_level)) + new_xp
+                    total_xp = max(0, total_xp - amount)
+                    new_level, new_xp = 1, total_xp
+                while new_xp >= 75 + 100 * (new_level - 1):
+                    new_xp -= 75 + 100 * (new_level - 1)
+                    new_level += 1
+            elif action == "grant_levels":
+                new_level += amount
+                new_xp = 0
+            else:
+                new_level = max(1, new_level - amount)
+                new_xp = 0
+
+            db.execute(
+                """INSERT INTO leveling (guild_id, user_id, level, xp) VALUES (?, ?, ?, ?)
+                   ON CONFLICT(guild_id, user_id) DO UPDATE SET level = excluded.level, xp = excluded.xp""",
+                (guild_id, str(user_id), new_level, new_xp),
+            )
+        _audit(f"leveling_{action}", str(user_id), f"{member_name}: level {new_level}, {new_xp} XP")
+        _record_dashboard_event(
+            guild_id,
+            f"dashboard_leveling_{action}",
+            {"member_name": member_name, "level": new_level, "xp": new_xp, "amount": amount},
+            actor_id=None,
+            target_id=str(user_id),
+        )
+        return jsonify({"member_name": member_name, "level": new_level, "xp": new_xp})
+
+    @app.get("/api/moderation")
+    def api_moderation():
+        guild_id = _selected_guild_id()
+        db = _open_readonly(app.config["DATA_PATH"] / "bot.db")
+        if db is None:
+            raise DashboardError("Moderation database is not initialized.", 503)
+        try:
+            modlogs = _json_rows(db.execute(
+                """SELECT case_id, action, user_id, moderator_id, reason, duration, timestamp
+                   FROM modlogs WHERE guild_id = ? ORDER BY id DESC LIMIT 100""",
+                (guild_id,),
+            ).fetchall())
+            warnings = _json_rows(db.execute(
+                """SELECT id, guild_id, user_id, reason, moderator_id, timestamp
+                   FROM warnings WHERE guild_id = ? ORDER BY id DESC LIMIT 100""",
+                (guild_id,),
+            ).fetchall())
+        except sqlite3.OperationalError as exc:
+            raise DashboardError("Moderation tables are not ready yet.", 503) from exc
+        finally:
+            db.close()
+        member_ids = {
+            str(row["user_id"])
+            for rows in (modlogs, warnings)
+            for row in rows
+        }
+        member_ids.update(
+            str(row["moderator_id"])
+            for row in modlogs
+            if row["moderator_id"] not in (0, "0", None)
+        )
+        member_names, _ = _resolve_names(guild_id, member_ids)
+        for row in [*modlogs, *warnings]:
+            row["member_name"] = member_names.get(str(row["user_id"]))
+        for row in modlogs:
+            row["moderator_name"] = (
+                "Dashboard admin"
+                if row["moderator_id"] in (0, "0")
+                else member_names.get(str(row["moderator_id"]))
+            )
+        audit_db = _open_readonly(app.config["DATA_PATH"] / "dashboard_audit.db")
+        audit = []
+        if audit_db is not None:
+            try:
+                audit = _json_rows(audit_db.execute(
+                    "SELECT timestamp, action, target, details FROM dashboard_audit ORDER BY id DESC LIMIT 100"
+                ).fetchall())
+            finally:
+                audit_db.close()
+        return jsonify({"modlogs": modlogs, "warnings": warnings, "audit": audit})
+
+    @app.post("/api/moderation/warnings")
+    def create_warning():
+        payload = request.get_json(silent=True) or {}
+        guild_id = _selected_guild_id(payload)
+        user_id = _validate_id(payload.get("user_id"), "member ID")
+        reason = _required_text(payload.get("reason"), "Reason", 500)
+        db_path = app.config["DATA_PATH"] / "bot.db"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        with _transaction(db_path, timeout=10) as db:
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS warnings (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    guild_id TEXT NOT NULL,
+                    user_id TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    moderator_id INTEGER NOT NULL,
+                    timestamp TEXT NOT NULL
+                )"""
+            )
+            db.execute(
+                "INSERT INTO warnings (guild_id, user_id, reason, moderator_id, timestamp) VALUES (?, ?, ?, 0, ?)",
+                (guild_id, str(user_id), reason, datetime.now(timezone.utc).isoformat()),
+            )
+        _write_modlog(guild_id, "warn", user_id, reason)
+        _audit("warning_created", str(user_id), reason)
+        return jsonify({"created": True}), 201
+
+    @app.get("/api/moderation/bans")
+    def api_bans():
+        guild_id = _selected_guild_id()
+
+        async def get_bans():
+            guild = await _get_guild(guild_id)
+            entries = []
+            async for entry in guild.bans(limit=100):
+                entries.append({"id": str(entry.user.id), "name": str(entry.user), "reason": entry.reason or ""})
+            return entries
+
+        return jsonify(_run_discord(get_bans()))
+
+    @app.post("/api/moderation/unban")
+    def unban_member():
+        payload = request.get_json(silent=True) or {}
+        user_id = _validate_id(payload.get("user_id"), "member ID")
+        if str(payload.get("confirm_id", "")) != str(user_id):
+            raise DashboardError("Confirmation must exactly match the member ID.")
+        guild_id = _selected_guild_id(payload)
+        reason = _required_text(payload.get("reason"), "Reason", 400)
+
+        async def perform_unban():
+            guild = await _get_guild(guild_id)
+            if guild.me is None or not guild.me.guild_permissions.ban_members:
+                raise DashboardError("The bot lacks permission to unban members.", 403)
+            await guild.unban(discord.Object(id=user_id), reason=f"Dashboard admin: {reason}")
+            return {"user_id": str(user_id), "action": "unban"}
+
+        result = _run_discord(perform_unban())
+        _write_modlog(guild_id, "unban", user_id, reason)
+        _audit("unban", str(user_id), reason)
+        return jsonify(result)
+
+    @app.get("/api/tickets")
+    def api_tickets():
+        guild_id = _selected_guild_id()
+        db = _open_readonly(app.config["DATA_PATH"] / "tickets.db")
+        if db is None:
+            raise DashboardError("Ticket database is not initialized.", 503)
+        try:
+            rows = _json_rows(db.execute(
+                """SELECT ticket_id, guild_id, channel_id, owner_id, created_at, closed_at
+                   FROM tickets WHERE guild_id = ? ORDER BY ticket_id DESC LIMIT 200""",
+                (int(guild_id),),
+            ).fetchall())
+        except sqlite3.OperationalError as exc:
+            raise DashboardError("Ticket tables are not ready yet.", 503) from exc
+        finally:
+            db.close()
+        member_ids = {str(row["owner_id"]) for row in rows}
+        channel_ids = {str(row["channel_id"]) for row in rows}
+        member_names, channel_names = _resolve_names(guild_id, member_ids, channel_ids)
+        for row in rows:
+            row["owner_name"] = member_names.get(str(row["owner_id"]))
+            row["channel_name"] = channel_names.get(str(row["channel_id"]))
+        return jsonify({"tickets": rows})
+
+    @app.post("/api/tickets/<ticket_id>/close")
+    def close_ticket(ticket_id: str):
+        payload = request.get_json(silent=True) or {}
+        parsed_id = _validate_id(ticket_id, "ticket ID")
+        if str(payload.get("confirm_id", "")) != str(parsed_id):
+            raise DashboardError("Confirmation must exactly match the ticket ID.")
+        db_path = app.config["DATA_PATH"] / "tickets.db"
+        if not db_path.is_file():
+            raise DashboardError("Ticket database was not found.", 404)
+        with _transaction(db_path, timeout=5) as db:
+            db.row_factory = sqlite3.Row
+            ticket = db.execute(
+                "SELECT ticket_id, guild_id, channel_id, closed_at FROM tickets WHERE ticket_id = ?",
+                (parsed_id,),
+            ).fetchone()
+        if ticket is None or ticket["closed_at"]:
+            raise DashboardError("Ticket was not found or is already closed.", 404)
+        guild_id = str(ticket["guild_id"])
+        channel_id = int(ticket["channel_id"])
+
+        async def delete_channel():
+            guild = await _get_guild(guild_id)
+            channel = guild.get_channel(channel_id)
+            if channel is None:
+                return False
+            if guild.me is None or not guild.me.guild_permissions.manage_channels:
+                raise DashboardError("The bot lacks permission to close ticket channels.", 403)
+            await channel.delete(reason="Closed from the local admin dashboard")
+            return True
+
+        _run_discord(delete_channel())
+        with _transaction(db_path, timeout=5) as db:
+            db.execute(
+                "UPDATE tickets SET closed_at = ? WHERE ticket_id = ? AND closed_at IS NULL",
+                (datetime.now(timezone.utc).isoformat(), parsed_id),
+            )
+        _audit("ticket_closed", str(parsed_id), f"Channel {channel_id}")
+        return jsonify({"closed": True})
+
+    @app.get("/api/stickies")
+    def api_stickies():
+        db = _open_readonly(app.config["DATA_PATH"] / "sticky.db")
+        if db is None:
+            return jsonify({"stickies": []})
+        try:
+            rows = _json_rows(db.execute(
+                """SELECT channel_id, message_id, content, last_activity
+                   FROM sticky_messages ORDER BY channel_id"""
+            ).fetchall())
+        except sqlite3.OperationalError as exc:
+            raise DashboardError("Sticky-message data is not ready yet.", 503) from exc
+        finally:
+            db.close()
+        guild_id = _selected_guild_id()
+        _, channel_names = _resolve_names(guild_id, channel_ids=(row["channel_id"] for row in rows))
+        stickies = []
+        for row in rows:
+            channel_name = channel_names.get(str(row["channel_id"]))
+            if channel_name is None:
+                continue
+            row["channel_name"] = channel_name
+            row["guild_id"] = guild_id
+            row["jump_url"] = f"https://discord.com/channels/{guild_id}/{row['channel_id']}/{row['message_id']}"
+            stickies.append(row)
+        return jsonify({"stickies": stickies})
+
+    @app.put("/api/stickies/<channel_id>")
+    def save_sticky(channel_id: str):
+        payload = request.get_json(silent=True) or {}
+        parsed_channel_id = _validate_id(channel_id, "channel ID")
+        guild_id = _selected_guild_id(payload)
+        content = _required_text(payload.get("content"), "Sticky message", 2000)
+
+        async def persist_sticky():
+            guild = await _get_guild(guild_id)
+            channel = guild.get_channel(parsed_channel_id)
+            sticky_cog = _require_bot().get_cog("Sticky")
+            if sticky_cog is None:
+                raise DashboardError("The Sticky cog is not loaded.", 503)
+            if channel is None or channel.guild.id != int(guild_id):
+                raise DashboardError("Channel was not found in the selected server.", 404)
+            bot_member = guild.me
+            if bot_member is None or not channel.permissions_for(bot_member).send_messages:
+                raise DashboardError("The bot cannot send messages in this channel.", 403)
+            sticky_cog._invalidate(str(parsed_channel_id))
+            existing = sticky_cog.db.get(str(parsed_channel_id))
+            message = None
+            if existing:
+                try:
+                    message = await channel.fetch_message(existing["message_id"])
+                except discord.NotFound:
+                    message = None
+            if message:
+                await message.edit(content=content)
+            else:
+                message = await channel.send(content)
+            sticky_cog.db.set(str(parsed_channel_id), message.id, content)
+            sticky_cog.sticky_messages[str(parsed_channel_id)] = message
+            return {"channel_name": channel.name, "message_id": str(message.id)}
+
+        result = _run_discord(persist_sticky())
+        _audit("sticky_saved", str(parsed_channel_id), f"Updated sticky in #{result['channel_name']}")
+        _record_dashboard_event(
+            guild_id,
+            "dashboard_sticky_saved",
+            {"content": content, "channel_name": result["channel_name"]},
+            channel_id=str(parsed_channel_id),
+        )
+        return jsonify(result)
+
+    @app.delete("/api/stickies/<channel_id>")
+    def delete_sticky(channel_id: str):
+        payload = request.get_json(silent=True) or {}
+        parsed_channel_id = _validate_id(channel_id, "channel ID")
+        guild_id = _selected_guild_id(payload)
+
+        async def remove_sticky():
+            guild = await _get_guild(guild_id)
+            channel = guild.get_channel(parsed_channel_id)
+            sticky_cog = _require_bot().get_cog("Sticky")
+            if sticky_cog is None:
+                raise DashboardError("The Sticky cog is not loaded.", 503)
+            existing = sticky_cog.db.get(str(parsed_channel_id))
+            if existing is None:
+                raise DashboardError("No sticky message is configured for this channel.", 404)
+            if channel is not None:
+                try:
+                    message = await channel.fetch_message(existing["message_id"])
+                    await message.delete()
+                except discord.NotFound:
+                    pass
+            sticky_cog._invalidate(str(parsed_channel_id))
+            sticky_cog.db.remove(str(parsed_channel_id))
+            sticky_cog.sticky_messages.pop(str(parsed_channel_id), None)
+            return {"channel_name": channel.name if channel else str(parsed_channel_id)}
+
+        result = _run_discord(remove_sticky())
+        _audit("sticky_removed", str(parsed_channel_id), f"Removed sticky from #{result['channel_name']}")
+        _record_dashboard_event(
+            guild_id,
+            "dashboard_sticky_removed",
+            {"channel_name": result["channel_name"]},
+            channel_id=str(parsed_channel_id),
+        )
+        return jsonify({"removed": True})
+
+    @app.get("/api/fireboard")
+    def api_fireboard():
+        guild_id = _selected_guild_id()
+        db = _open_readonly(app.config["DATA_PATH"] / "bot.db")
+        if db is None:
+            return jsonify({"entries": [], "leaderboard": []})
+        try:
+            rows = _json_rows(db.execute(
+                """SELECT m.message_id, m.repost_id, m.channel_id, m.reaction_type, m.attachments,
+                          m.guild_id, m.author_id, m.content, m.created_at,
+                          COUNT(s.user_id) AS fires
+                   FROM fireboard_messages m
+                   LEFT JOIN fireboard_stats s ON s.message_id = m.message_id
+                   GROUP BY m.message_id ORDER BY m.message_id DESC LIMIT 200"""
+            ).fetchall())
+            leaderboard = _json_rows(db.execute(
+                """SELECT s.user_id, COUNT(*) AS fires
+                   FROM fireboard_stats s
+                   JOIN fireboard_messages m ON m.message_id = s.message_id
+                   WHERE m.guild_id = ? OR m.guild_id IS NULL
+                   GROUP BY s.user_id ORDER BY fires DESC LIMIT 100""",
+                (guild_id,),
+            ).fetchall())
+        except sqlite3.OperationalError as exc:
+            raise DashboardError("Fireboard data is not ready yet.", 503) from exc
+        finally:
+            db.close()
+        author_ids = {str(row["author_id"]) for row in rows if row["author_id"]}
+        channel_ids = {str(row["channel_id"]) for row in rows if row["channel_id"]}
+        reactor_ids = {str(row["user_id"]) for row in leaderboard}
+        member_names, channel_names = _resolve_names(guild_id, author_ids | reactor_ids, channel_ids)
+        member_profiles = _resolve_member_profiles(guild_id, author_ids | reactor_ids)
+        entries = []
+        for row in rows:
+            if row["guild_id"] not in (None, guild_id):
+                continue
+            row["guild_id"] = guild_id
+            row["channel_name"] = channel_names.get(str(row["channel_id"]))
+            row["author_name"] = member_names.get(str(row["author_id"])) if row["author_id"] else None
+            row["author_avatar_url"] = member_profiles.get(str(row["author_id"]), {}).get("avatar_url") if row["author_id"] else None
+            row["attachments"] = json.loads(row["attachments"]) if row["attachments"] else []
+            row["jump_url"] = f"https://discord.com/channels/{guild_id}/{row['channel_id']}/{row['message_id']}"
+            entries.append(row)
+        for row in leaderboard:
+            row["member_name"] = member_names.get(str(row["user_id"]))
+            row["avatar_url"] = member_profiles.get(str(row["user_id"]), {}).get("avatar_url")
+        return jsonify({"entries": entries, "leaderboard": leaderboard})
+
+    @app.post("/api/fireboard/<message_id>/remove")
+    def remove_fireboard_entry(message_id: str):
+        payload = request.get_json(silent=True) or {}
+        parsed_message_id = _validate_id(message_id, "message ID")
+        if str(payload.get("confirm_id", "")) != str(parsed_message_id):
+            raise DashboardError("Confirmation must exactly match the fireboard message ID.")
+        guild_id = _selected_guild_id(payload)
+
+        async def remove_entry():
+            guild = await _get_guild(guild_id)
+            fireboard_cog = _require_bot().get_cog("Fireboard")
+            if fireboard_cog is None:
+                raise DashboardError("The Fireboard cog is not loaded.", 503)
+            record = fireboard_cog.db.get_message(parsed_message_id)
+            if record is None or record["guild_id"] not in (None, guild_id):
+                raise DashboardError("Fireboard entry was not found in the selected server.", 404)
+            settings = _read_json(app.config["CONFIG_PATH"]).get("fireboard", {})
+            board_channel = guild.get_channel(int(settings["channel_id"])) if settings.get("channel_id") else None
+            if board_channel:
+                try:
+                    post = await board_channel.fetch_message(record["repost_id"])
+                    await post.delete()
+                except discord.NotFound:
+                    pass
+            fireboard_cog.db.delete_message(parsed_message_id)
+            return {"message_id": str(parsed_message_id), "channel_id": str(record["channel_id"])}
+
+        result = _run_discord(remove_entry())
+        _audit("fireboard_removed", result["message_id"], "Removed from the fireboard")
+        _record_dashboard_event(
+            guild_id,
+            "dashboard_fireboard_removed",
+            {"message_id": result["message_id"]},
+            channel_id=result["channel_id"],
+        )
+        return jsonify({"removed": True})
+
+    @app.get("/api/audit")
+    def api_audit():
+        db = _open_readonly(app.config["DATA_PATH"] / "dashboard_audit.db")
+        if db is None:
+            return jsonify({"events": []})
+        try:
+            rows = _json_rows(db.execute(
+                "SELECT timestamp, action, target, details FROM dashboard_audit ORDER BY id DESC LIMIT 100"
+            ).fetchall())
+        finally:
+            db.close()
+        return jsonify({"events": rows})
+
+    return app
+
+
+def start_dashboard(bot: Any):
+    password = os.getenv("DASHBOARD_PASSWORD", "")
+    if password and len(password) < 16:
+        logger.warning(
+            "Dashboard disabled: DASHBOARD_PASSWORD must be at least 16 characters."
+        )
+        return None
+    configured_secret = os.getenv("DASHBOARD_SECRET_KEY")
+    if configured_secret and len(configured_secret) < 32:
+        raise RuntimeError("DASHBOARD_SECRET_KEY must contain at least 32 characters.")
+    host = os.getenv("DASHBOARD_HOST", "0.0.0.0")
+    tailscale_only = not password and _is_tailscale_ip(host)
+    if not password and not tailscale_only:
+        logger.warning(
+            "Dashboard disabled: passwordless access requires DASHBOARD_HOST to be the Pi's Tailscale IP."
+        )
+        return None
+    try:
+        port = int(os.getenv("DASHBOARD_PORT", "8080"))
+    except ValueError as exc:
+        raise RuntimeError("DASHBOARD_PORT must be a valid TCP port.") from exc
+    if not 1 <= port <= 65535:
+        raise RuntimeError("DASHBOARD_PORT must be between 1 and 65535.")
+
+    cert_path = os.getenv("DASHBOARD_TLS_CERT", "")
+    key_path = os.getenv("DASHBOARD_TLS_KEY", "")
+    if bool(cert_path) != bool(key_path):
+        raise RuntimeError("Set both DASHBOARD_TLS_CERT and DASHBOARD_TLS_KEY, or neither.")
+    is_loopback = host.lower() == "localhost"
+    if not is_loopback:
+        try:
+            import ipaddress
+
+            is_loopback = ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            is_loopback = False
+    if not is_loopback and not cert_path and password:
+        raise RuntimeError("LAN dashboard access requires DASHBOARD_TLS_CERT and DASHBOARD_TLS_KEY.")
+    ssl_context = None
+    if cert_path:
+        if not Path(cert_path).is_file() or not Path(key_path).is_file():
+            raise RuntimeError("Dashboard TLS certificate and key must be existing files.")
+        ssl_context = (cert_path, key_path)
+
+    app = create_app(
+        bot,
+        loop=asyncio.get_running_loop(),
+        password=password,
+        secure_cookie=ssl_context is not None,
+        tailscale_only=tailscale_only,
+    )
+    server = make_server(host, port, app, threaded=True, ssl_context=ssl_context)
+    thread = threading.Thread(target=server.serve_forever, name="den-dashboard", daemon=True)
+    thread.start()
+    logger.info("Local admin dashboard listening on %s:%s", host, port)
+    return server
+
+
+app = create_app()

@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="color-scheme" content="dark">
+  <title>The Den · BotKisser Control</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+  <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="/" aria-label="The Den control center">
+        <span class="brand-mark">d<span>.</span></span>
+        <span class="brand-copy"><strong>the den</strong><small>BOTKISSER CONTROL</small></span>
+      </a>
+
+      <div class="workspace-card">
+        <span class="workspace-avatar"><img id="workspace-avatar-image" alt="" hidden><span id="workspace-avatar-fallback">D</span></span>
+        <span class="workspace-copy"><strong id="sidebar-guild-name">The Den</strong><small>Discord community</small></span>
+        <span id="workspace-dot" class="workspace-dot" aria-hidden="true"></span>
+      </div>
+
+      <p class="nav-caption">WORKSPACE</p>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-link active" data-page="overview"><span class="nav-icon">⌂</span>Overview</button>
+        <button class="nav-link" data-page="members"><span class="nav-icon">♙</span>Members<span id="member-nav-count" class="nav-count"></span></button>
+        <button class="nav-link" data-page="moderation"><span class="nav-icon">⚖</span>Moderation</button>
+        <button class="nav-link" data-page="tickets"><span class="nav-icon">▤</span>Tickets<span id="ticket-nav-count" class="nav-count"></span></button>
+        <button class="nav-link" data-page="stickies"><span class="nav-icon">📌</span>Sticky messages</button>
+        <button class="nav-link" data-page="fireboard"><span class="nav-icon">🔥</span>Fireboard</button>
+      </nav>
+
+      <p class="nav-caption nav-caption-spaced">INSIGHTS & SETTINGS</p>
+      <nav class="main-nav" aria-label="Insights and settings">
+        <button class="nav-link" data-page="analytics"><span class="nav-icon">▥</span>Analytics</button>
+        <button class="nav-link" data-page="events"><span class="nav-icon">◷</span>Event journal</button>
+        <button class="nav-link" data-page="winter"><span class="nav-icon">❄</span>Winter Signal</button>
+        <button class="nav-link" data-page="debrief"><span class="nav-icon">▤</span>Debrief progress</button>
+        <button class="nav-link" data-page="leveling"><span class="nav-icon">↑</span>Leveling</button>
+        <button class="nav-link" data-page="commands"><span class="nav-icon">⌘</span>Commands & features</button>
+        <button class="nav-link" data-page="config"><span class="nav-icon">⚙</span>Bot settings</button>
+        <button class="nav-link" data-page="logs"><span class="nav-icon">≡</span>Runtime logs</button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="bot-presence">
+          <span id="sidebar-status-dot" class="presence-dot"></span>
+          <span><strong id="sidebar-status">Connecting…</strong><small id="sidebar-latency">Waiting for bot</small></span>
+        </div>
+        <div class="access-label">
+          {{ "Signed-in admin session" if auth_enabled else "Tailscale-only access" }}
+        </div>
+        {% if auth_enabled %}
+          <form method="post" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="sign-out" type="submit">Sign out <span aria-hidden="true">↗</span></button>
+          </form>
+        {% endif %}
+        <small class="version-label">BOTKISSER <span>·</span> CONTROL ROOM</small>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="heading-wrap">
+          <button id="mobile-nav-toggle" class="icon-button mobile-nav-toggle" type="button" aria-label="Open navigation">☰</button>
+          <div>
+            <p class="eyebrow">THE DEN <span> / </span> CONTROL CENTER</p>
+            <h1 id="page-title">Overview</h1>
+            <p id="page-subtitle" class="page-subtitle">A clear view of your community and the things that need you.</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <label class="server-select-wrap">
+            <span class="sr-only">Select server</span>
+            <span class="server-select-icon" aria-hidden="true">◈</span>
+            <select id="guild-select" aria-label="Select server"></select>
+          </label>
+          <button id="quick-action-open" class="button primary quick-action-button" type="button">
+            <span aria-hidden="true">＋</span><span>Quick action</span><kbd>Q</kbd>
+          </button>
+          <button id="refresh-page" class="icon-button" type="button" aria-label="Refresh current page" title="Refresh">↻</button>
+        </div>
+      </header>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      <div id="page-error" class="page-error" role="alert" hidden></div>
+
+      <section id="page-overview" class="page active">
+        <section class="welcome-banner">
+          <div class="welcome-copy">
+            <p class="eyebrow">YOUR COMMUNITY, AT A GLANCE</p>
+            <h2 id="overview-greeting">Good to see you.</h2>
+            <p id="overview-summary">Here’s what’s happening at The Den right now.</p>
+          </div>
+          <div class="welcome-status">
+            <span id="bot-status" class="status-pill">Checking bot…</span>
+            <span id="overview-updated" class="updated-label">—</span>
+          </div>
+          <div class="banner-orb banner-orb-one"></div>
+          <div class="banner-orb banner-orb-two"></div>
+          <div class="banner-glyph" aria-hidden="true">d.</div>
+        </section>
+
+        <section id="overview-metrics" class="metric-grid" aria-label="Community metrics"></section>
+
+        <div class="overview-grid">
+          <section class="panel activity-panel">
+            <div class="panel-heading">
+              <div><p class="eyebrow">COMMUNITY RHYTHM</p><h2>When The Den is active</h2></div>
+              <span class="panel-meta">Messages by hour · all time</span>
+            </div>
+            <div id="overview-activity-chart" class="activity-chart"></div>
+            <div class="chart-foot"><span>12 AM UTC</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>11 PM</span></div>
+          </section>
+
+          <section class="panel attention-panel">
+            <div class="panel-heading">
+              <div><p class="eyebrow">ON YOUR RADAR</p><h2>Needs your attention</h2></div>
+              <button class="text-button" data-page="tickets" type="button">View queue <span aria-hidden="true">→</span></button>
+            </div>
+            <div id="overview-attention"></div>
+          </section>
+
+          <section class="panel recent-panel">
+            <div class="panel-heading">
+              <div><p class="eyebrow">LATEST ACTIVITY</p><h2>Recent moderation</h2></div>
+              <button class="text-button" data-page="moderation" type="button">All cases <span aria-hidden="true">→</span></button>
+            </div>
+            <div id="overview-recent-cases" class="activity-list"></div>
+          </section>
+
+          <section class="panel shortcuts-panel">
+            <div class="panel-heading"><div><p class="eyebrow">GET THINGS DONE</p><h2>Shortcuts</h2></div></div>
+            <div class="shortcut-list">
+              <button class="shortcut-card" type="button" id="shortcut-member-search">
+                <span class="shortcut-icon mint">⌕</span>
+                <span><strong>Find a member</strong><small>Search the server and manage roles</small></span>
+                <span class="shortcut-arrow">→</span>
+              </button>
+              <button class="shortcut-card" type="button" data-open-action>
+                <span class="shortcut-icon violet">⚖</span>
+                <span><strong>Take moderation action</strong><small>Warn, timeout, kick or ban</small></span>
+                <span class="shortcut-arrow">→</span>
+              </button>
+              <button class="shortcut-card" type="button" data-page="config">
+                <span class="shortcut-icon amber">⚙</span>
+                <span><strong>Adjust bot settings</strong><small>Update commands and server setup</small></span>
+                <span class="shortcut-arrow">→</span>
+              </button>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section id="page-members" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">PEOPLE</p><h2>Member directory</h2><p class="muted">Find someone, see their roles, and manage them without chasing IDs.</p></div>
+          <span id="member-count" class="result-count"></span>
+        </div>
+        <div class="member-toolbar">
+          <label class="search-control">
+            <span aria-hidden="true">⌕</span>
+            <input id="member-query" type="search" placeholder="Search display name, username or paste an ID…" autocomplete="off">
+            <kbd>/</kbd>
+          </label>
+          <select id="member-filter" class="filter-select" aria-label="Filter members">
+            <option value="all">Everyone</option>
+            <option value="people">People</option>
+            <option value="bots">Bots</option>
+          </select>
+        </div>
+        <div class="members-layout">
+          <div id="members-grid" class="members-grid" aria-live="polite"></div>
+          <aside id="member-detail" class="member-detail panel">
+            <div class="detail-empty"><span class="detail-empty-icon">♙</span><h3>Pick a member</h3><p>Choose someone from the directory to view roles and actions.</p></div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="page-analytics" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">COMMUNITY HEALTH</p><h2>Analytics</h2><p class="muted">Patterns from the activity BotKisser has recorded.</p></div>
+          <span class="data-scope">All tracked history</span>
+        </div>
+        <section id="analytics-metrics" class="metric-grid"></section>
+        <div class="analytics-grid">
+          <section class="panel leaderboard-panel">
+            <div class="panel-heading"><div><p class="eyebrow">MOST CONVERSATIONAL</p><h3>Top members</h3></div><span class="panel-meta">Messages</span></div>
+            <div id="top-users" class="ranking-list"></div>
+          </section>
+          <section class="panel leaderboard-panel">
+            <div class="panel-heading"><div><p class="eyebrow">WHERE IT HAPPENS</p><h3>Busy channels</h3></div><span class="panel-meta">Messages</span></div>
+            <div id="top-channels" class="ranking-list"></div>
+          </section>
+          <section class="panel leaderboard-panel">
+            <div class="panel-heading"><div><p class="eyebrow">LEVELING</p><h3>Community leaders</h3></div><span class="panel-meta">Level · XP</span></div>
+            <div id="top-levels" class="ranking-list"></div>
+          </section>
+          <section class="panel leaderboard-panel">
+            <div class="panel-heading"><div><p class="eyebrow">AFK ACTIVITIES</p><h3>Popular games</h3></div><span class="panel-meta">Status events</span></div>
+            <div id="top-games" class="ranking-list"></div>
+          </section>
+        </div>
+        <section class="panel full-chart-panel">
+          <div class="panel-heading"><div><p class="eyebrow">A TYPICAL DAY</p><h3>Message activity by hour</h3><p class="muted">Hours are recorded in UTC.</p></div></div>
+          <div id="hour-chart" class="hour-chart"></div>
+        </section>
+        <section class="panel analytics-details-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">EVERY RECORDED DATA POINT</p><h3>Explore the full analytics tables</h3><p class="muted">Browse all users, channels, hourly buckets, status transitions, games and leveling records.</p></div>
+          </div>
+          <div class="analytics-detail-toolbar">
+            <select id="analytics-dataset" class="filter-select" aria-label="Choose analytics dataset">
+              <option value="members">Messages by member</option>
+              <option value="channels">Messages by channel</option>
+              <option value="member_hours">Member activity by hour</option>
+              <option value="server_hours">Server activity by hour</option>
+              <option value="status_changes">Presence changes</option>
+              <option value="games">Game status counts</option>
+              <option value="leveling">All leveling records</option>
+            </select>
+            <label class="search-control"><span aria-hidden="true">⌕</span><input id="analytics-search" type="search" placeholder="Search rows…"></label>
+            <span id="analytics-row-count" class="result-count"></span>
+          </div>
+          <div id="analytics-table" class="data-table-wrap"></div>
+          <div class="pagination-controls">
+            <button id="analytics-prev" class="button secondary" type="button" disabled>← Previous</button>
+            <span id="analytics-page-label" class="result-count">Page 1</span>
+            <button id="analytics-next" class="button secondary" type="button" disabled>Next →</button>
+          </div>
+        </section>
+      </section>
+
+      <section id="page-moderation" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">SERVER SAFETY</p><h2>Moderation desk</h2><p class="muted">Review recent cases, warnings and bans. Start an action from a member’s profile or Quick action.</p></div>
+          <button id="load-bans" class="button secondary" type="button">Review banned users</button>
+        </div>
+        <section id="moderation-metrics" class="metric-grid"></section>
+        <section id="bans-panel" class="panel bans-panel" hidden>
+          <div class="panel-heading"><div><p class="eyebrow">BAN LIST</p><h3>Banned users</h3></div><button id="close-bans" class="icon-button" type="button" aria-label="Close ban list">×</button></div>
+          <div id="bans-list" class="ban-list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-heading case-heading">
+            <div><p class="eyebrow">CASE HISTORY</p><h3>Recent actions & warnings</h3></div>
+            <div class="case-tools">
+              <label class="search-control compact-search"><span aria-hidden="true">⌕</span><input id="moderation-search" type="search" placeholder="Search names or reasons…"></label>
+              <select id="moderation-filter" class="filter-select" aria-label="Filter cases">
+                <option value="all">All activity</option><option value="warn">Warnings</option><option value="timeout">Timeouts</option><option value="kick">Kicks</option><option value="ban">Bans</option>
+              </select>
+            </div>
+          </div>
+          <div id="case-list" class="case-list"></div>
+        </section>
+        <section class="panel audit-panel">
+          <div class="panel-heading"><div><p class="eyebrow">AUDIT TRAIL</p><h3>Actions from this panel</h3></div></div>
+          <div id="moderation-audit-list" class="activity-list"></div>
+        </section>
+      </section>
+
+      <section id="page-tickets" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">SUPPORT</p><h2>Ticket queue</h2><p class="muted">Keep track of open conversations and close resolved tickets.</p></div>
+          <button class="button secondary" data-refresh="tickets" type="button">↻ Refresh queue</button>
+        </div>
+        <section id="ticket-summary" class="metric-grid"></section>
+        <div class="ticket-toolbar">
+          <label class="search-control ticket-search"><span aria-hidden="true">⌕</span><input id="ticket-search" type="search" placeholder="Search owner, channel or ticket…"></label>
+          <div class="segmented-control" role="group" aria-label="Filter tickets">
+            <button type="button" class="active" data-ticket-filter="open">Open</button>
+            <button type="button" data-ticket-filter="all">All tickets</button>
+            <button type="button" data-ticket-filter="closed">Closed</button>
+          </div>
+          <span id="ticket-result-count" class="result-count"></span>
+        </div>
+        <div id="ticket-list" class="ticket-list"></div>
+      </section>
+
+      <section id="page-stickies" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">CHANNEL CONTENT</p><h2>Sticky messages</h2><p class="muted">Create, edit or remove the message BotKisser re-posts after channel activity.</p></div>
+          <button class="button secondary" data-refresh="stickies" type="button">↻ Refresh stickies</button>
+        </div>
+        <section class="panel sticky-editor-panel">
+          <div class="panel-heading"><div><p class="eyebrow">MESSAGE EDITOR</p><h3 id="sticky-editor-title">Add a sticky message</h3><p class="muted">Messages are limited to Discord’s 2,000-character limit.</p></div></div>
+          <form id="sticky-form" class="sticky-form">
+            <label class="config-field"><span>Text channel</span><select id="sticky-channel" required></select></label>
+            <label class="config-field"><span>Sticky content</span><textarea id="sticky-content" rows="5" maxlength="2000" required placeholder="Write the message to keep visible…"></textarea></label>
+            <div class="sticky-form-actions"><span id="sticky-editing-label" class="muted">New sticky</span><div><button id="sticky-cancel-edit" class="button secondary" type="button" hidden>Cancel edit</button> <button class="button primary" id="sticky-save" type="submit">Save sticky</button></div></div>
+          </form>
+        </section>
+        <section class="panel sticky-list-panel">
+          <div class="panel-heading"><div><p class="eyebrow">ACTIVE CONFIGURATION</p><h3>Sticky messages by channel</h3></div><span id="sticky-count" class="result-count"></span></div>
+          <div id="sticky-list" class="sticky-list"></div>
+        </section>
+      </section>
+
+      <section id="page-fireboard" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">COMMUNITY HIGHLIGHTS</p><h2>Fireboard</h2><p class="muted">Browse highlighted messages, their reactions and contributors.</p></div>
+          <button class="button secondary" data-refresh="fireboard" type="button">↻ Refresh fireboard</button>
+        </div>
+        <div id="fireboard-metrics" class="metric-grid"></div>
+        <div class="fireboard-layout">
+          <section class="panel fireboard-entries-panel">
+            <div class="panel-heading"><div><p class="eyebrow">FEATURED MESSAGES</p><h3>Fireboard entries</h3></div></div>
+            <div id="fireboard-list" class="fireboard-list"></div>
+          </section>
+          <section class="panel fireboard-leaderboard-panel">
+            <div class="panel-heading"><div><p class="eyebrow">TOP CONTRIBUTORS</p><h3>Fireboard leaderboard</h3></div></div>
+            <div id="fireboard-leaderboard" class="ranking-list"></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="page-leveling" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">COMMUNITY PROGRESSION</p><h2>Leveling</h2><p class="muted">Inspect the complete leaderboard and adjust a member’s level or XP.</p></div>
+          <button class="button secondary" data-refresh="leveling" type="button">↻ Refresh levels</button>
+        </div>
+        <div id="leveling-metrics" class="metric-grid"></div>
+        <section class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">ALL MEMBERS</p><h3>Level and XP leaderboard</h3></div>
+            <label class="search-control compact-search"><span aria-hidden="true">⌕</span><input id="leveling-search" type="search" placeholder="Find a member…"></label>
+          </div>
+          <div id="leveling-table" class="data-table-wrap"></div>
+          <div class="pagination-controls">
+            <button id="leveling-prev" class="button secondary" type="button" disabled>← Previous</button>
+            <span id="leveling-page-label" class="result-count">Page 1</span>
+            <button id="leveling-next" class="button secondary" type="button" disabled>Next →</button>
+          </div>
+        </section>
+      </section>
+
+      <section id="page-commands" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">BOT CAPABILITY MAP</p><h2>Commands & features</h2><p class="muted">A live directory of every loaded slash and text command, grouped by the cog that provides it.</p></div>
+          <button class="button secondary" data-refresh="commands" type="button">↻ Refresh directory</button>
+        </div>
+        <div class="feature-shortcuts">
+          <button class="feature-shortcut" data-page="members" type="button"><strong>Members & roles</strong><small>Browse people, icons, roles and moderation actions</small></button>
+          <button class="feature-shortcut" data-page="analytics" type="button"><strong>Analytics & leaderboards</strong><small>Explore every currently stored analytics table</small></button>
+          <button class="feature-shortcut" data-page="events" type="button"><strong>Detailed event journal</strong><small>Search Discord events, full message content and snapshots</small></button>
+          <button class="feature-shortcut" data-page="config" type="button"><strong>Feature configuration</strong><small>Review command settings and every config section</small></button>
+        </div>
+        <section class="panel command-panel">
+          <div class="panel-heading"><div><p class="eyebrow">LIVE FROM DISCORD.PY</p><h3>Loaded bot commands</h3><p id="command-count" class="muted">Loading command directory…</p></div></div>
+          <label class="search-control command-search"><span aria-hidden="true">⌕</span><input id="command-search" type="search" placeholder="Search command, cog or description…"></label>
+          <div id="command-list" class="command-list"></div>
+        </section>
+      </section>
+
+      <section id="page-events" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">DETAILED EVENT HISTORY</p><h2>Event journal</h2><p class="muted">Search every Discord event dispatched to BotKisser and dashboard-managed action.</p></div>
+          <button class="button secondary" data-refresh="events" type="button">↻ Refresh events</button>
+        </div>
+        <div class="event-retention-notice"><strong>Full-content logging is enabled and records are retained indefinitely.</strong> Message text, edited/deleted snapshots, attachments and other received event data are stored in <code>data/analytics.db</code>. The database will grow as the bot handles activity.</div>
+        <section class="panel event-panel">
+          <div class="event-toolbar">
+            <label class="search-control"><span aria-hidden="true">⌕</span><input id="event-search" type="search" placeholder="Search content, IDs or event payload…"></label>
+            <select id="event-scope" class="filter-select" aria-label="Event scope"><option value="current">Selected server</option><option value="all">All servers and direct messages</option></select>
+            <select id="event-type" class="filter-select" aria-label="Filter event type"><option value="">All event types</option></select>
+          </div>
+          <div id="event-count" class="log-meta-row"></div>
+          <div id="event-list" class="event-list"></div>
+          <div class="pagination-controls">
+            <button id="event-prev" class="button secondary" type="button" disabled>← Newer</button>
+            <span id="event-page-label" class="result-count">Latest events</span>
+            <button id="event-next" class="button secondary" type="button" disabled>Older →</button>
+          </div>
+        </section>
+      </section>
+
+      <section id="page-winter" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">SEASONAL STORY</p><h2>Winter Signal progress</h2><p class="muted">See how many lanterns each member has lit in Hearthwild.</p></div>
+          <button class="button secondary" data-refresh="winter" type="button">↻ Refresh progress</button>
+        </div>
+        <section id="winter-progress-metrics" class="metric-grid"></section>
+        <section class="panel">
+          <div class="panel-heading case-heading">
+            <div><p class="eyebrow">MEMBER PROGRESS</p><h3>Lanterns lit</h3><p class="muted">Members appear after they open the Winter Signal activity. Demo sessions are excluded.</p></div>
+            <label class="search-control compact-search"><span aria-hidden="true">⌕</span><input id="winter-progress-search" type="search" placeholder="Search members…"></label>
+          </div>
+          <div id="winter-progress-count" class="result-count"></div>
+          <div id="winter-progress-table" class="data-table-wrap"></div>
+        </section>
+      </section>
+
+      <section id="page-debrief" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">THE DEN DEBRIEF</p><h2>Member reading progress</h2><p class="muted">See the furthest slide each member has reached in the server and personal stories.</p></div>
+          <button class="button secondary" data-refresh="debrief" type="button">↻ Refresh progress</button>
+        </div>
+        <section id="debrief-progress-metrics" class="metric-grid"></section>
+        <section class="panel">
+          <div class="panel-heading case-heading">
+            <div><p class="eyebrow">SLIDES REACHED</p><h3>Debrief progress</h3><p class="muted">Members appear after opening the debrief from Discord. Demo previews are excluded.</p></div>
+            <label class="search-control compact-search"><span aria-hidden="true">⌕</span><input id="debrief-progress-search" type="search" placeholder="Search members…"></label>
+          </div>
+          <div id="debrief-progress-count" class="result-count"></div>
+          <div id="debrief-progress-table" class="data-table-wrap"></div>
+        </section>
+      </section>
+
+      <section id="page-logs" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">DIAGNOSTICS</p><h2>Runtime logs</h2><p class="muted">Search recent bot output and narrow it to errors or warnings.</p></div>
+          <button class="button secondary" data-refresh="logs" type="button">↻ Refresh logs</button>
+        </div>
+        <section class="panel log-panel">
+          <div class="log-toolbar">
+            <label class="search-control"><span aria-hidden="true">⌕</span><input id="logs-search" type="search" placeholder="Filter log messages…"></label>
+            <select id="logs-level" class="filter-select" aria-label="Filter log severity"><option value="all">All levels</option><option value="error">Errors</option><option value="warning">Warnings</option><option value="info">Info</option></select>
+            <label class="auto-refresh"><input id="logs-auto-refresh" type="checkbox"><span>Auto-refresh</span></label>
+            <button id="copy-logs" class="button secondary" type="button">Copy visible</button>
+          </div>
+          <div class="log-meta-row"><span id="log-meta">Loading log file…</span><span id="log-visible-count"></span></div>
+          <div id="log-output" class="log-stream" role="log" aria-live="polite"></div>
+        </section>
+        <p class="helper-note">Logs may include private server activity. The panel loads only the latest 250 lines from <code>bot.log</code>.</p>
+      </section>
+
+      <section id="page-config" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">MAKE IT YOURS</p><h2>Bot settings</h2><p class="muted">Tune features, channels and roles. Pick names from Discord instead of copying IDs.</p></div>
+          <button id="save-config" class="button primary" type="button" disabled>Save changes</button>
+        </div>
+        <div class="config-notice"><span class="notice-icon">i</span><span>Settings are saved to <code>config.json</code>. Restart BotKisser to apply changes. Secret values stay hidden and unchanged.</span></div>
+        <div class="config-toolbar">
+          <label class="search-control"><span aria-hidden="true">⌕</span><input id="config-search" type="search" placeholder="Find a setting…"></label>
+          <button id="config-raw-toggle" class="text-button" type="button">Open advanced JSON editor <span aria-hidden="true">↗</span></button>
+        </div>
+        <p id="config-state" class="config-state" aria-live="polite">Loading settings…</p>
+        <div id="config-sections" class="config-sections"></div>
+        <section id="config-editor-panel" class="panel advanced-editor" hidden>
+          <div class="panel-heading"><div><p class="eyebrow">ADVANCED</p><h3>Raw JSON</h3><p class="muted">Use this only when a setting is not available in the form above.</p></div></div>
+          <textarea id="config-editor" class="code-editor" spellcheck="false" aria-label="Raw bot configuration JSON"></textarea>
+        </section>
+      </section>
+
+      <footer class="main-footer"><span>BotKisser control center</span><span id="footer-updated">Local admin panel <span aria-hidden="true">·</span> Tailscale</span></footer>
+    </main>
+  </div>
+
+  <dialog id="action-dialog" class="modal">
+    <form id="member-action-form" class="modal-card">
+      <div class="modal-heading">
+        <div><p class="eyebrow">MEMBER ACTION</p><h2 id="action-dialog-title">Take action</h2></div>
+        <button id="action-close" class="icon-button" type="button" aria-label="Close dialog">×</button>
+      </div>
+      <label id="action-member-search-wrap" class="field-label">Find a member
+        <input id="action-member-query" type="search" placeholder="Name, username or Discord ID…" autocomplete="off">
+      </label>
+      <div id="action-member-results" class="member-search-results"></div>
+      <div id="action-selected-member" class="selected-member" hidden></div>
+      <label class="field-label">Action
+        <select id="action-type" name="action">
+          <option value="warn">Record a warning</option>
+          <option value="timeout">Timeout</option>
+          <option value="clear_timeout">Clear timeout</option>
+          <option value="kick">Kick from server</option>
+          <option value="ban">Ban from server</option>
+          <option value="unban">Unban user</option>
+        </select>
+      </label>
+      <label id="timeout-fields" class="field-label" hidden>Timeout length
+        <div class="input-suffix"><input id="action-minutes" type="number" min="1" max="40320" value="10"><span>minutes</span></div>
+        <small>Maximum duration is 28 days.</small>
+      </label>
+      <label class="field-label">Reason
+        <textarea id="action-reason" maxlength="500" rows="3" placeholder="Add context for the audit trail…" required></textarea>
+      </label>
+      <label id="action-confirm-wrap" class="confirm-check" hidden>
+        <input id="action-confirm" type="checkbox">
+        <span id="action-confirm-copy">I understand this action affects a member.</span>
+      </label>
+      <div class="modal-actions">
+        <button id="action-cancel" class="button secondary" type="button">Cancel</button>
+        <button id="action-submit" class="button primary" type="submit">Record warning</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="leveling-dialog" class="modal">
+    <form id="leveling-form" class="modal-card">
+      <div class="modal-heading"><div><p class="eyebrow">LEVEL MANAGEMENT</p><h2>Update <span id="leveling-member-name"></span></h2></div><button id="leveling-close" class="icon-button" type="button" aria-label="Close dialog">×</button></div>
+      <input id="leveling-member-id" type="hidden">
+      <label class="field-label">Action
+        <select id="leveling-action"><option value="set">Set level and XP</option><option value="add_xp">Add XP</option><option value="remove_xp">Remove XP</option><option value="grant_levels">Grant levels</option><option value="revoke_levels">Revoke levels</option></select>
+      </label>
+      <div id="leveling-set-fields" class="leveling-form-grid">
+        <label class="field-label">Level<input id="leveling-level" type="number" min="1" max="100000" required></label>
+        <label class="field-label">XP within level<input id="leveling-xp" type="number" min="0" max="10000000000" required></label>
+      </div>
+      <label id="leveling-amount-wrap" class="field-label" hidden>Amount<input id="leveling-amount" type="number" min="1" required></label>
+      <div class="modal-actions"><button id="leveling-cancel" class="button secondary" type="button">Cancel</button><button id="leveling-submit" class="button primary" type="submit">Save leveling</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="ticket-dialog" class="modal">
+    <form id="ticket-close-form" class="modal-card">
+      <div class="modal-heading">
+        <div><p class="eyebrow">CLOSE TICKET</p><h2>Mark this conversation resolved?</h2></div>
+        <button id="ticket-close-x" class="icon-button" type="button" aria-label="Close dialog">×</button>
+      </div>
+      <p id="ticket-close-description" class="muted"></p>
+      <label class="confirm-check"><input id="ticket-close-confirm" type="checkbox"><span>This deletes the ticket’s Discord channel.</span></label>
+      <div class="modal-actions">
+        <button id="ticket-cancel" class="button secondary" type="button">Keep open</button>
+        <button id="ticket-confirm" class="button danger" type="submit" disabled>Close ticket</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="live-region" class="sr-only" aria-live="polite"></div>
+</body>
+</html>
