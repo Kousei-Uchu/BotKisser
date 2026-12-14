@@ -347,6 +347,45 @@ class DashboardTestCase(unittest.TestCase):
             self.assertEqual(data["members"][1]["personal"]["slide"], 4)
             self.assertEqual(self.client.get("/api/debrief/progress?guild_id=67890").status_code, 404)
 
+    def test_debrief_preview_serves_synced_pages_in_a_sandbox_behind_a_signed_link(self):
+        self.login()
+        folder = self.root / "debrief"
+        (folder / "u").mkdir(parents=True)
+        (folder / "assets").mkdir()
+        (folder / "index.html").write_text("<p>server</p>", encoding="utf-8")
+        (folder / "u" / "tok123.html").write_text("<script>1</script>", encoding="utf-8")
+        (folder / "assets" / "a.png").write_bytes(b"png")
+        (folder / "links.txt").write_text("1\tSecret\tu/tok123.html", encoding="utf-8")
+        (folder / "pages.json").write_text(json.dumps({"54321": "tok123"}), encoding="utf-8")
+        with patch.dict(os.environ, {"DEBRIEF_DIR": str(folder)}):
+            pages = self.client.get("/api/debrief/pages?guild_id=12345").get_json()
+            self.assertTrue(pages["available"])
+            self.assertEqual([m["user_id"] for m in pages["members"]], ["54321"])
+
+            opened = self.client.get("/debrief-preview/open/54321")
+            self.assertEqual(opened.status_code, 302)
+            link = opened.headers["Location"]
+            self.assertTrue(link.endswith("/u/tok123.html?guided"))
+            self.assertTrue(self.client.get("/debrief-preview/open/54321?plain=1").headers["Location"].endswith("tok123.html"))
+            self.assertEqual(self.client.get("/debrief-preview/open/777").status_code, 404)
+            self.assertTrue(self.client.get("/debrief-preview/open/server").headers["Location"].split("?")[0].endswith("/index.html"))
+
+            # the signed link needs no cookie (the sandboxed page's own requests carry none)...
+            anonymous = self.app.test_client()
+            page = anonymous.get(link.split("?")[0])
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("sandbox allow-scripts", page.headers["Content-Security-Policy"])
+            self.assertNotIn("allow-same-origin", page.headers["Content-Security-Policy"])
+            base = link.rsplit("/u/", 1)[0]
+            self.assertEqual(anonymous.get(f"{base}/assets/a.png").status_code, 200)
+            # ...but only for the page files: nothing else in the folder, no traversal, no forged or expired links
+            for blocked in ("links.txt", "pages.json", "u/../links.txt", "u/%2e%2e/links.txt"):
+                self.assertEqual(anonymous.get(f"{base}/{blocked}").status_code, 404, blocked)
+            self.assertEqual(anonymous.get("/debrief-preview/t/9999999999.deadbeef/index.html").status_code, 404)
+            self.assertEqual(anonymous.get("/debrief-preview/t/1.deadbeef/index.html").status_code, 404)
+        self.assertEqual(self.app.test_client().get("/debrief-preview/open/54321").status_code, 302)  # sends strangers to /login
+        self.assertIn("/login", self.app.test_client().get("/debrief-preview/open/54321").headers["Location"])
+
     def test_warning_is_recorded_and_audited(self):
         csrf = self.login()
         response = self.client.post(

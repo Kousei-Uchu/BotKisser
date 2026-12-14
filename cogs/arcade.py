@@ -23,8 +23,10 @@ body{position:fixed;inset:0;width:100%}iframe{flex:1;width:100%;border:0;min-hei
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}#cards button{padding:18px;text-align:left}small{display:block;color:#aab3d0}
 p{margin:6px 0}.faces{display:flex;flex-wrap:wrap;gap:3px;margin-top:8px;min-height:26px}.faces i{position:relative;width:26px;height:26px;border-radius:50%;background:#3f5d72;display:grid;place-items:center;font-style:normal;overflow:hidden}.faces img{position:absolute;inset:0;width:100%}
 [hidden]{display:none!important}
+.top{display:flex;justify-content:flex-end}#music{margin-left:auto}
 </style>
 <body><main>Connecting…</main>
+<script>__MUSIC__</script>
 <script type=module>
 import {DiscordSDK} from "/npm/@discord/embedded-app-sdk@2.0.0/+esm";
 const id="__ID__", sdk=new DiscordSDK(id);
@@ -37,6 +39,9 @@ ladder:["Turn the first word into the goal word.","Change exactly one letter eac
 echo:["Answer the prompt once.","Score a point for every player who says the same, so think like the group."],
 fathom:["Guess the number. You get one try.","The closer you are, the higher your score."]};
 const post=async(u,b)=>{const r=await fetch(u,{method:"POST",body:JSON.stringify(b)});if(!r.ok)throw Error(await r.text());return r.json()};
+// each game gets a tune [mood, style]; Deep Dive gets the underwater version. The lobby page owns the sound, so it carries on across screens.
+const MOOD={deepdive:["cool","deep"],words:["quiz"],shoals:["float"],anchor:["wist"],ladder:["cool"],echo:["cheeky"],fathom:["wist"]};
+const mus=window.ArcadeMusic||{mood(){},pause(){},button:()=>document.createTextNode("")};
 const ACCENT={deepdive:"#ffcf5c",words:"#12b886",shoals:"#5fe0d0",anchor:"#7fb2ff",ladder:"#ff9d66",echo:"#e69bff",fathom:"#7ff0df"};
 const el=(tag,text,props={})=>Object.assign(document.createElement(tag),{textContent:text,...props});
 const title=s=>s[0].toUpperCase()+s.slice(1);
@@ -55,12 +60,14 @@ async function archive(g){await api("open",{slug:g.slug});const {days}=await api
 const sections=r=>r.sections.flatMap(([h,lines])=>[el("h3",h),...lines.map(x=>el("p",x))]);
 async function champions(){const m=el("main","");m.append(btn("← Lobby",lobby),...sections(await api("champions")));document.body.replaceChildren(m)}
 async function lobby(){
- const {games}=await api("lobby"),m=el("main",""),cards=el("div","",{id:"cards"});
+ mus.mood("bounce");
+ const {games}=await api("lobby"),m=el("main",""),cards=el("div","",{id:"cards"}),top=el("div","",{className:"top"});top.append(mus.button());
  for(const g of games){const c=btn(title(g.slug),()=>open(g,"daily"));c.style.borderTop="6px solid "+(ACCENT[g.slug]||"#fff");c.append(el("small",g.played?"Played today ✓":"Not played yet"),el("small","Your streak: "+g.streak),el("small","Server streak: "+g.server),faces(g.who));cards.append(c)}
  const data="__MASCOT__",spot=data.length>20?el("img","",{src:"data:image/png;base64,"+data,alt:"Mascot",className:"mascot"}):el("div","MASCOT",{className:"mascot empty"});
- m.append(spot,el("h1","BOTKISSER ARCADE"),cards,el("p",""),btn("🏆 Leaderboards",champions));document.body.replaceChildren(m)}
+ m.append(top,spot,el("h1","BOTKISSER ARCADE"),cards,el("p",""),btn("🏆 Leaderboards",champions));document.body.replaceChildren(m)}
 async function open(g,mode,day){
  await api("open",{slug:g.slug,mode,day});
+ const [tune,style]=MOOD[g.slug]||["cool"];mus.mood(tune,style);
  const nav=el("nav",""),frame=el("iframe",""),panel=el("main","",{hidden:true});
  const start=()=>{if(!frame.src)frame.src="/game/"+g.slug};  // timers wait for the tutorial
  const show=(nodes,label="Close")=>{panel.replaceChildren(...nodes,btn(label,async()=>{panel.hidden=true;frame.hidden=false;start()}));panel.hidden=false;frame.hidden=true};
@@ -70,6 +77,7 @@ async function open(g,mode,day){
  nav.append(btn("?",async()=>tutorial()),btn("Stats",async()=>show(sections(await api("board")))));
  if(g.archive)nav.append(btn("Archive",()=>archive(g),day?"on":""));
  if(mode=="daily"&&!day)nav.append(btn("Share",async()=>show([el("p",(await api("share")).message)])));
+ nav.append(mus.button());
  document.body.replaceChildren(nav,frame,panel);
  let seen=false;try{seen=localStorage.getItem("seen-"+g.slug);localStorage.setItem("seen-"+g.slug,1)}catch{}
  seen?start():tutorial("Let’s play")}
@@ -79,6 +87,7 @@ addEventListener("message",async e=>{if(!dframe||e.source!==dframe.contentWindow
  try{if(e.data==="countdown?")dframe.contentWindow.postMessage(await api("debrief",{go:"countdown"}),location.origin);
   else if(e.data&&e.data.winter)await debrief(e.data.winter)}catch{}});
 async function debrief(go){
+ mus.pause();  // the debrief and Hearthwild bring their own music
  const r=await api("debrief",go?{go}:{}),src=r.winter?r.url+"?s="+encodeURIComponent(window.SESS):r.url;
  dframe=el("iframe","",{src,allow:"autoplay"});
  document.body.replaceChildren(dframe)}
@@ -217,8 +226,10 @@ class Arcade(commands.Cog):
         save("heartbeat", time.time())
 
     async def shell(self, req):
+        music = Path("games/arcademix.js")  # the arcade soundtrack engine, inlined so it's one page
         return web.Response(text=SHELL.replace("__ID__", str(self.bot.application_id)).replace(
-            "__MASCOT__", Path("games/mascot.b64").read_text() if Path("games/mascot.b64").exists() else ""), content_type="text/html")
+            "__MASCOT__", Path("games/mascot.b64").read_text() if Path("games/mascot.b64").exists() else "").replace(
+            "__MUSIC__", music.read_text(encoding="utf-8") if music.exists() else ""), content_type="text/html")
 
     async def page(self, req):
         slug = req.match_info["slug"]

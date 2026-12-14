@@ -237,8 +237,13 @@ async def route(method, path, body, headers=None):
             raise web.HTTPUnauthorized(text="Reopen the Activity")
         game.sessions[key] = s  # the countdown asks every minute: keep this sign-in from expiring under it
         rec, base, now, release, is_open = debrief_record()
-        debug = s.get("mode") == "debug" and s["uid"] in rec.get("debug_ids", [])
-        tester = debug and body.get("go") == "debrief"
+        mode = str(s.get("mode") or "")
+        is_tester = s["uid"] in rec.get("debug_ids", [])
+        view = mode[5:] if mode.startswith("view:") and mode[5:].isdigit() else None  # /debrief member:
+        if view and not is_tester:
+            raise web.HTTPForbidden(text="Viewing another member's debrief is for testers: add your ID to debrief.debug_user_ids, then run deploy --release")
+        debug = (mode == "debug" or view is not None) and is_tester
+        tester = debug and (body.get("go") == "debrief" or view is not None)  # viewing a member skips the Hearthwild gate
         if winter.gate_on(rec) and not tester:
             if body.get("go") != "countdown" or not winter.is_done(s["uid"], debug):
                 return web.json_response({"winter": True, "url": "/winter", "now": now})
@@ -246,7 +251,9 @@ async def route(method, path, body, headers=None):
                 return web.json_response({"teaser": True, "url": "/debrief/teaser.html", "release": release, "now": now})
         if not (is_open or debug):  # the countdown page, and nothing about what is behind it
             return web.json_response({"teaser": True, "url": "/debrief/teaser.html", "release": release, "now": now})
-        tok = rec["pages"].get(s["uid"])  # no page (joined since the last render): server debrief only
+        tok = rec["pages"].get(view or s["uid"])  # no page (joined since the last render): server debrief only
+        if view and not tok:
+            raise web.HTTPNotFound(text="That member has no personal page in the last deploy")
         url = f"{base}/u/{tok}.html" if tok else f"{base}/index.html"
         result = web.json_response({
             "url": f"{url}?guided" + ("" if debug else "&track=1"),

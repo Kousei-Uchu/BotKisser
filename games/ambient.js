@@ -1,3 +1,6 @@
+(()=>{ // a tap inside a game also counts as the first tap for the lobby's music (browsers only allow sound after one)
+const wake=()=>{try{parent.ArcadeMusic&&parent.ArcadeMusic.tapped()}catch(e){}};
+["pointerup","touchend","click","keydown"].forEach(e=>addEventListener(e,wake,{capture:true,passive:true}))})();
 (()=>{
 if(matchMedia('(prefers-reduced-motion:reduce)').matches||document.querySelector('canvas'))return;
 const cs=getComputedStyle(document.documentElement);
