@@ -38,7 +38,7 @@ const sum=l=>l.reduce((x,y)=>x+y,0)*10;
 const call=(x,b)=>(window.api||parent.api)(x,b).catch(e=>{s.textContent=e.message;go.hidden=false;throw e});
 function tone(f,d=.12,type="sine",wait=0,vol=.12){if(mute||!audio)return;const o=audio.createOscillator(),v=audio.createGain(),n=audio.currentTime+wait;
  o.type=type;o.frequency.value=f;v.gain.setValueAtTime(vol,n);v.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(v).connect(audio.destination);o.start(n);o.stop(n+d)}
-snd.onclick=()=>{mute=!mute;snd.textContent=mute?"🔇":"🔊"};
+snd.onclick=()=>{mute=!mute;snd.textContent=mute?"🔇":"🔊";try{parent.ArcadeMusic.set(!mute)}catch(e){}};  // the arcade music follows this switch
 function banner(x){pop.textContent=x;pop.className="";void pop.offsetWidth;pop.className="show"}
 function spray(x,y,n,hue,power){if(!still)for(let i=0;i<n;i++){const d=Math.random()*7,v=Math.random()*power;bits.push({x,y,vx:Math.cos(d)*v,vy:Math.sin(d)*v,life:1,hue,r:2+Math.random()*4})}}
 function plunge(list,pts,then){const to=sum(list);if(to<=at||still){at=to;return then()}

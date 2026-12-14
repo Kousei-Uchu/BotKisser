@@ -48,6 +48,7 @@
     events: [],
     winterMembers: [],
     debriefMembers: [],
+    debriefPages: { available: false, members: [] },
     eventBefore: null,
     eventNextBefore: null,
     eventPrevious: [],
@@ -820,6 +821,42 @@
       { label: "Personal stories complete", value: `${formatNumber(response.personal_completed)} / ${formatNumber(response.personal_available)}`, foot: `${formatNumber(response.personal_total)} slides`, icon: "▤" },
     ]);
     renderDebriefProgress();
+    try {
+      state.debriefPages = await api(`/api/debrief/pages?${guildQuery()}`);
+    } catch (error) {
+      state.debriefPages = { available: false, members: [] };
+    }
+    renderDebriefPreview();
+  }
+
+  function renderDebriefPreview() {
+    const pages = state.debriefPages;
+    const container = document.getElementById("debrief-preview-table");
+    const count = document.getElementById("debrief-preview-count");
+    if (!pages.available) {
+      count.textContent = "";
+      container.innerHTML = renderEmpty("No synced debrief found. Set DEBRIEF_DIR in the bot's .env to the folder the Mac syncs into.");
+      return;
+    }
+    const query = document.getElementById("debrief-preview-search").value.trim().toLowerCase();
+    const members = pages.members.filter((member) => (
+      !query || `${member.member_name} ${member.user_id}`.toLowerCase().includes(query)
+    ));
+    count.textContent = `${formatNumber(members.length)} of ${formatNumber(pages.members.length)} personal pages`;
+    const link = (id, label, plain = false) =>
+      `<a class="button secondary" target="_blank" rel="noopener" href="/debrief-preview/open/${encodeURIComponent(id)}${plain ? "?plain=1" : ""}">${label}</a>`;
+    container.innerHTML = `
+      <table class="data-table">
+        <thead><tr><th>Member</th><th>Open</th></tr></thead>
+        <tbody>
+          <tr><td><span class="table-member"><span>Server story only</span></span></td><td>${link("server", "Server page")}</td></tr>
+          ${members.map((member) => `
+          <tr>
+            <td><span class="table-member">${memberAvatar({ display_name: member.member_name, avatar_url: member.avatar_url })}<span>${escapeHtml(member.member_name)}</span></span></td>
+            <td>${link(member.user_id, "As in Discord")} ${link(member.user_id, "Plain page", true)}</td>
+          </tr>`).join("")}
+        </tbody>
+      </table>`;
   }
 
   function renderDebriefProgress() {
@@ -1572,6 +1609,7 @@
   });
   document.getElementById("winter-progress-search").addEventListener("input", renderWinterProgress);
   document.getElementById("debrief-progress-search").addEventListener("input", renderDebriefProgress);
+  document.getElementById("debrief-preview-search").addEventListener("input", renderDebriefPreview);
   document.getElementById("event-scope").addEventListener("change", () => {
     resetEventCursor();
     loadEvents().catch((error) => showPageError(error.message));

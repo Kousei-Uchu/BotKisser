@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 import discord
-from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, session, url_for
 from werkzeug.serving import make_server
 
 
@@ -211,6 +211,16 @@ def create_app(
             "connect-src 'self'; frame-ancestors 'none'; "
             "base-uri 'self'; form-action 'self'"
         )
+        if request.endpoint == "debrief_preview_file":
+            # A debrief page is a full app with inline scripts. Sandboxing it (no allow-same-origin) makes it run as an
+            # opaque origin, so it can never read the dashboard's session or call its API, and it can't make requests at all.
+            response.headers["Content-Security-Policy"] = (
+                "sandbox allow-scripts allow-popups allow-downloads allow-modals; "
+                "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; "
+                "connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+            )
+            response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -220,7 +230,7 @@ def create_app(
 
     @app.before_request
     def require_authentication():
-        if request.endpoint == "static" or request.endpoint == "login":
+        if request.endpoint in {"static", "login", "debrief_preview_file"}:  # the preview files check their own signed link
             return None
         password = app.config["DASHBOARD_PASSWORD"]
         if not password and not app.config["DASHBOARD_TAILSCALE_ONLY"]:
@@ -880,6 +890,91 @@ def create_app(
             "personal_completed": sum(bool(item["personal"] and item["personal"]["completed"]) for item in records),
             "personal_available": sum(item["personal_available"] for item in records),
         })
+
+    # ---- debrief preview: open any member's rendered debrief, for debugging.
+    # Reads the folder export_for_bot.py syncs from the Mac (DEBRIEF_DIR: index.html, u/, assets/, pages.json).
+    PREVIEW_TTL = 3600
+    PREVIEW_FILE = re.compile(r"index\.html|u/[A-Za-z0-9_-]+\.html|assets/[A-Za-z0-9_./ -]+")
+
+    def _debrief_dir() -> Path | None:
+        raw = os.getenv("DEBRIEF_DIR", "").strip()
+        folder = Path(raw).expanduser().resolve() if raw else None
+        return folder if folder and (folder / "index.html").is_file() else None
+
+    def _debrief_pages(folder: Path) -> dict[str, str]:
+        try:
+            pages = json.loads((folder / "pages.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(pages, dict):
+            return {}
+        return {str(uid): str(tok) for uid, tok in pages.items()
+                if str(uid).isdigit() and re.fullmatch(r"[A-Za-z0-9_-]+", str(tok))}
+
+    def _preview_sig(expires: int) -> str:
+        return hmac.new(app.config["SECRET_KEY"].encode(), f"debrief-preview.{expires}".encode(), "sha256").hexdigest()[:32]
+
+    def _preview_valid(token: str) -> bool:
+        try:
+            expires, signature = token.split(".")
+            expires = int(expires)
+        except ValueError:
+            return False
+        return expires >= time.time() and hmac.compare_digest(signature, _preview_sig(expires))
+
+    @app.get("/api/debrief/pages")
+    def api_debrief_pages():
+        guild_id = _selected_guild_id()
+        folder = _debrief_dir()
+        if folder is None:
+            return jsonify({"available": False, "members": []})
+        pages = _debrief_pages(folder)
+        stored_names: dict = {}
+        try:
+            from utils.arcade.store import load as redis_load
+            loaded = redis_load("names")
+            stored_names = loaded if isinstance(loaded, dict) else {}
+        except Exception:  # names are a nicety; the list still works without them
+            pass
+        profiles = _resolve_member_profiles(guild_id, list(pages))
+        members = []
+        for uid in pages:
+            profile = profiles.get(uid) or {}
+            members.append({
+                "user_id": uid,
+                "member_name": profile.get("member_name") or str(stored_names.get(uid) or f"User {uid}"),
+                "avatar_url": profile.get("avatar_url"),
+            })
+        members.sort(key=lambda item: item["member_name"].casefold())
+        return jsonify({"available": True, "members": members})
+
+    @app.get("/debrief-preview/open/<member_id>")
+    def debrief_preview_open(member_id: str):
+        folder = _debrief_dir()
+        if folder is None:
+            return "DEBRIEF_DIR is not set, or has no index.html. Sync the debrief from the Mac first.", 404
+        if member_id == "server":
+            target = "index.html"
+        else:
+            token = _debrief_pages(folder).get(member_id) if member_id.isdigit() else None
+            if token is None or not (folder / "u" / f"{token}.html").is_file():
+                return "That member has no personal page in the last sync.", 404
+            target = f"u/{token}.html"
+        expires = int(time.time()) + PREVIEW_TTL
+        _audit("debrief.preview", member_id)
+        # ?guided is how Discord opens it (server story, then onward); with ?plain you get the page as the file is
+        guided = "" if request.args.get("plain") else "?guided"
+        return redirect(f"/debrief-preview/t/{expires}.{_preview_sig(expires)}/{target}{guided}")
+
+    @app.get("/debrief-preview/t/<token>/<path:sub>")
+    def debrief_preview_file(token: str, sub: str):
+        folder = _debrief_dir()
+        if folder is None or not _preview_valid(token) or not PREVIEW_FILE.fullmatch(sub) or ".." in sub:
+            abort(404)
+        target = (folder / sub).resolve()
+        if folder not in target.parents or not target.is_file():
+            abort(404)
+        return send_file(target, max_age=0)
 
     @app.get("/api/members")
     def api_members():

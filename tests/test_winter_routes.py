@@ -151,6 +151,17 @@ def test_winter_api_needs_a_session_and_serves_a_page_without_answers():
     assert call("POST", "/api/winter/state", {"session": "dbg"})["demo"] is True
     assert run_route("GET", "/winter").text == tw.PAGE
 
+def test_tester_can_open_another_members_page_and_nobody_else_can():
+    REC["pages"]["2"] = "tok2"; REC["winter"] = True; REC["release"] = future     # before release, Hearthwild still on
+    W.game.sessions.update({"v_ok": dict(uid="9", mode="view:2"), "v_no": dict(uid="1", mode="view:2"),
+                            "v_none": dict(uid="9", mode="view:7"), "v_bad": dict(uid="9", mode="view:x")})
+    r = call("POST", "/api/debrief", {"session": "v_ok"})
+    assert "/rxyz/u/tok2.html" in r["url"] and "track" not in r["url"] and "winter" not in r   # straight to their page, no progress recorded
+    assert call("POST", "/api/debrief", {"session": "v_no"}) == 403          # not in debug_user_ids
+    assert call("POST", "/api/debrief", {"session": "v_none"}) == 404        # no personal page
+    assert "winter" in call("POST", "/api/debrief", {"session": "v_bad"})     # junk after "view:" is an ordinary session
+    del REC["pages"]["2"]
+
 if __name__ == "__main__":
     for k, v in list(globals().items()):
         if k.startswith("test_"): v(); print("ok", k)
