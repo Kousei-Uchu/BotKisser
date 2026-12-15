@@ -14,6 +14,7 @@ A full-featured Discord moderation and community bot built with [discord.py](htt
 | **Fireboard** | Automatic 🔥-reaction reposts, leaderboard |
 | **Arcade / Winter Signal** | Discord Activity games, a twelve-lantern puzzle, `/debrief`, and the admin-only `/debriefpost` announcement |
 | **Sticky messages** | Stick/unstick a pinned message that follows the channel |
+| **Reaction roles** | `/reactionrole add` binds an emoji on a message to a role: react to get it, un-react to lose it |
 | **Analytics** | Message counts, active-hour heatmaps, status tracking |
 | **Introductions** | Structured intro DM flow, age-role assignment, Excel export |
 | **Fun** | AFK, dice, coinflip, RPS, dad jokes, cat/dog images |
@@ -113,6 +114,7 @@ bot/
 │   ├── ticket.py
 │   ├── fireboard.py
 │   ├── sticky.py
+│   ├── reactionroles.py
 │   ├── analytics.py
 │   ├── listeners.py
 │   ├── logging.py (Logging.py)
@@ -127,6 +129,7 @@ bot/
 │       ├── leveling_db.py
 │       ├── analytics_db.py
 │       ├── sticky_db.py
+│       ├── reactionroles_db.py
 │       ├── ticket_db.py
 │       └── fireboard_db.py
 ├── data/                       # SQLite databases (git-ignored)
@@ -169,6 +172,7 @@ All persistent data lives in `data/`. The directory is git-ignored. Each feature
 | `data/leveling.db` | XP and level per user per guild |
 | `data/analytics.db` | Message counts, status changes, channel activity, active hours, games |
 | `data/sticky.db` | Sticky message contents and channel mapping |
+| `data/reactionroles.db` | Which emoji on which message gives which role |
 | `data/tickets.db` | Open and closed tickets |
 | `data/fireboard.db` | Fireboard repost tracking |
 
