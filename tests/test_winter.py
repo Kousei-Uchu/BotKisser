@@ -147,6 +147,26 @@ def test_letter_arrives_only_with_the_twelfth_lantern():
     assert solve("a", 12, ans(12), at(24, 1))["letter"] == SECRET["letter"]
     assert winter.handle("state", {}, REC, "a", False, at(24, 1))["letter"] == SECRET["letter"]
 
+def test_n_farewell_is_hidden_until_the_debrief_is_finished():
+    fresh()
+    assert "N.\n" not in PAGE and "came back for me" not in PAGE and "came back for me" in SOURCE
+    assert SECRET["farewell"][0] == "Oh, you came back for me."
+    rec = {**REC, "pages": {"a": "tok"}}
+    progress = lambda uid, view, slide, total: winter.cmd("EVAL", "lua", 3, f"debrief:p:2026:{uid}", "debrief:members:2026",
+                                                         "debrief:years", view, slide, total, 1, uid, 2026)
+    state = lambda uid, demo=False: winter.handle("state", {}, rec, uid, demo, at(24, 1))
+    assert "farewell" not in state("a")                       # nothing watched yet
+    progress("a", "server", 40, 40)
+    assert "farewell" not in state("a")                       # the server story alone isn't the debrief for someone with a page
+    progress("a", "personal", 30, 45)
+    assert "farewell" not in state("a")                       # not finished
+    assert state("a", demo=True)["farewell"] == SECRET["farewell"]   # testers can always preview it
+    progress("a", "personal", 45, 45)
+    assert state("a")["farewell"] == SECRET["farewell"]
+    assert "farewell" not in state("b")                       # somebody else
+    progress("b", "server", 40, 40)                           # no personal page: the server story is their debrief
+    assert state("b")["farewell"] == SECRET["farewell"]
+
 def test_switch_off_and_unknown_action():
     assert not winter.gate_on({"winter": False}) and winter.gate_on({})
     fresh()

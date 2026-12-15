@@ -32,6 +32,7 @@ def build(html: str) -> tuple[str, dict]:
         lambda values: [[month, riddle, "", "", []] for month, riddle, *_ in values],
     )
     letter, public_html = cut(public_html, "FIN", lambda _value: [])
+    farewell, public_html = cut(public_html, "BYE", lambda _value: [])
     if len(puzzles) != PUZZLE_COUNT:
         raise ValueError(f"Expected {PUZZLE_COUNT} puzzles, found {len(puzzles)}")
     secret = {
@@ -40,6 +41,7 @@ def build(html: str) -> tuple[str, dict]:
             for _, _, answer, memory, alternatives in puzzles
         ],
         "letter": letter,
+        "farewell": farewell,
     }
     return public_html, secret
 
@@ -113,6 +115,30 @@ def is_done(user_id: str, demo: bool = False) -> bool:
     return demo or progress(user_id)["done"]
 
 
+def debrief_finished(user_id: str, record: dict) -> bool:
+    """Has this member reached the end of their debrief? The personal story counts; a member with no personal
+    page (nothing was rendered for them) finishes with the server story instead."""
+    has_page = str((record.get("pages") or {}).get(str(user_id)) or "") != ""
+    for year in cmd("SMEMBERS", "debrief:years") or []:
+        raw = cmd("GET", f"debrief:p:{year}:{user_id}")
+        try:
+            stored = json.loads(raw) if raw else {}
+        except ValueError:
+            continue
+        done = lambda view: isinstance(stored.get(view), dict) and bool(stored[view].get("completed"))
+        if done("personal") or (not has_page and done("server")):
+            return True
+    return False
+
+
+def farewell_for(record: dict, user_id: str, demo: bool) -> dict:
+    """N's farewell at the terminal. Testers (demo) can always hear it; everyone else only after finishing the debrief."""
+    if not (demo or debrief_finished(user_id, record)):
+        return {}
+    lines = content().get("farewell")
+    return {"farewell": lines} if lines else {}
+
+
 def tree() -> list:
     result = []
     for raw in cmd("LRANGE", "ws:tree", 0, 149) or []:
@@ -135,6 +161,7 @@ def state(record: dict, user_id: str, demo: bool, now: datetime | None = None) -
         "done": current["done"],
         "orn": tree(),
         **rewards(current["lit"]),
+        **farewell_for(record, user_id, demo),
     }
 
 
