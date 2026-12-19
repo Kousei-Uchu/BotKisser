@@ -25,7 +25,6 @@ from mcstatus import JavaServer
 
 from utils.paged_embed import LinkButton, PagedEmbed, Page
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 

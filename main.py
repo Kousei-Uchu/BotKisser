@@ -2,15 +2,46 @@ import discord
 from discord.ext import commands
 from discord import app_commands
 import json
+import logging
 import os
-from dotenv import load_dotenv
 import sys
+from logging.handlers import RotatingFileHandler
+
+from dotenv import load_dotenv
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 from utils.config_manager import ConfigManager
 from utils.arcade.sync import sync_commands
 from dev.dashboard.app import start_dashboard
 
 load_dotenv()
+
+
+def setup_logging() -> None:
+    level_name = os.getenv("BOT_LOG_LEVEL", "INFO").upper()
+    level = getattr(logging, level_name, logging.INFO)
+    fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+
+    root = logging.getLogger()
+    if not root.handlers:
+        stream = logging.StreamHandler()
+        stream.setFormatter(fmt)
+        root.addHandler(stream)
+
+        log_file = os.getenv("BOT_LOG_FILE", "bot.log").strip()
+        if log_file:
+            try:
+                os.makedirs(os.path.dirname(log_file) or ".", exist_ok=True)
+                fh = RotatingFileHandler(log_file, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+                fh.setFormatter(fmt)
+                root.addHandler(fh)
+            except OSError:
+                # Console logging still works; don't fail startup for file issues.
+                pass
+    root.setLevel(level)
+
+
+setup_logging()
+log = logging.getLogger(__name__)
 
 GUILD_ID = 1071601574616498248
 
