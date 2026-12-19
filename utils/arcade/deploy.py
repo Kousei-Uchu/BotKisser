@@ -94,7 +94,9 @@ def stage_debrief(src_dir=None):
     # Only the countdown page has a fixed address. The name is kept between deploys.
     base = old.get("base") or "r" + secrets.token_urlsafe(12)
     dest = SITE / "debrief" / base
-    dest.mkdir(parents=True)
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True, exist_ok=True)
     shutil.copy(src / "index.html", dest / "index.html")
     shutil.copytree(src / "u", dest / "u")
     if (src / "assets").exists():
