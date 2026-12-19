@@ -158,6 +158,26 @@ _print = print
 _live = None  # the Live dashboard while it is on screen; log lines then print above it
 
 
+def _safe_print_text(text: str, *, end: str = "\n", file=None, flush: bool = True):
+    target = file or sys.stdout
+    try:
+        _print(text, end=end, file=file, flush=flush)
+        return
+    except UnicodeEncodeError:
+        try:
+            enc = getattr(target, "encoding", None) or "utf-8"
+            data = (text + end).encode(enc, errors="replace")
+            buf = getattr(target, "buffer", None)
+            if buf is not None:
+                buf.write(data)
+                if flush:
+                    target.flush()
+                return
+        except Exception:
+            pass
+        _print(text.encode("ascii", errors="replace").decode("ascii"), end=end, file=file, flush=flush)
+
+
 def print(*args, sep=" ", end="\n", file=None, flush=True):  # noqa: A001
     """Same as the built-in print, but every non-empty line starts with [YYYY-MM-DD HH:MM:SS]."""
     stamp = datetime.now().strftime("[%Y-%m-%d %H:%M:%S] ")
@@ -166,7 +186,7 @@ def print(*args, sep=" ", end="\n", file=None, flush=True):  # noqa: A001
     if _live is not None and file is None:
         _live.log(text)
     else:
-        _print(text, end=end, file=file, flush=flush)
+        _safe_print_text(text, end=end, file=file, flush=flush)
 
 # ---------------------------------------------------------------- word rules
 from den_words import STOP, boring  # noqa: E402  (what counts as a boring word; tune in den_words.json)
