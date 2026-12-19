@@ -97,7 +97,15 @@ def _restore_sensitive(original: Any, submitted: Any) -> Any:
         restored = {}
         for key, value in original.items():
             if SENSITIVE_KEY.search(key):
-                restored[key] = value
+                submitted_value = submitted.get(key, "[hidden]")
+                # "[hidden]" means unchanged; any other explicit value updates the secret.
+                if submitted_value == "[hidden]":
+                    restored[key] = value
+                else:
+                    if not isinstance(submitted_value, type(value)) and value is not None:
+                        if not (isinstance(value, (int, float)) and isinstance(submitted_value, (int, float))):
+                            raise DashboardError(f"Sensitive field '{key}' must keep its existing JSON type.")
+                    restored[key] = submitted_value
             elif key in submitted:
                 restored[key] = _restore_sensitive(value, submitted[key])
             elif _contains_sensitive(value):

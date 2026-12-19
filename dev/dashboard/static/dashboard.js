@@ -1269,7 +1269,17 @@
   function renderConfigValue(key, value, path) {
     const label = humanize(key);
     if (typeof value === "string" && value === "[hidden]") {
-      return `<div class="config-field"><span>${escapeHtml(label)}</span><div class="protected-value"><span aria-hidden="true">◈</span> Secret saved · hidden and preserved</div></div>`;
+      const inputId = `secret-${path.map(String).join("-").replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+      return `
+        <label class="config-field config-secret">
+          <span>${escapeHtml(label)}<small>Secret is hidden. Leave blank to keep unchanged.</small></span>
+          <div class="secret-input-row">
+            <input id="${escapeHtml(inputId)}" type="password" autocomplete="off" placeholder="Leave blank to keep unchanged"
+              ${configPathAttribute(path)} data-config-type="secret" data-value-type="string" value="">
+            <button class="button secondary secret-toggle" type="button" data-secret-toggle="${escapeHtml(inputId)}">Show</button>
+          </div>
+        </label>
+      `;
     }
     if (Array.isArray(value)) {
       const type = value.length ? typeof value[0] : "string";
@@ -1387,6 +1397,8 @@
       else if (kind === "array") {
         value = control.value.split("\n").map((item) => item.trim()).filter(Boolean)
           .map((item) => convertValue(item, control.dataset.itemType));
+      } else if (kind === "secret") {
+        value = control.value.trim() === "" ? "[hidden]" : control.value;
       } else value = convertValue(control.value, control.dataset.valueType);
       setNestedValue(draft, path, value);
     }
@@ -1701,6 +1713,15 @@
   });
   document.getElementById("config-sections").addEventListener("change", (event) => {
     if (event.target.matches("[data-config-path]")) markConfigDirty();
+  });
+  document.getElementById("config-sections").addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-secret-toggle]");
+    if (!btn) return;
+    const input = document.getElementById(btn.dataset.secretToggle);
+    if (!input) return;
+    const showing = input.type === "text";
+    input.type = showing ? "password" : "text";
+    btn.textContent = showing ? "Show" : "Hide";
   });
   document.getElementById("config-search").addEventListener("input", filterConfigSections);
   document.getElementById("save-config").addEventListener("click", saveConfig);
