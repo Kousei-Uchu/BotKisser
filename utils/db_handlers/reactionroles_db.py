@@ -51,5 +51,8 @@ class ReactionRolesDB:
             (str(guild_id),),
         )
 
+    def list_all(self):
+        return self.db.fetchall("SELECT * FROM reaction_roles ORDER BY guild_id, message_id, rowid")
+
     def message_ids(self) -> set:
         return {int(row["message_id"]) for row in self.db.fetchall("SELECT DISTINCT message_id FROM reaction_roles")}
