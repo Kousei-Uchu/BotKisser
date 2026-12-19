@@ -8,6 +8,7 @@
     members: ["Members", "Find people and manage roles without chasing IDs."],
     analytics: ["Analytics", "Understand the activity BotKisser has recorded."],
     events: ["Event journal", "Search detailed Discord events and dashboard-managed actions."],
+    databrowser: ["Data browser", "Browse all saved bot databases in read-only formatted view."],
     winter: ["Winter Signal", "See each member’s lantern progress in Hearthwild."],
     debrief: ["Debrief progress", "See how far each member has read the server and personal stories."],
     reactionroles: ["Reaction roles", "Manage reaction role bindings."],
@@ -54,6 +55,11 @@
     eventBefore: null,
     eventNextBefore: null,
     eventPrevious: [],
+    dbName: "",
+    dbTable: "",
+    dbOffset: 0,
+    dbTotal: 0,
+    dbLimit: 100,
   };
   let toastTimer;
   let memberSearchTimer;
@@ -355,6 +361,7 @@
     members: () => loadMembers(document.getElementById("member-query").value),
     analytics: loadAnalytics,
     events: loadEvents,
+    databrowser: loadDataBrowser,
     winter: loadWinterProgress,
     debrief: loadDebriefProgress,
     reactionroles: loadReactionRoles,
@@ -815,6 +822,61 @@
         `).join("")}</tbody>
       </table>
     ` : renderEmpty("No Winter Signal participants match this search.");
+  }
+
+  async function loadDataBrowser() {
+    const dbSel = document.getElementById("db-select");
+    const tableSel = document.getElementById("db-table-select");
+    const meta = document.getElementById("db-meta");
+    try {
+      const data = await api("/api/data/databases");
+      const dbs = data.databases || [];
+      dbSel.innerHTML = dbs.map(d => `<option value="${escapeHtml(d.name)}">${escapeHtml(d.name)}</option>`).join("") || '<option value="">No databases</option>';
+      if (state.dbName && dbs.some(d=>d.name===state.dbName)) dbSel.value = state.dbName;
+      await loadDbTables();
+    } catch (e) { meta.textContent = e.message; }
+  }
+
+  async function loadDbTables() {
+    const dbSel = document.getElementById("db-select");
+    const tableSel = document.getElementById("db-table-select");
+    const meta = document.getElementById("db-meta");
+    state.dbName = dbSel.value;
+    state.dbTable = "";
+    state.dbOffset = 0;
+    tableSel.innerHTML = '<option value="">Select table…</option>';
+    if (!state.dbName) return;
+    try {
+      const data = await api(`/api/data/tables?db=${encodeURIComponent(state.dbName)}`);
+      const tables = data.tables || [];
+      tableSel.innerHTML = tables.map(t => `<option value="${escapeHtml(t.name)}">${escapeHtml(t.name)} (${t.row_count ?? "?"} rows)</option>`).join("") || '<option value="">No tables</option>';
+      meta.textContent = `${tables.length} tables/views in ${state.dbName}`;
+    } catch (e) { meta.textContent = e.message; }
+  }
+
+  async function loadDbRows() {
+    const dbSel = document.getElementById("db-select");
+    const tableSel = document.getElementById("db-table-select");
+    const wrap = document.getElementById("db-table-wrap");
+    const meta = document.getElementById("db-meta");
+    const label = document.getElementById("db-page-label");
+    state.dbName = dbSel.value;
+    state.dbTable = tableSel.value;
+    if (!state.dbName || !state.dbTable) { wrap.innerHTML = renderEmpty("Select a database and table."); return; }
+    wrap.innerHTML = renderEmpty("Loading…");
+    try {
+      const data = await api(`/api/data/rows?db=${encodeURIComponent(state.dbName)}&table=${encodeURIComponent(state.dbTable)}&limit=${state.dbLimit}&offset=${state.dbOffset}`);
+      state.dbTotal = data.total || 0;
+      const cols = data.columns || [];
+      const rows = data.rows || [];
+      meta.textContent = `${state.dbName} / ${state.dbTable} — ${state.dbTotal} rows total`;
+      const end = Math.min(state.dbOffset + rows.length, state.dbTotal);
+      label.textContent = state.dbTotal ? `${state.dbOffset + 1}-${end} of ${state.dbTotal}` : "0 rows";
+      if (!rows.length) { wrap.innerHTML = renderEmpty("No rows."); return; }
+      wrap.innerHTML = `<table class="data-table"><thead><tr>${cols.map(c=>`<th>${escapeHtml(c)}</th>`).join("")}</tr></thead><tbody>
+        ${rows.map(r=>`<tr>${cols.map(c=>`<td title="${escapeHtml(String(r[c] ?? ""))}">${escapeHtml(typeof r[c] === "object" ? JSON.stringify(r[c]) : String(r[c] ?? ""))}</td>`).join("")}</tr>`).join("")}
+      </tbody></table>`;
+    } catch (e) { wrap.innerHTML = renderEmpty(e.message); meta.textContent = e.message; }
   }
 
   async function loadSystem() {
@@ -1792,6 +1854,11 @@
   document.getElementById("save-config").addEventListener("click", saveConfig);
   document.getElementById("config-raw-toggle").addEventListener("click", toggleRawConfig);
   document.getElementById("config-editor").addEventListener("input", markConfigDirty);
+
+  document.getElementById("db-select")?.addEventListener("change", () => { state.dbOffset=0; loadDbTables(); });
+  document.getElementById("db-load")?.addEventListener("click", () => { state.dbOffset=0; loadDbRows(); });
+  document.getElementById("db-prev")?.addEventListener("click", () => { state.dbOffset = Math.max(0, state.dbOffset - state.dbLimit); loadDbRows(); });
+  document.getElementById("db-next")?.addEventListener("click", () => { if (state.dbOffset + state.dbLimit < state.dbTotal) { state.dbOffset += state.dbLimit; loadDbRows(); } });
 
   document.getElementById("run-maintenance-cleanup")?.addEventListener("click", async () => {
     const status = document.getElementById("maintenance-status");

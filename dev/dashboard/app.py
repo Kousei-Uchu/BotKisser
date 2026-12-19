@@ -490,6 +490,96 @@ def create_app(
     def api_session():
         return jsonify({"authenticated": True, "csrf_token": session["csrf_token"]})
 
+    def _data_db_paths() -> dict[str, Path]:
+        data = app.config["DATA_PATH"]
+        paths = {}
+        for p in sorted(data.glob("*.db")):
+            if p.name.endswith(("-shm", "-wal")) or p.name.endswith(".db-shm") or p.name.endswith(".db-wal"):
+                continue
+            paths[p.name] = p.resolve()
+        # include den debrief db if present
+        debrief_db = data / "den_debrief" / "den_debrief.db"
+        if debrief_db.exists():
+            paths["den_debrief/den_debrief.db"] = debrief_db.resolve()
+        return paths
+
+    def _resolve_data_db(name: str) -> Path:
+        paths = _data_db_paths()
+        if name not in paths:
+            raise DashboardError("Unknown database.", 404)
+        path = paths[name]
+        # safety: must be under DATA_PATH
+        data_root = app.config["DATA_PATH"].resolve()
+        if data_root not in path.parents and path != data_root:
+            raise DashboardError("Invalid database path.", 400)
+        return path
+
+    @app.get("/api/data/databases")
+    def api_data_databases():
+        out = []
+        for name, path in _data_db_paths().items():
+            try:
+                size = path.stat().st_size
+            except OSError:
+                size = None
+            out.append({"name": name, "size_bytes": size})
+        return jsonify({"databases": out})
+
+    @app.get("/api/data/tables")
+    def api_data_tables():
+        name = request.args.get("db", "")
+        path = _resolve_data_db(name)
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            rows = con.execute("SELECT name, type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY type,name").fetchall()
+            tables = []
+            for tname, ttype in rows:
+                try:
+                    count = con.execute(f'SELECT COUNT(*) FROM "{tname}"').fetchone()[0]
+                except Exception:
+                    count = None
+                tables.append({"name": tname, "type": ttype, "row_count": count})
+        finally:
+            con.close()
+        return jsonify({"db": name, "tables": tables})
+
+    @app.get("/api/data/rows")
+    def api_data_rows():
+        name = request.args.get("db", "")
+        table = request.args.get("table", "")
+        try:
+            limit = max(1, min(int(request.args.get("limit", "100")), 500))
+            offset = max(0, int(request.args.get("offset", "0")))
+        except ValueError as exc:
+            raise DashboardError("limit/offset must be numbers.") from exc
+        if not re.fullmatch(r"[A-Za-z0-9_]+", table):
+            raise DashboardError("Invalid table name.", 400)
+        path = _resolve_data_db(name)
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        con.row_factory = sqlite3.Row
+        try:
+            exists = con.execute("SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name=?", (table,)).fetchone()
+            if not exists:
+                raise DashboardError("Unknown table.", 404)
+            cols = [r[1] for r in con.execute(f'PRAGMA table_info("{table}")').fetchall()]
+            total = con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+            rows = con.execute(f'SELECT * FROM "{table}" LIMIT ? OFFSET ?', (limit, offset)).fetchall()
+            out_rows = []
+            for row in rows:
+                item = {}
+                for c in cols:
+                    v = row[c]
+                    if isinstance(v, (bytes, bytearray)):
+                        item[c] = f"<blob {len(v)} bytes>"
+                    elif isinstance(v, str) and len(v) > 500:
+                        item[c] = v[:500] + "…"
+                    else:
+                        item[c] = v
+                out_rows.append(item)
+        finally:
+            con.close()
+        return jsonify({"db": name, "table": table, "columns": cols, "rows": out_rows, "total": total, "limit": limit, "offset": offset})
+
     @app.get("/api/features")
     def api_features():
         bot = _require_bot()
