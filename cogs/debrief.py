@@ -164,12 +164,31 @@ class Debrief(commands.Cog):
                  deploy_site="Also run a full Vercel deploy so static pages go live (default: yes)",
                  render_only="Rebuild pages from the DB only; no Discord crawl (default: no)",
                  year="Debrief year (default: configured/current year)",
-                 rescan_days="Re-read this many recent days during crawl to catch late reactions/edits (default: 7)")
+                 rescan_days="Re-read this many recent days during crawl to catch late reactions/edits (default: 7)",
+                 help="Show usage help instead of rendering")
     @ac.guild_only()
     @ac.default_permissions(administrator=True)
     @ac.checks.has_permissions(administrator=True)
     async def debrief_render(self, i: discord.Interaction, publish: bool = True, deploy_site: bool = True,
-                             render_only: bool = False, year: int | None = None, rescan_days: int | None = None):
+                             render_only: bool = False, year: int | None = None, rescan_days: int | None = None,
+                             help: bool = False):
+        if help:
+            msg = (
+                "**/debrief_render guide**\n"
+                "• Default (no args): crawl new messages + re-scan last 7 days, render, stage, deploy.\n"
+                "• `render_only:true` — rebuild pages from existing DB only (no Discord crawl).\n"
+                "• `rescan_days:366` — full-year re-scan (use a big number to re-read the whole year).\n"
+                "• `rescan_days:7` — normal recent re-scan (default).\n"
+                "• `year:2026` — set debrief year.\n"
+                "• `publish:false` — skip staging to arcade store.\n"
+                "• `deploy_site:false` — skip Vercel deploy (still renders/stages unless publish is false).\n"
+                "Examples:\n"
+                "• Fresh full-year crawl+render: `/debrief_render rescan_days:366`\n"
+                "• Re-scan last 7 days (default) + render: `/debrief_render`\n"
+                "• Re-render only (no crawl): `/debrief_render render_only:true`"
+            )
+            await i.response.send_message(msg, ephemeral=True)
+            return
         if self._render_lock.locked():
             await i.response.send_message("A debrief render is already running.", ephemeral=True)
             return
