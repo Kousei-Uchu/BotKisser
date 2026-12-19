@@ -17,6 +17,7 @@
     fireboard: ["Fireboard", "Review highlighted messages and contributor rankings."],
     leveling: ["Leveling", "Inspect and manage community XP and leaderboards."],
     commands: ["Commands & features", "Browse every command loaded by BotKisser."],
+    system: ["System actions", "Safe maintenance actions and feature status."],
     logs: ["Runtime logs", "Search recent output and troubleshoot the bot."],
     config: ["Bot settings", "Tune features, channels and roles."],
   };
@@ -363,6 +364,7 @@
     fireboard: loadFireboard,
     leveling: loadLeveling,
     commands: loadCommands,
+    system: loadSystem,
     logs: loadLogs,
     config: loadConfig,
   };
@@ -813,6 +815,27 @@
         `).join("")}</tbody>
       </table>
     ` : renderEmpty("No Winter Signal participants match this search.");
+  }
+
+  async function loadSystem() {
+    const box = document.getElementById("system-features");
+    box.innerHTML = renderEmpty("Loading…");
+    try {
+      const data = await api("/api/features");
+      const cogs = (data.cogs||[]).map(c=>`<li>${escapeHtml(c)}</li>`).join("");
+      const games = (data.arcade_games||[]).map(g=>`<li>${escapeHtml(g)}</li>`).join("") || "<li class=\"muted\">None found</li>";
+      box.innerHTML = `
+        <div class="panel" style="margin:0">
+          <p><strong>Loaded cogs</strong></p><ul>${cogs || "<li>None</li>"}</ul>
+          <p><strong>Arcade games</strong></p><ul>${games}</ul>
+          <p><strong>Artfight linked users:</strong> ${escapeHtml(String(data.artfight?.linked_users ?? "unknown"))}</p>
+          <p><strong>Intro configured:</strong> ${escapeHtml(String(data.intro?.configured ?? false))}</p>
+          <p><strong>Debrief cog loaded:</strong> ${escapeHtml(String(data.debrief?.cog_loaded ?? false))}</p>
+          <p class="muted">Intro/DM/command/ticket/logging settings are editable in Bot settings (config). Use /debrief_render for debrief runs and the Debrief page for progress/preview.</p>
+        </div>`;
+    } catch (e) {
+      box.innerHTML = renderEmpty(e.message);
+    }
   }
 
   async function loadReactionRoles() {
@@ -1769,6 +1792,18 @@
   document.getElementById("save-config").addEventListener("click", saveConfig);
   document.getElementById("config-raw-toggle").addEventListener("click", toggleRawConfig);
   document.getElementById("config-editor").addEventListener("input", markConfigDirty);
+
+  document.getElementById("run-maintenance-cleanup")?.addEventListener("click", async () => {
+    const status = document.getElementById("maintenance-status");
+    const btn = document.getElementById("run-maintenance-cleanup");
+    btn.disabled = true; status.textContent = "Running cleanup/archive…";
+    try {
+      const r = await api("/api/maintenance/cleanup", { method: "POST", body: JSON.stringify({}) });
+      status.textContent = `Done. warnings=${r.warning_duplicates_removed} modlogs=${r.modlog_duplicates_removed} analytics_archived_removed=${r.analytics_archived_removed}`;
+      showToast("Cleanup/archive finished.");
+    } catch (e) { status.textContent = e.message; showToast(e.message, true); }
+    finally { btn.disabled = false; }
+  });
 
   document.getElementById("debrief-render-run")?.addEventListener("click", async () => {
     const status = document.getElementById("debrief-render-status");
