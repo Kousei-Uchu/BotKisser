@@ -413,6 +413,18 @@ class Fun(commands.Cog):
         except Exception:
             await interaction.response.send_message("Could not fetch dog pic.", ephemeral=True)
 
+    @app_commands.command(name="fox", description="Get a random fox picture.")
+    async def fox(self, interaction: discord.Interaction):
+        if not await self.check_command_permissions(interaction, 'fox'):
+            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
+        try:
+            r = requests.get("https://randomfox.ca/floof/")
+            r.raise_for_status()
+            url = r.json().get('image')
+            await interaction.response.send_message(url)
+        except Exception:
+            await interaction.response.send_message("Could not fetch fox pic.", ephemeral=True)
+
     @app_commands.command(name="mc_start", description="Start the Season 3 Minecraft Server")
     async def mc_start(self, interaction: discord.Interaction):
         if not await self.check_command_permissions(interaction, 'mc_start'):

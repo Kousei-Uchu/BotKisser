@@ -10,6 +10,7 @@
     events: ["Event journal", "Search detailed Discord events and dashboard-managed actions."],
     winter: ["Winter Signal", "See each member’s lantern progress in Hearthwild."],
     debrief: ["Debrief progress", "See how far each member has read the server and personal stories."],
+    reactionroles: ["Reaction roles", "Manage reaction role bindings."],
     moderation: ["Moderation", "Review cases and keep the server safe."],
     tickets: ["Tickets", "Keep support conversations moving."],
     stickies: ["Sticky messages", "Manage messages that stay visible in active channels."],
@@ -342,6 +343,7 @@
     document.getElementById("page-title").textContent = pageTitles[page][0];
     document.getElementById("page-subtitle").textContent = pageTitles[page][1];
     document.getElementById("sidebar").classList.remove("open");
+    document.getElementById("sidebar-backdrop")?.classList.remove("open");
     clearPageError();
     loadPage(page);
     updateLogRefresh();
@@ -354,6 +356,7 @@
     events: loadEvents,
     winter: loadWinterProgress,
     debrief: loadDebriefProgress,
+    reactionroles: loadReactionRoles,
     moderation: loadModeration,
     tickets: loadTickets,
     stickies: loadStickies,
@@ -810,6 +813,38 @@
         `).join("")}</tbody>
       </table>
     ` : renderEmpty("No Winter Signal participants match this search.");
+  }
+
+  async function loadReactionRoles() {
+    const count = document.getElementById("reactionroles-count");
+    const table = document.getElementById("reactionroles-table");
+    count.textContent = "Loading…";
+    try {
+      const data = await api("/api/reaction-roles");
+      const rows = data.bindings || [];
+      count.textContent = `${rows.length} binding${rows.length === 1 ? "" : "s"}`;
+      if (!rows.length) { table.innerHTML = renderEmpty("No reaction role bindings found."); return; }
+      table.innerHTML = `<table class="data-table"><thead><tr><th>Emoji</th><th>Role ID</th><th>Channel</th><th>Message</th><th></th></tr></thead><tbody>
+        ${rows.map(r => `<tr>
+          <td>${escapeHtml(r.emoji || r.emoji_key)}</td>
+          <td><code>${escapeHtml(r.role_id)}</code></td>
+          <td><code>${escapeHtml(r.channel_id)}</code></td>
+          <td><code>${escapeHtml(r.message_id)}</code></td>
+          <td><button class="button secondary rr-delete" data-message-id="${escapeHtml(r.message_id)}" data-emoji="${escapeHtml(r.emoji || r.emoji_key)}">Remove</button></td>
+        </tr>`).join("")}
+      </tbody></table>`;
+      table.querySelectorAll(".rr-delete").forEach(btn => btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await api("/api/reaction-roles/delete", { method: "POST", body: JSON.stringify({ message_id: btn.dataset.messageId, emoji: btn.dataset.emoji }) });
+          showToast("Reaction role removed.");
+          loadReactionRoles();
+        } catch (e) { showToast(e.message, true); btn.disabled = false; }
+      }));
+    } catch (e) {
+      count.textContent = "";
+      table.innerHTML = renderEmpty(e.message);
+    }
   }
 
   async function loadDebriefProgress() {
@@ -1506,7 +1541,14 @@
   document.getElementById("quick-action-open").addEventListener("click", () => openActionDialog());
   document.querySelectorAll("[data-open-action]").forEach((button) => button.addEventListener("click", () => openActionDialog()));
   document.getElementById("shortcut-member-search").addEventListener("click", focusMemberSearch);
-  document.getElementById("mobile-nav-toggle").addEventListener("click", () => document.getElementById("sidebar").classList.toggle("open"));
+  document.getElementById("mobile-nav-toggle").addEventListener("click", () => {
+    document.getElementById("sidebar").classList.toggle("open");
+    document.getElementById("sidebar-backdrop")?.classList.toggle("open");
+  });
+  document.getElementById("sidebar-backdrop")?.addEventListener("click", () => {
+    document.getElementById("sidebar").classList.remove("open");
+    document.getElementById("sidebar-backdrop").classList.remove("open");
+  });
   document.getElementById("member-query").addEventListener("input", (event) => {
     window.clearTimeout(memberSearchTimer);
     memberSearchTimer = window.setTimeout(() => loadMembers(event.target.value).catch((error) => showPageError(error.message)), 260);
@@ -1727,6 +1769,32 @@
   document.getElementById("save-config").addEventListener("click", saveConfig);
   document.getElementById("config-raw-toggle").addEventListener("click", toggleRawConfig);
   document.getElementById("config-editor").addEventListener("input", markConfigDirty);
+
+  document.getElementById("debrief-render-run")?.addEventListener("click", async () => {
+    const status = document.getElementById("debrief-render-status");
+    const btn = document.getElementById("debrief-render-run");
+    btn.disabled = true;
+    status.textContent = "Starting render…";
+    try {
+      const yearVal = document.getElementById("debrief-render-year").value;
+      const rescanVal = document.getElementById("debrief-render-rescan").value;
+      const body = {
+        render_only: document.getElementById("debrief-render-only").checked,
+        deploy_site: document.getElementById("debrief-render-deploy").checked,
+        publish: true,
+      };
+      if (yearVal) body.year = Number(yearVal);
+      if (rescanVal !== "") body.rescan_days = Number(rescanVal);
+      const result = await api("/api/debrief/render", { method: "POST", body: JSON.stringify(body) });
+      status.textContent = result.started ? "Render started. Check bot logs for progress." : "No render started.";
+      showToast("Debrief render started.");
+    } catch (error) {
+      status.textContent = error.message;
+      showToast(error.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   document.addEventListener("keydown", (event) => {
     const isTyping = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);

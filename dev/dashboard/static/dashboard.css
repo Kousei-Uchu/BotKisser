@@ -45,6 +45,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .app-shell { min-height: 100vh; }
 
+.sidebar-backdrop { display: none; }
 .sidebar {
   position: fixed;
   z-index: 20;
@@ -549,8 +550,10 @@ kbd { padding: 2px 5px; border: 1px solid rgb(21 32 20 / 25%); border-radius: 4p
 }
 
 @media (max-width: 680px) {
-  .sidebar { position: fixed; width: min(286px, 84vw); transform: translateX(-101%); transition: transform .2s ease; box-shadow: var(--shadow); }
+  .sidebar { position: fixed; width: min(286px, 84vw); transform: translateX(-101%); transition: transform .2s ease; box-shadow: var(--shadow); z-index: 40; }
   .sidebar.open { transform: translateX(0); }
+  .sidebar-backdrop { display: none; position: fixed; inset: 0; background: rgb(0 0 0 / 42%); z-index: 35; }
+  .sidebar-backdrop.open { display: block; }
   .main-area { width: 100%; margin: 0; padding: 0 13px 22px; }
   .topbar { min-height: 82px; margin-bottom: 17px; }
   .mobile-nav-toggle { display: inline-flex; flex: 0 0 auto; }
@@ -596,6 +599,7 @@ kbd { padding: 2px 5px; border: 1px solid rgb(21 32 20 / 25%); border-radius: 4p
   .config-toolbar { align-items: flex-start; flex-direction: column; }
   .config-toolbar .search-control { width: 100%; max-width: none; }
   .config-toolbar .text-button { align-self: flex-end; }
+  .secret-input-row { flex-direction: column; align-items: stretch; }
   .analytics-detail-toolbar, .event-toolbar { align-items: stretch; flex-direction: column; }
   .analytics-detail-toolbar .filter-select, .event-toolbar .filter-select { width: 100%; }
   .data-table-wrap { max-height: 55vh; }
