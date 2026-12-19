@@ -43,6 +43,7 @@
         <button class="nav-link" data-page="debrief"><span class="nav-icon">▤</span>Debrief progress</button>
         <button class="nav-link" data-page="leveling"><span class="nav-icon">↑</span>Leveling</button>
         <button class="nav-link" data-page="commands"><span class="nav-icon">⌘</span>Commands & features</button>
+        <button class="nav-link" data-page="system"><span class="nav-icon">⚙</span>System actions</button>
         <button class="nav-link" data-page="config"><span class="nav-icon">⚙</span>Bot settings</button>
         <button class="nav-link" data-page="logs"><span class="nav-icon">≡</span>Runtime logs</button>
       </nav>
@@ -350,6 +351,22 @@
             <span id="leveling-page-label" class="result-count">Page 1</span>
             <button id="leveling-next" class="button secondary" type="button" disabled>Next →</button>
           </div>
+        </section>
+      </section>
+
+      <section id="page-system" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">SYSTEM</p><h2>System actions & feature status</h2><p class="muted">Safe controls and visibility for bot features.</p></div>
+          <button class="button secondary" data-refresh="system" type="button">↻ Refresh</button>
+        </div>
+        <section class="panel">
+          <div class="panel-heading case-heading"><div><p class="eyebrow">MAINTENANCE</p><h3>Database cleanup / archive</h3><p class="muted">Runs the same cleanup as /cleanup_db (archives old analytics logs to zstd, removes old rows, dedupes warnings/modlogs).</p></div></div>
+          <div class="log-toolbar"><button id="run-maintenance-cleanup" class="button primary" type="button">Run cleanup/archive now</button></div>
+          <div id="maintenance-status" class="result-count"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-heading case-heading"><div><p class="eyebrow">FEATURES</p><h3>Loaded features</h3><p class="muted">Cogs, arcade games, and feature status.</p></div></div>
+          <div id="system-features" class="data-table-wrap"></div>
         </section>
       </section>
 

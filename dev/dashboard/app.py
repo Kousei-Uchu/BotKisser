@@ -490,6 +490,61 @@ def create_app(
     def api_session():
         return jsonify({"authenticated": True, "csrf_token": session["csrf_token"]})
 
+    @app.get("/api/features")
+    def api_features():
+        bot = _require_bot()
+        cogs = sorted(bot.cogs.keys())
+        commands = []
+        for command in sorted(bot.tree.get_commands(), key=lambda item: item.qualified_name):
+            commands.append({
+                "name": command.qualified_name,
+                "description": getattr(command, "description", "") or "",
+            })
+        # Arcade games
+        games = []
+        try:
+            from cogs.arcade import games as arcade_games
+            games = sorted(arcade_games())
+        except Exception:
+            pass
+        # Artfight stats
+        artfight = {"linked_users": None}
+        try:
+            from utils.db_handlers.artfight_db import ArtFightDB
+            db = ArtFightDB()
+            rows = db.fetchall("SELECT COUNT(*) FROM artfight_users") if hasattr(db, "fetchall") else None
+            if rows:
+                artfight["linked_users"] = rows[0][0]
+        except Exception:
+            pass
+        # Intro config presence
+        config = _read_json(app.config["CONFIG_PATH"])
+        intro = config.get("intro", {})
+        return jsonify({
+            "cogs": cogs,
+            "commands": commands,
+            "arcade_games": games,
+            "artfight": artfight,
+            "intro": {"configured": bool(intro), "fields": list(intro.keys())[:20]},
+            "debrief": {"cog_loaded": bot.get_cog("Debrief") is not None},
+        })
+
+    @app.post("/api/maintenance/cleanup")
+    def api_maintenance_cleanup():
+        bot = _require_bot()
+        cog = bot.get_cog("Maintenance")
+        if cog is None:
+            raise DashboardError("Maintenance cog is not loaded.", 503)
+        async def run_cleanup():
+            warn_deleted = cog.mod_db.cleanup_warnings_duplicates()
+            modlog_deleted = cog.mod_db.cleanup_modlogs_duplicates()
+            status_deleted = await asyncio.to_thread(cog.analytics_db.cleanup_old_entries, cog.archive_days, cog.archive_dir)
+            return {"warning_duplicates_removed": warn_deleted, "modlog_duplicates_removed": modlog_deleted,
+                    "analytics_archived_removed": status_deleted}
+        result = _run_discord(run_cleanup())
+        _audit("maintenance.cleanup", str(result))
+        return jsonify(result)
+
     @app.get("/api/commands")
     def api_commands():
         async def list_commands():
