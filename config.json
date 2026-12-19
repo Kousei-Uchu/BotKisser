@@ -472,6 +472,13 @@
           "@everyone"
         ],
         "permissions": []
+      },
+      "pokemon": {
+        "enabled": true,
+        "required_roles": [
+          "@everyone"
+        ],
+        "permissions": []
       }
     }
   },
