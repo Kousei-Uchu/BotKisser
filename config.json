@@ -496,8 +496,6 @@
   },
   "debrief": {
     "release_at": "2026-12-25 00:00",
-    "debug_user_ids": [
-      "REDACTED_USER_ID"
-    ]
+    "debug_user_ids": []
   }
 }

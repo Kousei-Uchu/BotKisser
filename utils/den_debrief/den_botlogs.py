@@ -112,17 +112,31 @@ def snowflake_ts(i):
 
 
 # ---------------------------------------------------------------- finding the bot
-def find_bot_dir():
-    """The bot's folder: DEN_BOT_DIR, the Pi itself, or the Pi on a mounted network drive."""
+def find_bot_dir(preferred=None):
+    """The bot's folder: preferred/arg, DEN_BOT_DIR, current bot root, Pi path, or network mount."""
     cands = []
+    if preferred:
+        cands.append(Path(preferred).expanduser())
     if os.environ.get("DEN_BOT_DIR"):
         cands.append(Path(os.environ["DEN_BOT_DIR"]).expanduser())
+    # Running inside Botkisser: repo root is the bot folder.
+    here = Path(__file__).resolve()
+    for parent in [here.parent.parent.parent, Path.cwd()]:
+        cands.append(parent)
     cands.append(Path("/home/kousei/code/The-Den-Bot"))
     vol = Path("/Volumes")
     if vol.exists():
         for v in sorted(vol.iterdir()):
             cands += [v / "code/The-Den-Bot", v / "The-Den-Bot", v / "kousei/code/The-Den-Bot"]
+    seen = set()
     for c in cands:
+        try:
+            rp = c.resolve()
+        except OSError:
+            rp = c
+        if rp in seen:
+            continue
+        seen.add(rp)
         try:
             if (c / "config.json").is_file() and (c / "data").is_dir():
                 return c

@@ -102,7 +102,10 @@ class TzResolver:
         self.by_user = {}   # id -> (tzinfo, source)
         self.problems = []  # (id, name, text) for sheet cells that couldn't be read
         if sheet:
-            self._load(sheet, CONFIDENCE_RANK.get(str(min_confidence).lower(), 1))
+            try:
+                self._load(sheet, CONFIDENCE_RANK.get(str(min_confidence).lower(), 1))
+            except Exception as e:
+                self.problems.append((None, None, f"could not load timezone sheet {sheet}: {e}"))
 
     def _load(self, sheet, min_rank):
         rows = _rows(sheet)

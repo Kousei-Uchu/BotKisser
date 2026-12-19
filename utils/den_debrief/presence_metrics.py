@@ -5,7 +5,7 @@ that Den Debrief slides read (DATA.s.pres, DATA.s.games, and per-user DATA.u.pre
 
 Usage as a library (from server_wrapped.py):
     from presence_metrics import build
-    out = build("den-debrief-metrics.db", names={"REDACTED_USER_ID": ("REDACTED", avatar_url), ...})
+    out = build("den-debrief-metrics.db", names={"<user_id>": ("Display Name", "<avatar_url>"), ...})
     data["s"]["pres"]   = out["server"]["pres"]
     data["s"]["games"]  = out["server"]["games"]
     data["u"]["pres"]   = out["users"][user_id]["pres"]      # per-user wrapped
