@@ -45,7 +45,7 @@ def sydney_now() -> datetime:
     return datetime.now(ZoneInfo("Australia/Sydney"))
 
 
-def build_args(*, render_only: bool = False) -> argparse.Namespace:
+def build_args(*, render_only: bool = False, year: int | None = None, rescan_days: int | None = None) -> argparse.Namespace:
     _ensure_import_path()
     from den_debrief import load_env  # type: ignore
 
@@ -55,11 +55,12 @@ def build_args(*, render_only: bool = False) -> argparse.Namespace:
     if bot_env.exists():
         load_env(bot_env)
 
-    year = int(_env("DEN_DEBRIEF_YEAR", str(sydney_now().year)))
+    year = int(year) if year is not None else int(_env("DEN_DEBRIEF_YEAR", str(sydney_now().year)))
     tz = _env("DEN_TZ", "Australia/Sydney")
     guild = int(_env("DEN_DEBRIEF_GUILD") or _env("DISCORD_GUILD") or 0) or None
     bot_dir = _env("DEN_BOT_DIR") or str(BOT_ROOT)
     os.environ.setdefault("DEN_BOT_DIR", bot_dir)
+    rescan_days = int(rescan_days) if rescan_days is not None else int(_env("DEN_RESCAN_DAYS", "7"))
     return argparse.Namespace(
         guild=guild,
         year=year,
@@ -88,7 +89,7 @@ def build_args(*, render_only: bool = False) -> argparse.Namespace:
         presence_days_from=_env("DEN_PRESENCE_DAYS_FROM", "0"),
         presence_optout=_env("DEN_PRESENCE_OPTOUT", ""),
         min_msgs=int(_env("DEN_MIN_MSGS", "100")),
-        rescan_days=int(_env("DEN_RESCAN_DAYS", "7")),
+        rescan_days=rescan_days,
         render_only=render_only,
         no_first_scan=_env("DEN_NO_FIRST_SCAN", "").lower() in {"1", "true", "yes"},
         no_botlogs=_env("DEN_NO_BOTLOGS", "").lower() in {"1", "true", "yes"},
@@ -145,13 +146,14 @@ def publish_vercel() -> str:
     return out[-2000:]
 
 
-async def render_debrief(bot, *, render_only: bool = False, publish: bool = True, deploy_site: bool = False) -> dict:
+async def render_debrief(bot, *, render_only: bool = False, publish: bool = True, deploy_site: bool = False,
+                         year: int | None = None, rescan_days: int | None = None) -> dict:
     """Render (and optionally publish) the Den Debrief using the running bot."""
     try:
         _ensure_import_path()
         from den_debrief import run_for_guild  # type: ignore
 
-        args = build_args(render_only=render_only)
+        args = build_args(render_only=render_only, year=year, rescan_days=rescan_days)
         if not args.guild:
             # Fall back to the first guild the bot is in.
             if bot.guilds:

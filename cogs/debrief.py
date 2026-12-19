@@ -161,17 +161,25 @@ class Debrief(commands.Cog):
 
     @ac.command(name="debrief_render", description="Render the Den Debrief now (admin only)")
     @ac.describe(publish="Stage the result for the activity store (default: yes)",
-                 deploy_site="Also run a full Vercel deploy so static pages go live (default: yes)")
+                 deploy_site="Also run a full Vercel deploy so static pages go live (default: yes)",
+                 render_only="Rebuild pages from the DB only; no Discord crawl (default: no)",
+                 year="Debrief year (default: configured/current year)",
+                 rescan_days="Re-read this many recent days during crawl to catch late reactions/edits (default: 7)")
     @ac.guild_only()
     @ac.default_permissions(administrator=True)
     @ac.checks.has_permissions(administrator=True)
-    async def debrief_render(self, i: discord.Interaction, publish: bool = True, deploy_site: bool = True):
+    async def debrief_render(self, i: discord.Interaction, publish: bool = True, deploy_site: bool = True,
+                             render_only: bool = False, year: int | None = None, rescan_days: int | None = None):
         if self._render_lock.locked():
             await i.response.send_message("A debrief render is already running.", ephemeral=True)
             return
+        if rescan_days is not None and rescan_days < 0:
+            await i.response.send_message("rescan_days must be 0 or greater.", ephemeral=True)
+            return
         await i.response.defer(ephemeral=True, thinking=True)
         try:
-            result = await self._run_render(publish=publish, deploy_site=deploy_site)
+            result = await self._run_render(publish=publish, deploy_site=deploy_site, render_only=render_only,
+                                            year=year, rescan_days=rescan_days)
         except Exception as e:
             log.exception("Debrief render failed")
             await i.followup.send(f"Debrief render failed: {e}", ephemeral=True)
@@ -189,12 +197,15 @@ class Debrief(commands.Cog):
             msg += f" Vercel deploy failed: {result['deploy_error'][:300]}"
         await i.followup.send(msg, ephemeral=True)
 
-    async def _run_render(self, *, publish: bool = True, deploy_site: bool = False, scheduled: bool = False) -> dict:
+    async def _run_render(self, *, publish: bool = True, deploy_site: bool = False, scheduled: bool = False,
+                          render_only: bool = False, year: int | None = None, rescan_days: int | None = None) -> dict:
         async with self._render_lock:
-            log.info("Debrief render starting (scheduled=%s publish=%s deploy_site=%s)", scheduled, publish, deploy_site)
+            log.info("Debrief render starting (scheduled=%s publish=%s deploy_site=%s render_only=%s year=%s rescan_days=%s)",
+                     scheduled, publish, deploy_site, render_only, year, rescan_days)
             from utils.den_debrief.runner import render_debrief
 
-            result = await render_debrief(self.bot, render_only=False, publish=publish, deploy_site=deploy_site)
+            result = await render_debrief(self.bot, render_only=render_only, publish=publish, deploy_site=deploy_site,
+                                          year=year, rescan_days=rescan_days)
             log.info("Debrief render finished: %s", {k: v for k, v in result.items() if k != "deploy_output"})
             return result
 
