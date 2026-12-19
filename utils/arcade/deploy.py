@@ -58,16 +58,28 @@ def set_release():
     print("Live now")
     test_link()
 
-def stage_debrief():
-    """Copy the synced den-debrief output into the site and publish who owns which page.
+def stage_debrief(src_dir=None):
+    """Copy the synced/rendered den-debrief output into the site and publish who owns which page.
 
-    The debrief is rendered on the Mac; this runs on the Pi. DEBRIEF_DIR is the folder on the Pi that
-    export_for_bot.py (Mac) syncs into: index.html, u/, assets/ and pages.json ({discord id: token}).
-    The database and links.txt never leave the Mac, so nothing here reads them."""
-    src = Path(os.getenv("DEBRIEF_DIR", "")).expanduser()
-    if not os.getenv("DEBRIEF_DIR") or not (src / "index.html").exists() or not (src / "pages.json").exists():
-        print("Debrief skipped: set DEBRIEF_DIR to the folder export_for_bot.py syncs from the Mac "
-              "(needs index.html and pages.json)")
+    The debrief can be rendered on the Mac and synced in, or rendered locally inside Botkisser.
+    DEBRIEF_DIR (or src_dir) is the folder containing index.html, u/, assets/ and pages.json
+    ({discord id: token}). The database and links.txt never leave the render machine.
+    """
+    raw = src_dir or os.getenv("DEBRIEF_DIR", "")
+    candidates = [Path(raw).expanduser()] if raw else []
+    # Local in-bot render output (Pi / inside Botkisser).
+    candidates += [
+        Path("data/den_debrief/site"),
+        Path("utils/den_debrief/den-debrief"),
+    ]
+    src = None
+    for cand in candidates:
+        if (cand / "index.html").exists() and (cand / "pages.json").exists():
+            src = cand
+            break
+    if src is None:
+        print("Debrief skipped: no rendered output found "
+              "(set DEBRIEF_DIR or render into data/den_debrief/site; needs index.html and pages.json)")
         return
     try:
         owners = json.loads((src / "pages.json").read_text())
@@ -95,9 +107,13 @@ def stage_debrief():
 
 def stage_winter():
     """Publish the redacted Hearthwild page and keep its answers in Redis."""
+    src = Path("winter/source.html")
+    if not src.exists():
+        print("Hearthwild skipped: winter/source.html not found")
+        return
     from utils.arcade import winter
     from utils.arcade.store import save
-    page, secret = winter.build(Path("winter/source.html").read_text(encoding="utf-8"))
+    page, secret = winter.build(src.read_text(encoding="utf-8"))
     (SITE / "winter").mkdir(parents=True, exist_ok=True)
     (SITE / "winter/hearthwild.html").write_text(page, encoding="utf-8")
     save("winter", secret)
