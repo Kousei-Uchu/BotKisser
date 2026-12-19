@@ -377,6 +377,90 @@ class Fun(commands.Cog):
             res = "I win!"
         await interaction.response.send_message(f"You: {choice.title()}\nMe: {bot_choice.title()}\n**{res}**")
 
+    @app_commands.command(name="pokemon", description="Play Who\'s That Pokémon?")
+    async def pokemon(self, interaction: discord.Interaction):
+        if not await self.check_command_permissions(interaction, 'pokemon'):
+            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
+        await interaction.response.defer()
+        try:
+            import io, random as _random
+            from PIL import Image, ImageEnhance
+            # pick target + 3 decoys
+            ids = _random.sample(range(1, 906), 4)  # up to Gen 8 for reliable sprites
+            target_id = ids[0]
+            def fetch_poke(pid):
+                r = requests.get(f"https://pokeapi.co/api/v2/pokemon/{pid}", timeout=15)
+                r.raise_for_status()
+                d = r.json()
+                name = d["name"].replace("-", " ").title()
+                art = d["sprites"]["other"]["official-artwork"]["front_default"] or d["sprites"]["front_default"]
+                return name, art
+            target_name, art_url = await asyncio.to_thread(fetch_poke, target_id)
+            decoy_names = []
+            for pid in ids[1:]:
+                try:
+                    n,_ = await asyncio.to_thread(fetch_poke, pid)
+                    decoy_names.append(n)
+                except Exception:
+                    decoy_names.append(f"Pokemon {pid}")
+            if not art_url:
+                return await interaction.followup.send("Could not fetch Pokémon image.", ephemeral=True)
+            img_bytes = await asyncio.to_thread(lambda: requests.get(art_url, timeout=20).content)
+            img = Image.open(io.BytesIO(img_bytes)).convert("RGBA")
+            # silhouette
+            alpha = img.split()[-1]
+            silhouette = Image.new("RGBA", img.size, (20, 20, 30, 255))
+            black = Image.new("RGBA", img.size, (0, 0, 0, 255))
+            silhouette.paste(black, mask=alpha)
+            sil_buf = io.BytesIO()
+            silhouette.save(sil_buf, format="PNG")
+            sil_buf.seek(0)
+            # reveal
+            rev_buf = io.BytesIO()
+            img.save(rev_buf, format="PNG")
+            rev_buf.seek(0)
+
+            options = decoy_names + [target_name]
+            _random.shuffle(options)
+
+            class PokeView(discord.ui.View):
+                def __init__(self):
+                    super().__init__(timeout=30)
+                    self.answered = False
+                    for name in options:
+                        self.add_item(PokeButton(name, name == target_name))
+
+            class PokeButton(discord.ui.Button):
+                def __init__(self, name, correct):
+                    super().__init__(label=name, style=discord.ButtonStyle.secondary)
+                    self.correct = correct
+                    self.name = name
+                async def callback(self, btn_interaction: discord.Interaction):
+                    view: PokeView = self.view
+                    if view.answered:
+                        return await btn_interaction.response.send_message("This round is already over.", ephemeral=True)
+                    view.answered = True
+                    for child in view.children:
+                        if isinstance(child, discord.ui.Button):
+                            child.disabled = True
+                            if child.label == target_name:
+                                child.style = discord.ButtonStyle.success
+                            elif child is self and not self.correct:
+                                child.style = discord.ButtonStyle.danger
+                    rev_buf2 = io.BytesIO()
+                    img.save(rev_buf2, format="PNG")
+                    rev_buf2.seek(0)
+                    file = discord.File(rev_buf2, filename="pokemon.png")
+                    msg = f"✅ Correct! It's **{target_name}**!" if self.correct else f"❌ Nope — it's **{target_name}**!"
+                    await btn_interaction.response.edit_message(content=msg, attachments=[file], view=view)
+
+            sil_buf2 = io.BytesIO()
+            silhouette.save(sil_buf2, format="PNG")
+            sil_buf2.seek(0)
+            await interaction.followup.send(content="**Who's That Pokémon?**", file=discord.File(sil_buf2, filename="who.png"), view=PokeView())
+        except Exception:
+            await interaction.followup.send("Could not start the Pokémon game right now.", ephemeral=True)
+
     @app_commands.command(name="dadjoke", description="Tell a dad joke.")
     async def dadjoke(self, interaction: discord.Interaction):
         if not await self.check_command_permissions(interaction, 'dadjoke'):
