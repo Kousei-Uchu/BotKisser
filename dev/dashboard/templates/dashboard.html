@@ -11,6 +11,7 @@
 </head>
 <body>
   <div class="app-shell">
+    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="/" aria-label="The Den control center">
         <span class="brand-mark">d<span>.</span></span>
@@ -30,6 +31,7 @@
         <button class="nav-link" data-page="moderation"><span class="nav-icon">⚖</span>Moderation</button>
         <button class="nav-link" data-page="tickets"><span class="nav-icon">▤</span>Tickets<span id="ticket-nav-count" class="nav-count"></span></button>
         <button class="nav-link" data-page="stickies"><span class="nav-icon">📌</span>Sticky messages</button>
+        <button class="nav-link" data-page="reactionroles"><span class="nav-icon">☺</span>Reaction roles</button>
         <button class="nav-link" data-page="fireboard"><span class="nav-icon">🔥</span>Fireboard</button>
       </nav>
 
@@ -281,6 +283,20 @@
         <div id="ticket-list" class="ticket-list"></div>
       </section>
 
+      <section id="page-reactionroles" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">REACTIONS</p><h2>Reaction roles</h2><p class="muted">Bindings that give/remove roles when members react to a message.</p></div>
+          <button class="button secondary" data-refresh="reactionroles" type="button">↻ Refresh</button>
+        </div>
+        <section class="panel">
+          <div class="panel-heading case-heading">
+            <div><p class="eyebrow">BINDINGS</p><h3>Reaction role bindings</h3><p class="muted">Remove a binding here. Add new bindings with /reactionrole add in Discord.</p></div>
+          </div>
+          <div id="reactionroles-count" class="result-count"></div>
+          <div id="reactionroles-table" class="data-table-wrap"></div>
+        </section>
+      </section>
+
       <section id="page-stickies" class="page">
         <div class="page-intro-row">
           <div><p class="eyebrow">CHANNEL CONTENT</p><h2>Sticky messages</h2><p class="muted">Create, edit or remove the message BotKisser re-posts after channel activity.</p></div>
@@ -399,6 +415,19 @@
           <button class="button secondary" data-refresh="debrief" type="button">↻ Refresh progress</button>
         </div>
         <section id="debrief-progress-metrics" class="metric-grid"></section>
+        <section class="panel">
+          <div class="panel-heading case-heading">
+            <div><p class="eyebrow">RENDER</p><h3>Render / deploy debrief</h3><p class="muted">Runs inside the bot (no Mac). Default crawl re-scans last 7 days.</p></div>
+          </div>
+          <div class="log-toolbar">
+            <label class="search-control compact-search"><span>Year</span><input id="debrief-render-year" type="number" placeholder="auto"></label>
+            <label class="search-control compact-search"><span>Rescan days</span><input id="debrief-render-rescan" type="number" min="0" placeholder="7"></label>
+            <label class="auto-refresh"><input id="debrief-render-only" type="checkbox"><span>Render only (no crawl)</span></label>
+            <label class="auto-refresh"><input id="debrief-render-deploy" type="checkbox" checked><span>Deploy</span></label>
+            <button id="debrief-render-run" class="button primary" type="button">Run render</button>
+          </div>
+          <div id="debrief-render-status" class="result-count"></div>
+        </section>
         <section class="panel">
           <div class="panel-heading case-heading">
             <div><p class="eyebrow">SLIDES REACHED</p><h3>Debrief progress</h3><p class="muted">Members appear after opening the debrief from Discord. Demo previews are excluded.</p></div>

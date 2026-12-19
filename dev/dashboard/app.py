@@ -930,6 +930,38 @@ def create_app(
             return False
         return expires >= time.time() and hmac.compare_digest(signature, _preview_sig(expires))
 
+    @app.get("/api/reaction-roles")
+    def api_reaction_roles():
+        try:
+            from utils.db_handlers.reactionroles_db import ReactionRolesDB
+            rows = ReactionRolesDB().list_all()
+        except Exception as exc:
+            raise DashboardError(f"Could not read reaction roles: {exc}", 500) from exc
+        return jsonify({"bindings": [
+            {"guild_id": str(r[0]), "channel_id": str(r[1]), "message_id": str(r[2]),
+             "emoji_key": r[3], "emoji": r[4], "role_id": str(r[5])}
+            for r in rows
+        ]})
+
+    @app.post("/api/reaction-roles/delete")
+    def api_reaction_roles_delete():
+        payload = request.get_json(silent=True) or {}
+        if not isinstance(payload, dict):
+            raise DashboardError("Invalid JSON payload.")
+        message_id = str(payload.get("message_id") or "").strip()
+        emoji = str(payload.get("emoji") or "").strip()
+        if not message_id.isdigit() or not emoji:
+            raise DashboardError("message_id and emoji are required.")
+        try:
+            from utils.db_handlers.reactionroles_db import ReactionRolesDB
+            from cogs.reactionroles import emoji_key
+            db = ReactionRolesDB()
+            removed = db.remove(int(message_id), emoji_key(discord.PartialEmoji.from_str(emoji)))
+        except Exception as exc:
+            raise DashboardError(f"Could not remove reaction role: {exc}", 500) from exc
+        _audit("reactionrole.delete", f"message={message_id} emoji={emoji} removed={removed}")
+        return jsonify({"removed": removed})
+
     @app.get("/api/debrief/pages")
     def api_debrief_pages():
         guild_id = _selected_guild_id()
@@ -955,6 +987,49 @@ def create_app(
             })
         members.sort(key=lambda item: item["member_name"].casefold())
         return jsonify({"available": True, "members": members})
+
+    @app.post("/api/debrief/render")
+    def api_debrief_render():
+        payload = request.get_json(silent=True) or {}
+        if not isinstance(payload, dict):
+            raise DashboardError("Invalid JSON payload.")
+        bot = _require_bot()
+        cog = bot.get_cog("Debrief")
+        if cog is None:
+            raise DashboardError("Debrief cog is not loaded.", 503)
+        if getattr(cog, "_render_lock", None) is not None and cog._render_lock.locked():
+            raise DashboardError("A debrief render is already running.", 409)
+        publish = bool(payload.get("publish", True))
+        deploy_site = bool(payload.get("deploy_site", True))
+        render_only = bool(payload.get("render_only", False))
+        year = payload.get("year")
+        rescan_days = payload.get("rescan_days")
+        if year is not None:
+            try:
+                year = int(year)
+            except (TypeError, ValueError) as exc:
+                raise DashboardError("year must be a number.") from exc
+        if rescan_days is not None:
+            try:
+                rescan_days = int(rescan_days)
+                if rescan_days < 0:
+                    raise ValueError()
+            except (TypeError, ValueError) as exc:
+                raise DashboardError("rescan_days must be 0 or greater.") from exc
+
+        async def run_render():
+            try:
+                await cog._run_render(publish=publish, deploy_site=deploy_site, scheduled=False,
+                                      render_only=render_only, year=year, rescan_days=rescan_days)
+            except Exception:
+                logger.exception("Dashboard-triggered debrief render failed")
+
+        loop = app.config["BOT_LOOP"]
+        if loop is None or not loop.is_running():
+            raise DashboardError("The Discord event loop is not running.", 503)
+        loop.call_soon_threadsafe(asyncio.create_task, run_render())
+        _audit("debrief.render", f"year={year} rescan_days={rescan_days} render_only={render_only} deploy={deploy_site}")
+        return jsonify({"started": True, "render_only": render_only, "year": year, "rescan_days": rescan_days})
 
     @app.get("/debrief-preview/open/<member_id>")
     def debrief_preview_open(member_id: str):

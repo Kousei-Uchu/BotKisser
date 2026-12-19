@@ -465,6 +465,13 @@
           "@everyone"
         ],
         "permissions": []
+      },
+      "fox": {
+        "enabled": true,
+        "required_roles": [
+          "@everyone"
+        ],
+        "permissions": []
       }
     }
   },
