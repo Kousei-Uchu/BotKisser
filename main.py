@@ -50,6 +50,8 @@ bot = commands.Bot(
     allowed_contexts=discord.app_commands.AppCommandContext(guild=True),
     command_prefix=os.getenv("COMMAND_PREFIX", "!"), # Omitted prefix due to required argument but I don't want members knowing the prefix used to bypass the permission checks I was too lazy to set up properly
     intents=intents,
+    # Makes discord.py dispatch on_socket_raw_receive/send (journaled as size + opcode only; very chatty, off by default).
+    enable_debug_events=os.getenv("BOT_ENABLE_DEBUG_EVENTS", "").strip().lower() in ("1", "true", "yes", "on"),
     help_command=None,
     activity=discord.Activity(type=discord.ActivityType.watching, name="You")
 )

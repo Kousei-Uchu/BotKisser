@@ -2,10 +2,14 @@ import asyncio
 import datetime
 import json
 import logging
+import os
 import re
+import traceback
 from enum import Enum
 from pathlib import Path
 from typing import Any
+
+import discord
 
 from utils.sql_handler import SQLHandler
 from utils.log_archive import archive_name, iter_archives, iter_jsonl_zst, write_jsonl_zst
@@ -26,6 +30,72 @@ _EVENT_FIELDS = (
 )
 _SENSITIVE_EVENT_KEY = re.compile(r"(token|secret|password|credential|session.?id|authorization)", re.I)
 
+# Attributes serialised on top of _EVENT_FIELDS. Scalars and small collections only: never the
+# member / channel / emoji lists of a guild, which would bloat every row that mentions one.
+_EXTRA_EVENT_FIELDS = (
+    "message", "nick", "pending", "timed_out_until", "premium_since", "avatar", "banner", "icon",
+    "splash", "owner_id", "afk_channel", "afk_timeout", "verification_level",
+    "explicit_content_filter", "default_notifications", "mfa_level", "system_channel",
+    "rules_channel", "public_updates_channel", "preferred_locale", "premium_tier",
+    "premium_subscription_count", "vanity_url_code", "features", "nsfw_level", "category_id",
+    "parent_id", "archived", "locked", "archive_timestamp", "auto_archive_duration",
+    "applied_tags", "invitable", "member_count", "message_count", "rtc_region",
+    "video_quality_mode", "color", "managed", "unicode_emoji", "code", "uses", "max_uses",
+    "max_age", "temporary", "inviter", "deaf", "mute", "self_deaf", "self_mute", "self_stream",
+    "self_video", "suppress", "afk", "requested_to_speak_at", "privacy_level", "start_time",
+    "end_time", "location", "entity_type", "creator", "user_count", "volume", "available",
+    "mentions", "stickers", "reference", "count", "me", "burst", "media", "text", "vote_count",
+    "action", "extra", "changes", "sku_id", "sku_ids", "entitlement_ids", "starts_at", "ends_at",
+    "deleted", "consumed", "current_period_start", "current_period_end", "canceled_at",
+    "animation_type", "animation_id", "sound", "creator_id", "trigger", "actions", "enabled",
+    "account", "application", "recipients", "locale", "custom_id", "qualified_name", "prefix",
+    "invoked_with", "command",
+)
+# Plain data classes whose public __slots__ are all worth keeping (raw gateway payloads, automod).
+_SLOT_EVENT_MODULES = frozenset({"discord.raw_models", "discord.automod"})
+# Gateway frames are summarised, never stored (see _summarize_socket_frame).
+_SOCKET_FRAME_EVENTS = frozenset({"socket_raw_receive", "socket_raw_send"})
+
+
+def _event_fields(value):
+    fields = list(_EVENT_FIELDS) + list(_EXTRA_EVENT_FIELDS)
+    if type(value).__module__ in _SLOT_EVENT_MODULES:
+        for klass in type(value).__mro__:
+            declared = getattr(klass, "__slots__", ())
+            if isinstance(declared, str):
+                declared = (declared,)
+            fields.extend(name for name in declared if not name.startswith("_"))
+    return list(dict.fromkeys(fields))  # de-duplicated, order kept
+
+
+def _summarize_socket_frame(frame):
+    """Keep only size and opcode of a raw gateway frame.
+
+    A sent frame can be the IDENTIFY payload, which carries the bot token, and received frames
+    only repeat events that are already journaled in parsed form.
+    """
+    summary = {"type": type(frame).__name__, "size": len(frame) if hasattr(frame, "__len__") else None}
+    if isinstance(frame, str):
+        try:
+            opcode = json.loads(frame).get("op")
+        except Exception:
+            opcode = None
+        if isinstance(opcode, int):
+            summary["op"] = opcode
+    return summary
+
+
+def _excluded_event_types():
+    """Event names listed in BOT_EVENT_LOG_EXCLUDE (e.g. "typing,presence_update") are not journaled."""
+    names = set()
+    for item in os.getenv("BOT_EVENT_LOG_EXCLUDE", "").split(","):
+        item = item.strip().lower()
+        if item.startswith("on_"):
+            item = item[3:]
+        if item:
+            names.add(item)
+    return frozenset(names)
+
 
 def _serialize_event_value(value: Any, depth: int = 0) -> Any:
     if value is None or isinstance(value, (bool, int, float, str)):
@@ -34,31 +104,50 @@ def _serialize_event_value(value: Any, depth: int = 0) -> Any:
         return value.isoformat()
     if isinstance(value, Enum):
         return value.name
+    if isinstance(value, (bytes, bytearray)):
+        return {"bytes": len(value)}
+    if isinstance(value, discord.Asset):
+        return value.url
+    if isinstance(value, discord.Colour):
+        return value.value
+    if isinstance(value, (discord.Permissions, discord.flags.BaseFlags)):
+        return value.value
+    if isinstance(value, discord.PermissionOverwrite):
+        allow, deny = value.pair()
+        return {"allow": allow.value, "deny": deny.value}
+    if isinstance(value, BaseException):
+        return {"error": type(value).__name__, "message": str(value)}
     if depth >= 3:
         identifier = getattr(value, "id", None)
         return {"id": str(identifier)} if identifier is not None else str(value)
     if isinstance(value, dict):
         return {
-            str(key): _serialize_event_value(item, depth + 1)
+            str(getattr(key, "id", key)): _serialize_event_value(item, depth + 1)
             for key, item in value.items()
             if not _SENSITIVE_EVENT_KEY.search(str(key))
         }
     if isinstance(value, (list, tuple, set)):
         return [_serialize_event_value(item, depth + 1) for item in value]
 
+    if isinstance(value, discord.audit_logs.AuditLogDiff):
+        return _serialize_event_value(dict(iter(value)), depth + 1)
+
     to_dict = getattr(value, "to_dict", None)
     if callable(to_dict):
-        converted = to_dict()
+        try:
+            converted = to_dict()
+        except Exception:
+            converted = None
         if isinstance(converted, dict):
             return _serialize_event_value(converted, depth + 1)
 
     result = {}
-    for field in _EVENT_FIELDS:
+    for field in _event_fields(value):
         if _SENSITIVE_EVENT_KEY.search(field):
             continue
         try:
             item = getattr(value, field)
-        except AttributeError:
+        except Exception:  # a property that cannot be resolved must not lose the whole event
             continue
         if item is not None and not callable(item):
             result[field] = _serialize_event_value(item, depth + 1)
@@ -208,6 +297,8 @@ class AnalyticsDB:
         })
 
     def queue_event(self, event_type, args, kwargs=None):
+        if str(event_type) in _SOCKET_FRAME_EVENTS:
+            args = tuple(_summarize_socket_frame(value) for value in args)
         values = [_serialize_event_value(value) for value in args]
         if kwargs:
             values.append(_serialize_event_value(kwargs))
@@ -244,23 +335,54 @@ class AnalyticsDB:
         })
 
     def attach_dispatch_logger(self, bot):
+        """Journal every Discord event into event_log.
+
+        discord.py reaches event dispatch through two separate references: ``bot.dispatch`` (used by
+        the websocket, commands, app commands and custom events) and the one ``ConnectionState``
+        captured at construction (used for most gateway events: messages, members, reactions, voice,
+        roles, channels, ...). Both are wrapped; wrapping only ``bot.dispatch`` misses the second.
+        ``on_error`` is called directly by discord.py rather than dispatched, so it is wrapped too.
+        Set BOT_EVENT_LOG_EXCLUDE (comma-separated event names) to skip noisy events.
+        """
         bot._dashboard_event_journal = self
         if getattr(bot, "_dashboard_event_dispatch_installed", False):
             return
 
-        original_dispatch = bot.dispatch
+        excluded = _excluded_event_types()
 
-        def dispatch_with_event_log(event, *args, **kwargs):
-            original_dispatch(event, *args, **kwargs)
-            journal = getattr(bot, "_dashboard_event_journal", None)
-            if journal is None:
+        def journal(event, args, kwargs):
+            journal_db = getattr(bot, "_dashboard_event_journal", None)
+            if journal_db is None or str(event) in excluded:
                 return
             try:
-                journal.queue_event(event, args, kwargs)
+                journal_db.queue_event(event, args, kwargs)
             except Exception:
                 logger.exception("Could not serialize Discord event %s for the event journal.", event)
 
-        bot.dispatch = dispatch_with_event_log
+        def wrap_dispatch(original):
+            def dispatch_with_event_log(event, *args, **kwargs):
+                original(event, *args, **kwargs)
+                journal(event, args, kwargs)
+            return dispatch_with_event_log
+
+        bot.dispatch = wrap_dispatch(bot.dispatch)
+        state = getattr(bot, "_connection", None)
+        if state is not None and callable(getattr(state, "dispatch", None)):
+            state.dispatch = wrap_dispatch(state.dispatch)
+        else:
+            logger.warning("Could not find discord.py's connection state; gateway events will not be journaled.")
+
+        original_on_error = bot.on_error
+
+        async def on_error_with_event_log(event_method, /, *args, **kwargs):
+            journal(
+                "error",
+                (event_method, *args),
+                {"traceback": traceback.format_exc()},
+            )
+            await original_on_error(event_method, *args, **kwargs)
+
+        bot.on_error = on_error_with_event_log
         bot._dashboard_event_dispatch_installed = True
 
     # ------------------------
