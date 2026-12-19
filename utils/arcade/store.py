@@ -4,8 +4,10 @@ cache = {}
 stats = contextvars.ContextVar("stats", default=None)
 
 def _cmd(*args):
-    req = urllib.request.Request(os.environ["UPSTASH_REDIS_REST_URL"], data=json.dumps([str(a) for a in args]).encode(),
-                                 headers={"Authorization": "Bearer " + os.environ["UPSTASH_REDIS_REST_TOKEN"]})
+    url = os.environ["UPSTASH_REDIS_REST_URL"].strip()
+    token = os.environ["UPSTASH_REDIS_REST_TOKEN"].strip()
+    data = json.dumps([str(a) for a in args]).encode()
+    req = urllib.request.Request(url, data=data, headers={"Authorization": "Bearer " + token})
     with urllib.request.urlopen(req, timeout=15) as r:
         return json.load(r)["result"]
 
