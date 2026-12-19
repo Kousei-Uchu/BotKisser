@@ -39,6 +39,7 @@
       <nav class="main-nav" aria-label="Insights and settings">
         <button class="nav-link" data-page="analytics"><span class="nav-icon">▥</span>Analytics</button>
         <button class="nav-link" data-page="events"><span class="nav-icon">◷</span>Event journal</button>
+        <button class="nav-link" data-page="databrowser"><span class="nav-icon">▦</span>Data browser</button>
         <button class="nav-link" data-page="winter"><span class="nav-icon">❄</span>Winter Signal</button>
         <button class="nav-link" data-page="debrief"><span class="nav-icon">▤</span>Debrief progress</button>
         <button class="nav-link" data-page="leveling"><span class="nav-icon">↑</span>Leveling</button>
@@ -407,6 +408,27 @@
             <span id="event-page-label" class="result-count">Latest events</span>
             <button id="event-next" class="button secondary" type="button" disabled>Older →</button>
           </div>
+        </section>
+      </section>
+
+      <section id="page-databrowser" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">DATA</p><h2>Database browser</h2><p class="muted">Browse all saved bot databases in a read-only formatted view.</p></div>
+          <button class="button secondary" data-refresh="databrowser" type="button">↻ Refresh</button>
+        </div>
+        <section class="panel">
+          <div class="log-toolbar">
+            <select id="db-select" class="filter-select" aria-label="Database"></select>
+            <select id="db-table-select" class="filter-select" aria-label="Table"></select>
+            <button id="db-load" class="button primary" type="button">Load table</button>
+          </div>
+          <div class="log-toolbar">
+            <button id="db-prev" class="button secondary" type="button">← Prev</button>
+            <span id="db-page-label" class="result-count">No table loaded</span>
+            <button id="db-next" class="button secondary" type="button">Next →</button>
+          </div>
+          <div id="db-meta" class="result-count"></div>
+          <div id="db-table-wrap" class="data-table-wrap"></div>
         </section>
       </section>
 
