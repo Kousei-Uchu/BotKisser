@@ -1082,11 +1082,24 @@ def create_app(
             rows = ReactionRolesDB().list_all()
         except Exception as exc:
             raise DashboardError(f"Could not read reaction roles: {exc}", 500) from exc
-        return jsonify({"bindings": [
-            {"guild_id": str(r[0]), "channel_id": str(r[1]), "message_id": str(r[2]),
-             "emoji_key": r[3], "emoji": r[4], "role_id": str(r[5])}
-            for r in rows
-        ]})
+        bindings = []
+        for r in rows:
+            if isinstance(r, dict):
+                d = r
+            else:
+                try:
+                    d = dict(r)
+                except Exception:
+                    d = {"guild_id": r[0], "channel_id": r[1], "message_id": r[2], "emoji": r[3], "display": r[4], "role_id": r[5]}
+            bindings.append({
+                "guild_id": str(d.get("guild_id", "")),
+                "channel_id": str(d.get("channel_id", "")),
+                "message_id": str(d.get("message_id", "")),
+                "emoji_key": d.get("emoji", ""),
+                "emoji": d.get("display") or d.get("emoji", ""),
+                "role_id": str(d.get("role_id", "")),
+            })
+        return jsonify({"bindings": bindings})
 
     @app.post("/api/reaction-roles/delete")
     def api_reaction_roles_delete():
