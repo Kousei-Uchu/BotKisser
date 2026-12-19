@@ -210,6 +210,8 @@ class Debrief(commands.Cog):
                f"Pages: {result['pages']}. Output: `{result['out']}`.")
         if result.get("staged"):
             msg += " Staged to store."
+        elif result.get("stage_error"):
+            msg += f" Store staging failed: {result['stage_error'][:300]}"
         if result.get("deployed"):
             msg += " Vercel deploy finished."
         elif result.get("deploy_error"):

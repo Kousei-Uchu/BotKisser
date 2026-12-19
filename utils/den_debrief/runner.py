@@ -190,10 +190,14 @@ async def render_debrief(bot, *, render_only: bool = False, publish: bool = True
 
         if publish or deploy_site:
             # Stage first so the store/pages map is updated even if Vercel deploy fails.
-            rec = await asyncio.to_thread(stage_to_store, args.out)
-            result["staged"] = True
-            result["release"] = rec.get("release")
-            result["base"] = rec.get("base")
+            try:
+                rec = await asyncio.to_thread(stage_to_store, args.out)
+                result["staged"] = True
+                result["release"] = rec.get("release")
+                result["base"] = rec.get("base")
+            except Exception as e:
+                result["staged"] = False
+                result["stage_error"] = str(e)
 
         if deploy_site:
             # Full Vercel deploy so static pages go live.
