@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<title>__TITLE__</title>
+<style>
+:root{--c1:#7c5cff;--c2:#ff5c9a;--c3:#ffb347;--vh:1vh}@supports (height:1dvh){:root{--vh:1dvh}}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#0b0a14;color:#fff;font-family:"Avenir Next","Segoe UI",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+body{text-shadow:0 1px 0 rgba(0,0,0,.28);transition:opacity .7s}body.out{opacity:0}
+.blobs{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.blobs i{position:absolute;border-radius:50%;opacity:.6;will-change:transform;animation:drift 18s ease-in-out infinite alternate}
+.blobs i:nth-child(2){animation-delay:-6s}
+.blobs i:nth-child(3){animation-delay:-12s}
+@keyframes drift{to{transform:translate(8vmax,6vmax) scale(1.2) rotate(30deg)}}
+.rings{position:fixed;left:50%;bottom:calc(var(--vh)*-18);width:0;height:0;pointer-events:none}
+.rings i{position:absolute;left:-30vmax;top:-30vmax;width:60vmax;height:60vmax;border-radius:50%;border:4px solid rgba(255,255,255,.25);box-shadow:0 0 40px var(--c2),inset 0 0 40px var(--c1);opacity:0;will-change:transform,opacity;animation:rg 7s linear infinite}
+.rings i:nth-child(2){animation-delay:-1.75s}.rings i:nth-child(3){animation-delay:-3.5s}.rings i:nth-child(4){animation-delay:-5.25s}
+@keyframes rg{from{transform:scale(.05);opacity:.9}to{transform:scale(1.4);opacity:0}}
+.marq{position:fixed;left:0;top:50%;white-space:nowrap;font-size:24vmin;font-weight:900;color:transparent;-webkit-text-stroke:2px rgba(255,255,255,.14);text-shadow:none;will-change:transform;animation:mq 22s linear infinite;pointer-events:none}
+@keyframes mq{from{transform:translate(0,-50%)}to{transform:translate(-50%,-50%)}}
+.stk{position:fixed;left:var(--x);top:var(--y);font-size:clamp(28px,6vw,64px);animation:stk 5s ease-in-out infinite alternate;animation-delay:var(--d);will-change:transform;pointer-events:none}
+@keyframes stk{from{transform:translateY(0) rotate(-12deg) scale(.9)}to{transform:translateY(calc(var(--vh)*-3)) rotate(14deg) scale(1.1)}}
+#mus{position:fixed;top:24px;left:14px;z-index:9;width:38px;height:38px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:18px;cursor:pointer}
+main{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;overflow-y:auto;padding:calc(var(--vh)*9) 5vw calc(var(--vh)*7);text-align:center;gap:calc(var(--vh)*2.4)}
+main>*{flex:none}
+.pop{animation:pop .75s cubic-bezier(.2,1.5,.4,1) both;animation-delay:calc(var(--i)*.11s)}
+@keyframes pop{from{opacity:0;transform:translateY(46px) scale(.8) rotate(-3deg)}}
+.emblem{width:min(30vmin,190px)}
+h1{font-size:clamp(30px,6vw,68px);font-weight:900;letter-spacing:-.02em;line-height:1.05;max-width:14em}
+h1 b{display:inline-block;animation:drop .7s cubic-bezier(.2,1.6,.4,1) both;animation-delay:calc(var(--d)*90ms + .25s)}
+@keyframes drop{from{opacity:0;transform:translateY(-44px) rotate(10deg)}}
+#cd{display:flex;gap:clamp(6px,2vw,16px);justify-content:center;min-height:calc(clamp(34px,10vw,96px) + 46px)}
+#cd div{display:flex;flex-direction:column;align-items:center;min-width:clamp(68px,18vw,150px);padding:12px 6px;border-radius:22px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25)}
+#cd b{font-size:clamp(34px,10vw,96px);font-weight:900;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#cd small{font-size:clamp(12px,1.8vw,16px);font-weight:700;opacity:.8;margin-top:4px}
+#when{font-size:clamp(15px,2.4vw,22px);font-weight:700;line-height:1.35;max-width:30em;min-height:1.35em}
+#tap{font-size:14px;font-weight:600;opacity:.7;transition:opacity .4s}#tap.off{opacity:0}
+@media (max-height:600px){.emblem{display:none}}
+</style></head><body>
+<div class="blobs"><i></i><i></i><i></i></div>
+<div class="rings"><i></i><i></i><i></i><i></i></div>
+<div class="marq" aria-hidden="true"></div>
+<span class="stk" aria-hidden="true" style="--x:10%;--y:16%;--d:0s">✨</span>
+<span class="stk" aria-hidden="true" style="--x:80%;--y:24%;--d:-1.6s">❔</span>
+<span class="stk" aria-hidden="true" style="--x:14%;--y:76%;--d:-3.1s">❔</span>
+<span class="stk" aria-hidden="true" style="--x:78%;--y:80%;--d:-4.2s">✨</span>
+<button id="mus">🎵</button>
+<main>
+ <svg class="emblem pop" style="--i:0" viewBox="0 0 120 120" aria-hidden="true"><circle cx="48" cy="60" r="30" fill="var(--c1)" opacity=".85"/><circle cx="72" cy="60" r="30" fill="var(--c2)" opacity=".75"/><text x="60" y="73" text-anchor="middle" font-size="38" font-weight="900" fill="#fff">?</text></svg>
+ <h1></h1>
+ <div id="cd" class="pop" style="--i:3" role="timer"></div>
+ <p id="when" class="pop" style="--i:4"></p>
+ <p id="tap"></p>
+</main>
+<script>
+const DATA=__DATA__,L=DATA.L,LANG=DATA.lang;
+const t=(k,v={})=>String(L[k]??k).replace(/\{(\w+)\}/g,(m,x)=>x in v?v[x]:m);
+const $=s=>document.querySelector(s),root=document.documentElement,Q=new URLSearchParams(location.search);
+root.lang=LANG;if(/^(ar|he|fa|ur)/.test(LANG))root.dir='rtl';
+if(DATA.pal)DATA.pal.slice(0,3).forEach((c,i)=>root.style.setProperty('--c'+(i+1),c));
+$('h1').innerHTML='';t('teaser.title').split(' ').forEach((w,i)=>{const b=document.createElement('b');b.textContent=w;b.style.setProperty('--d',i);$('h1').append(b,' ')});
+$('.marq').textContent=(t('teaser.marquee')+'  ').repeat(10);
+$('#tap').textContent=t('teaser.sound');
+
+/* ---- background: the same soft blobs, hue drifting whenever the music changes */
+const HEX=c=>{if(c[0]=='#'){const h=c.slice(1),f=h.length==3?[...h].map(x=>x+x).join(''):h;return[0,2,4].map(i=>parseInt(f.substr(i,2),16))}return c.match(/[\d.]+/g).slice(0,3).map(Number)};
+function shiftC(c,deg,sat){const[r,g,b]=HEX(c),a=deg*Math.PI/180,co=Math.cos(a),si=Math.sin(a);
+ const M=[.213+co*.787-si*.213,.715-co*.715-si*.715,.072-co*.072+si*.928,.213-co*.213+si*.143,.715+co*.285+si*.140,.072-co*.072-si*.283,.213-co*.213-si*.787,.715-co*.715+si*.715,.072+co*.928+si*.072];
+ const h=[0,1,2].map(i=>M[i*3]*r+M[i*3+1]*g+M[i*3+2]*b),S=[.213+.787*sat,.715-.715*sat,.072-.072*sat,.213-.213*sat,.715+.285*sat,.072-.072*sat,.213-.213*sat,.715-.715*sat,.072+.928*sat];
+ return 'rgb('+[0,1,2].map(i=>Math.max(0,Math.min(255,Math.round(S[i*3]*h[0]+S[i*3+1]*h[1]+S[i*3+2]*h[2])))).join(',')+')'}
+let turn=0;
+function tint(){const d=turn++%6*16,cs=getComputedStyle(root);[1,2,3].forEach(i=>root.style.setProperty('--b'+i,shiftC(cs.getPropertyValue('--c'+i).trim(),d,1.25)))}
+function layoutBlobs(){const W=innerWidth,H=innerHeight,v=Math.max(W,H)/100,R=30*v,sg=90,ext=R+2.5*sg,D=2*ext;
+ const st=[],n=20,g=[];for(let a=-3;a<=3;a+=.25)for(let b=-3;b<=3;b+=.25)g.push([a*sg,b*sg,Math.exp(-(a*a+b*b)/2)]);const tw=g.reduce((q,x)=>q+x[2],0);
+ for(let k=0;k<=n;k++){const r=ext*k/n;let w=0;for(const[x,y,q]of g)if((r+x)*(r+x)+y*y<=R*R)w+=q;const al=w/tw*100;st.push(`color-mix(in srgb,var(--b) ${al.toFixed(1)}%,transparent) ${(k/n*100).toFixed(0)}%`)}
+ const bg=`radial-gradient(circle closest-side,${st.join(',')})`,C=[[15*v,15*v,1],[W-10*v,40*v,2],[50*v,H,3]];
+ [...document.querySelectorAll('.blobs i')].forEach((e,i)=>{const[cx,cy,k]=C[i],s=e.style;s.width=s.height=D+'px';s.left=(cx-D/2)+'px';s.top=(cy-D/2)+'px';s.setProperty('--b','var(--b'+k+')');s.background=bg})}
+tint();layoutBlobs();addEventListener('resize',layoutBlobs);
+
+/* ---- music: the same engine, wandering between moods. No whooshes, chimes or other effects. */
+/*__MUSIC__*/
+const MOODS=['punch','hype','bounce','quiz','cool','late','wist','float','cheeky','proud','win'];
+let AC,muted=false,mood='',moodTimer;
+try{muted=localStorage.getItem('den.muted')==='1'}catch(e){}
+function wander(boot){
+ clearTimeout(moodTimer);
+ if(AC.state==='running'){
+  const pool=MOODS.filter(m=>m!==mood);mood=pool[Math.floor(Math.random()*pool.length)];
+  Mx.S.lastWh=AC.currentTime;               // tells the engine a whoosh just played, so it adds none
+  Mx.slide({tag:mood,boot});tint();
+ }
+ // three times further apart than before. The engine's drift mode (set below the music) fades each change in and
+ // out and leaves out its crashes, fills and breaks, which would otherwise come round at this pace.
+ moodTimer=setTimeout(wander,AC.state==='running'?27000+Math.random()*12000:500)}
+function music(){
+ if(muted)return;
+ if(!AC){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;AC=new C();Mx.init(AC,AC.destination);Mx.start();
+  AC.onstatechange=()=>{$('#tap').classList.toggle('off',AC.state==='running');if(AC.state==='running'&&!mood){wander(true)}};wander(true)}
+ AC.resume().then(()=>$('#tap').classList.add('off'),()=>{})}
+const icon=()=>{$('#mus').textContent=muted?'🔇':'🎵';$('#tap').style.display=muted?'none':''};
+$('#mus').title=t('ui.music');icon();
+$('#mus').onclick=()=>{
+ if(!muted&&(!AC||AC.state!=='running')){music();return}   // silent only because nothing has started it yet
+ muted=!muted;try{localStorage.setItem('den.muted',muted?'1':'0')}catch(e){}
+ icon();if(muted)AC&&AC.suspend();else music()};
+['pointerup','touchend','keydown'].forEach(ev=>addEventListener(ev,e=>{if(!(e.target.closest&&e.target.closest('#mus')))music()},{capture:true,passive:true}));
+document.addEventListener('visibilitychange',()=>{if(AC)Mx.S.look=document.hidden?1.5:.15});
+music();   // works straight away where the browser allows it, otherwise on the first tap
+
+/* ---- countdown. The server says what time it is and whether it is open; this device's clock is never read.
+   performance.now() only counts from one server answer to the next. */
+let release=null,serverAt=0,asked=-1e9,opening=false,shownFor=null;
+const framed=parent!==window,served=/^https?:$/.test(location.protocol);
+function open(url){
+ if(opening)return;opening=true;$('#when').textContent=t('teaser.now');
+ document.body.classList.add('out');setTimeout(()=>location.replace(url),750)}
+function answer(d,sent){
+ if(!d||opening)return;
+ if(d.url&&!d.teaser){open(d.url);return}
+ if(typeof d.release==='number'&&typeof d.now==='number'){release=d.release;serverAt=d.now-(sent+performance.now())/2;draw()}}
+function ask(){
+ asked=performance.now();const sent=asked;
+ if(framed){parent.postMessage('countdown?',location.origin);return}
+ fetch('/api/countdown',{method:'POST',body:JSON.stringify({debug:Q.get('debug')||''})}).then(r=>r.ok?r.json():null).then(d=>answer(d,sent)).catch(()=>{})}
+addEventListener('message',e=>{if(framed&&e.source===parent&&e.origin===location.origin)answer(e.data,asked)});
+const left=()=>release-(serverAt+performance.now());
+function draw(){
+ if(release===null)return;
+ const s=Math.max(0,Math.ceil(left()/1000)),parts=[['days',Math.floor(s/86400)],['hours',Math.floor(s/3600)%24],['mins',Math.floor(s/60)%60],['secs',s%60]];
+ const cd=$('#cd');
+ if(!cd.children.length)cd.innerHTML=parts.map(()=>'<div><b></b><small></small></div>').join('');
+ parts.forEach(([k,v],i)=>{const [b,sm]=cd.children[i].children,x=String(v).padStart(2,'0');if(b.textContent!==x)b.textContent=x;sm.textContent=t('teaser.'+k)});
+ if(shownFor!==release){shownFor=release;   // the moment, written in this device's own language format and time zone
+  $('#when').textContent=t('teaser.when',{when:new Intl.DateTimeFormat(LANG==='en'?undefined:LANG,{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(release)})}}
+if(served){
+ setInterval(()=>{
+  if(opening)return;draw();
+  // until the first answer: every 5s. Counting down: re-check each minute. At zero: ask at once, then each second until the server agrees.
+  const every=release===null?5000:left()<=0?1000:60000;
+  if(performance.now()-asked>=every)ask()},200);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!opening)ask()});
+ ask();
+}else if(Q.has('debug'))open('index.html');   // a rendered copy opened from disk: ?debug goes straight in
+</script></body></html>

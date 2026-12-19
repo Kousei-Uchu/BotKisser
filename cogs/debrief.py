@@ -3,16 +3,75 @@
 It is not an arcade game: nothing lives in games/, so the lobby never lists it, and the App Launcher
 still opens the lobby. It only leaves a note in the shared "pending" store that the activity reads
 when it signs in, exactly like /play does.
+
+This cog also owns the in-process debrief renderer (runs on the Pi, no second bot): render on
+request and on a Sydney-time schedule (midnight nightly, last run 2026-12-25 23:59 Australia/Sydney).
 """
+from __future__ import annotations
+
 import asyncio
 import json
+import logging
+import os
+from datetime import datetime, time as dt_time, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import discord
 from discord import app_commands as ac
 from discord.ext import commands
 
 from utils.arcade.store import Expiring, load
+
+log = logging.getLogger(__name__)
+SYD = ZoneInfo("Australia/Sydney")
+
+
+def _env_flag(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() not in {"0", "false", "no", "off"}
+
+
+def _schedule_enabled() -> bool:
+    return _env_flag("DEN_DEBRIEF_SCHEDULE_ENABLED", True)
+
+
+def _schedule_deploy() -> bool:
+    return _env_flag("DEN_DEBRIEF_SCHEDULE_DEPLOY", True)
+
+
+def _schedule_publish() -> bool:
+    return _env_flag("DEN_DEBRIEF_SCHEDULE_PUBLISH", True)
+
+
+def _daily_time() -> dt_time:
+    raw = os.getenv("DEN_DEBRIEF_SCHEDULE_AT", "00:00").strip()
+    try:
+        h, m = raw.split(":", 1)
+        return dt_time(hour=int(h), minute=int(m), tzinfo=SYD)
+    except Exception:
+        log.warning("Invalid DEN_DEBRIEF_SCHEDULE_AT=%r, using 00:00", raw)
+        return dt_time(hour=0, minute=0, tzinfo=SYD)
+
+
+def _last_scheduled_run() -> datetime:
+    raw = os.getenv("DEN_DEBRIEF_LAST_RUN", "2026-12-25 23:59").strip()
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError:
+        try:
+            dt = datetime.strptime(raw, "%Y-%m-%d %H:%M")
+        except ValueError:
+            log.warning("Invalid DEN_DEBRIEF_LAST_RUN=%r, using 2026-12-25 23:59", raw)
+            dt = datetime(2026, 12, 25, 23, 59)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=SYD)
+    return dt.astimezone(SYD)
+
+
+LAST_SCHEDULED_RUN = _last_scheduled_run()
 
 
 def tester_ids() -> set[str]:
@@ -28,6 +87,19 @@ class Debrief(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.pending = Expiring("pending", 900)  # same Redis keys as the arcade cog uses
+        self._render_lock = asyncio.Lock()
+        self._scheduler_task: asyncio.Task | None = None
+
+    async def cog_load(self):
+        if self._scheduler_task is None and _schedule_enabled():
+            self._scheduler_task = asyncio.create_task(self._scheduler_loop())
+        elif not _schedule_enabled():
+            log.info("Debrief scheduler disabled (DEN_DEBRIEF_SCHEDULE_ENABLED=0).")
+
+    async def cog_unload(self):
+        if self._scheduler_task is not None:
+            self._scheduler_task.cancel()
+            self._scheduler_task = None
 
     async def _launch(self, i: discord.Interaction):
         self.pending[str(i.user.id)] = ("debrief", "debrief")
@@ -86,6 +158,90 @@ class Debrief(commands.Cog):
             )
             return
         await i.response.send_message(f"Posted the 12 Days launch button in {channel.mention}.", ephemeral=True)
+
+    @ac.command(name="debrief_render", description="Render the Den Debrief now (admin only)")
+    @ac.describe(publish="Stage the result for the activity store (default: yes)",
+                 deploy_site="Also run a full Vercel deploy so static pages go live (default: yes)")
+    @ac.guild_only()
+    @ac.default_permissions(administrator=True)
+    @ac.checks.has_permissions(administrator=True)
+    async def debrief_render(self, i: discord.Interaction, publish: bool = True, deploy_site: bool = True):
+        if self._render_lock.locked():
+            await i.response.send_message("A debrief render is already running.", ephemeral=True)
+            return
+        await i.response.defer(ephemeral=True, thinking=True)
+        try:
+            result = await self._run_render(publish=publish, deploy_site=deploy_site)
+        except Exception as e:
+            log.exception("Debrief render failed")
+            await i.followup.send(f"Debrief render failed: {e}", ephemeral=True)
+            return
+        if not result.get("ok"):
+            await i.followup.send(f"Debrief render did not complete: {result.get('reason', 'unknown')}", ephemeral=True)
+            return
+        msg = (f"Debrief rendered for guild {result['guild']} ({result['year']}). "
+               f"Pages: {result['pages']}. Output: `{result['out']}`.")
+        if result.get("staged"):
+            msg += " Staged to store."
+        if result.get("deployed"):
+            msg += " Vercel deploy finished."
+        elif result.get("deploy_error"):
+            msg += f" Vercel deploy failed: {result['deploy_error'][:300]}"
+        await i.followup.send(msg, ephemeral=True)
+
+    async def _run_render(self, *, publish: bool = True, deploy_site: bool = False, scheduled: bool = False) -> dict:
+        async with self._render_lock:
+            log.info("Debrief render starting (scheduled=%s publish=%s deploy_site=%s)", scheduled, publish, deploy_site)
+            from utils.den_debrief.runner import render_debrief
+
+            result = await render_debrief(self.bot, render_only=False, publish=publish, deploy_site=deploy_site)
+            log.info("Debrief render finished: %s", {k: v for k, v in result.items() if k != "deploy_output"})
+            return result
+
+    def _next_run(self, now: datetime) -> datetime | None:
+        last = _last_scheduled_run()
+        now = now.astimezone(SYD)
+        if now > last:
+            return None
+        sched = _daily_time()
+        today_run = now.replace(hour=sched.hour, minute=sched.minute, second=0, microsecond=0)
+        tomorrow_run = today_run + timedelta(days=1)
+        candidates = [c for c in (today_run, tomorrow_run, last) if c > now and c <= last]
+        # Also allow the final run even if it's the same moment/day as a daily run.
+        if last > now and last not in candidates:
+            # last is after now but maybe filtered oddly; keep safe.
+            pass
+        return min(candidates) if candidates else None
+
+    async def _scheduler_loop(self):
+        await self.bot.wait_until_ready()
+        while not self.bot.is_closed():
+            now = datetime.now(SYD)
+            last = _last_scheduled_run()
+            nxt = self._next_run(now)
+            if nxt is None:
+                log.info("Debrief scheduler finished (past final run %s).", last.isoformat())
+                return
+            wait_s = max(0.0, (nxt - datetime.now(SYD)).total_seconds())
+            log.info("Debrief next scheduled render at %s (in %.0fs).", nxt.isoformat(), wait_s)
+            try:
+                await asyncio.sleep(wait_s)
+            except asyncio.CancelledError:
+                return
+            now = datetime.now(SYD)
+            last = _last_scheduled_run()
+            if now > last + timedelta(minutes=5):
+                return
+            try:
+                await self._run_render(
+                    publish=_schedule_publish(),
+                    deploy_site=_schedule_deploy(),
+                    scheduled=True,
+                )
+            except asyncio.CancelledError:
+                return
+            except Exception:
+                log.exception("Scheduled debrief render failed")
 
     @commands.Cog.listener()
     async def on_interaction(self, i: discord.Interaction):

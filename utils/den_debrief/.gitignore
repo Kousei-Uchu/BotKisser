@@ -1,0 +1,10 @@
+.env
+__pycache__/
+*.db
+*.db-*
+*.db.*
+*.bak*
+*.zip
+*.log
+den-debrief/
+output/

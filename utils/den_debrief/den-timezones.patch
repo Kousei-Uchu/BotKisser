@@ -1,0 +1,323 @@
+--- a/den_debrief.py
++++ b/den_debrief.py
+@@ -14,6 +14,9 @@
+   den_debrief_strings.json   every line of copy, plus the gentle and spicy variants
+   den_debrief_snapshot.py    copies and formats the bot's analytics.db (Pi, network drive or local copy)
+   presence_metrics.py        turns that formatted database into the presence and games slides
++  den_tz.py                  works out each person's own timezone (see --tz-file)
++  den_geo.py, den_geo.json   the globe slide: zone locations, country names, dotted world map
++  den_timezones.csv          the timezone sheet: overrides, evidence and inferred guesses per person
+   strings_xx.json            created by --lang xx: the cached translation
+   den_debrief.db             created on first run
+   den-debrief/               output: index.html, u/<token>.html, assets/, links.txt
+@@ -125,6 +128,14 @@
+     from PIL import Image
+ except ImportError:
+     Image = None
++try:  # per-person timezones are optional: without den_tz.py everyone uses --tz
++    from den_tz import TzResolver
++except ImportError:
++    TzResolver = None
++try:  # the globe slide is optional: without den_geo.py / den_geo.json it is left out
++    from den_geo import build_globe
++except ImportError:
++    build_globe = None
+ try:  # presence and games slides are optional: without these two files they are left out
+     from den_debrief_snapshot import cleanup_analytics_snapshot, create_analytics_snapshot
+     from presence_metrics import build as build_presence
+@@ -1468,9 +1479,32 @@
+     return res
+ 
+ 
++def year_for_bins(db, args):
++    return int(meta_get(db, "year", args.year))
++
++
+ def compute(db, args):
+     """Turn the database into the data the template draws. Returns (server_dict, {user_id: user_dict})."""
+-    tz = ZoneInfo(args.tz)
++    tz = ZoneInfo(args.tz)  # the server's own clock: year boundaries, calendar days, "today"
++    # Each person's own clock, for hour-of-day and weekday. Server-wide hour charts count every message at
++    # its sender's local hour. Without a sheet (or for anyone not in it) this is just the server timezone.
++    resolver = TzResolver(tz, args.tz_file, args.tz_min_confidence) if TzResolver else None
++    if resolver and args.tz_file:
++        print(f"Timezones: {resolver.summary()} from {args.tz_file}; everyone else uses {args.tz}.")
++        for uid, name, text in resolver.problems:
++            print(f"  could not read the timezone for {uid} ({name}): {text!r}; using {args.tz}")
++    user_tz = {}
++    # Raw activity in UTC, so a page can redraw the clock in whatever timezone the viewer is in.
++    # Half-hour slots counted from just before the year starts, so zones with :30 offsets stay right.
++    ubase = int(datetime(year_for_bins(db, args), 1, 1, tzinfo=timezone.utc).timestamp()) - 86400
++    week_bins = Counter()  # (week * 48 + half-hour of day) -> messages, for the server-wide "when are we around"
++
++    def tz_of(uid):
++        z = user_tz.get(uid)
++        if z is None:
++            z = user_tz[uid] = resolver.for_user(uid) if resolver else tz
++        return z
++
+     year = int(meta_get(db, "year", args.year))
+     start = int(datetime(year, 1, 1, tzinfo=tz).timestamp())
+     end = int(datetime(year + 1, 1, 1, tzinfo=tz).timestamp())
+@@ -1502,7 +1536,7 @@
+ 
+     P = defaultdict(lambda: dict(msgs=0, days=set(), night=0, early=0, wl=[0] * 6, wsum=0, wcnt=0, reacts=0,
+                                  replies=0, files=0, links=0, gifs=0, emoji=0, starters=0,
+-                                 hours=[0] * 24, first={}, chans=Counter()))
++                                 hours=[0] * 24, first={}, chans=Counter(), uh=Counter()))
+     stamps = []  # (timestamp, author) for the longest silence
+     hours, wdays = [0] * 24, [0] * 7
+     daycount, monthcount, chcount = Counter(), Counter(), Counter()
+@@ -1511,7 +1545,7 @@
+     for (cid, uid, ts, w, rc, rp, fl, ln, gf, em, st) in db.execute(
+             "SELECT channel_id,author_id,ts,words,reacts,reply,file,links,gifs,emoji,starter FROM messages "
+             "WHERE ts>=? AND ts<?", (start, end)):
+-        lt = datetime.fromtimestamp(ts, tz)
++        lt = datetime.fromtimestamp(ts, tz_of(uid))  # the sender's local time
+         h = lt.hour
+         p = P[uid]
+         total += 1
+@@ -1524,6 +1558,9 @@
+         od = o - 1 if h * 60 + lt.minute < DAY_STARTS else o
+         p["first"][od] = min(minute, p["first"].get(od, minute))
+         stamps.append((ts, uid))
++        slot = (ts - ubase) // 1800
++        p["uh"][slot] += 1
++        week_bins[(slot // 48 // 7) * 48 + slot % 48] += 1
+         if h < 5:
+             p["night"] += 1
+         elif h < 9:
+@@ -1548,8 +1585,9 @@
+         files += fl
+         hours[h] += 1
+         wdays[lt.weekday()] += 1
+-        daycount[lt.toordinal()] += 1
+-        monthcount[lt.month] += 1
++        sl = lt if tz_of(uid) is tz else datetime.fromtimestamp(ts, tz)  # server calendar for days and months
++        daycount[sl.toordinal()] += 1
++        monthcount[sl.month] += 1
+         chcount[chan_label(cid)] += 1
+ 
+     mentioned = Counter()
+@@ -1802,6 +1840,12 @@
+         trophies=trophies, awards=shown, guess=slider(total),
+         days=[daycount[day0 + i] for i in range(span)], monthwords=monthwords, silence=silence, duos=duos,
+         cards=cards)
++    S["ubase"] = ubase
++    S["uw"] = [week_bins.get(i, 0) for i in range((max(week_bins, default=0) // 48 + 1) * 48)]
++    S["tzn"] = args.tz
++    S["localised"] = bool(resolver and resolver.by_user)
++    if resolver and resolver.by_user and build_globe and not args.no_globe:
++        S["globe"] = build_globe(all_ids, resolver, args.globe_optout)
+     if presence:
+         S["pres"], S["games"] = presence["server"]["pres"], presence["server"]["games"]
+     for k in ("sec", "rmin", "umin"):  # these are shown as "every N seconds/minutes"
+@@ -1809,7 +1853,7 @@
+ 
+     mine = defaultdict(Counter)
+     for ts, uid in stamps:
+-        mine[uid][datetime.fromtimestamp(ts, tz).date().toordinal()] += 1
++        mine[uid][datetime.fromtimestamp(ts, tz_of(uid)).date().toordinal()] += 1
+ 
+     def soulmate(uid):
+         """The person this one goes back and forth with most, described only by clues."""
+@@ -1889,7 +1933,9 @@
+             wl=[round(x * 100 / wlp) for x in p["wl"]], wpm=p["wpm"], reacts=p["reacts"],
+             reactshare=pct(p["reacts"], reacts, 1), awards=awards, rival=rival, guess=slider(p["msgs"]))
+         d["me"] = rank_i
+-        d["hours"] = p["hours"]
++        d["hours"] = p["hours"]  # in the sheet's timezone: the fallback when the page can't read the device's
++        d["uh"] = [x for kv in sorted(p["uh"].items()) for x in kv]
++        d["tzn"], d["tzo"] = resolver.spec(uid) if resolver else (args.tz, None)
+         d["cal"] = [mine[uid][day0 + i] for i in range(span)]
+         d["mate"] = soulmate(uid)
+         add_presence(d, uid)
+@@ -2044,6 +2090,12 @@
+                     help="server ID (or set DISCORD_GUILD in .env; optional with --render-only)")
+     ap.add_argument("--year", type=int, default=datetime.now().year)
+     ap.add_argument("--tz", default=os.environ.get("DEN_TZ", "UTC"), help="e.g. Australia/Sydney (for hour/day charts)")
++    ap.add_argument("--tz-file", default=os.environ.get("DEN_TZ_FILE") or (
++                        str(HERE / "den_timezones.csv") if (HERE / "den_timezones.csv").exists() else None),
++                    help="timezone sheet (.csv, .xlsx or .numbers) giving each person their own timezone, so hour-of-day "
++                         "stats use their local time. Default: den_timezones.csv next to this script, if present")
++    ap.add_argument("--tz-min-confidence", choices=["low", "medium", "high"], default="low",
++                    help="lowest confidence of an inferred (not overridden) timezone to trust; weaker guesses use --tz")
+     ap.add_argument("--db", default="den_debrief.db", type=Path)
+     ap.add_argument("--out", default="den-debrief", type=Path, help="output folder")
+     ap.add_argument("--title", default="Den Debrief")
+@@ -2064,6 +2116,9 @@
+     ap.add_argument("--public-threshold", type=float, default=0.5,
+                     help="a channel is read only if at least this share of members can see it (default 0.5)")
+     ap.add_argument("--no-quotes", action="store_true", help="never store or show message text")
++    ap.add_argument("--no-globe", action="store_true", help="leave out the globe slide (where members are, from the timezone sheet)")
++    ap.add_argument("--globe-optout", default=os.environ.get("DEN_GLOBE_OPTOUT", ""),
++                    help="comma-separated member IDs left off the globe (counted as unplaced)")
+     ap.add_argument("--no-presence", action="store_true", help="leave out the presence and games slides")
+     ap.add_argument("--presence-optout", default=os.environ.get("DEN_PRESENCE_OPTOUT", ""),
+                     help="comma-separated member IDs kept out of named presence and games slides and card backs")
+@@ -2073,6 +2128,7 @@
+     a = ap.parse_args(argv)
+     a.exclude = {int(x) for x in re.split(r"[,\s]+", a.exclude) if x}
+     a.presence_optout = {x for x in re.split(r"[,\s]+", a.presence_optout) if x}
++    a.globe_optout = {x for x in re.split(r"[,\s]+", a.globe_optout) if x}
+     a.workers = max(1, a.workers)
+     if not re.fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*", a.lang):
+         ap.error("--lang should look like es, fr or pt-BR")
+--- a/den_debrief_template.html
++++ b/den_debrief_template.html
+@@ -139,6 +139,7 @@
+ .vr{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:8px;align-items:center;width:100%}.vr span{font-size:13px;opacity:.8;font-weight:700}.vr b{padding:5px;border-radius:12px;background:rgba(255,255,255,.1)}.vr b.win{background:#fff;color:#14112a;text-shadow:none}
+ .vr.head div{display:flex;flex-direction:column;align-items:center;gap:4px}
+ .wom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:min(640px,92vw)}.wom div{background:rgba(255,255,255,.14);border-radius:14px;padding:10px 4px;display:flex;flex-direction:column}.wom span,.wom small{font-size:11px;opacity:.8;font-weight:700;text-transform:uppercase}.wom b{font-size:clamp(15px,3vw,24px);overflow-wrap:anywhere}
++canvas.globe{display:block;touch-action:none;cursor:grab;max-width:92vw;max-height:44vh}canvas.globe:active{cursor:grabbing}
+ @media (max-height:700px){.s{gap:.6vh;padding-top:9vh}.tc{height:330px}.face .av{--z:70px!important}.emblem.sm{display:none}}
+ </style></head><body>
+ <div class="blobs"><i></i><i></i><i></i></div>
+@@ -191,9 +192,62 @@
+  return `<div class="cal" data-stay style="--w:${Math.ceil((off+v.length)/7)}">${'<i class="gap"></i>'.repeat(off)}${v.map((n,i)=>`<button class="l${lv(n)}" data-day="${i}" data-c="${n}" aria-label="${E(dfmt({month:'short',day:'numeric'})(dateOf(i))+': '+n)}"></button>`).join('')}</div><div class="calout" aria-live="polite">${h('cal.tap')}</div>`}
+ const calSlide=(v,who)=>{const best=am(v),on=v.filter(n=>n).length;return {m:1,h:`${K('cal.kick_'+who)}${cal(v)}${CH([t('cal.active',{n:nf(on),span:nf(v.length)}),t('cal.best',{date:dfmt({month:'short',day:'numeric'})(dateOf(best)),n:nf(v[best])})])}${TT('cal.tease_'+who)}${ON()}`}};
+ 
++
++/* ---- globe: a dotted world that spins; glow and numbers show where members are (from the timezone sheet) */
++const globeSlide=()=>{const G=S.globe;if(!G)return[];
++ return[{m:1,st:'🌍🌏🌎',id:'globe',h:`${K('globe.kick')}${H('globe.title')}<canvas class="globe" data-stay aria-label="${h('globe.title')}"></canvas>${CH([...G.countries.map(([c,n])=>`${c} ×${nf(n)}`),...(G.more?[t('globe.more',{n:nf(G.more)})]:[])])}${TT(G.unplaced?'globe.tease_u':'globe.tease',{n:nf(G.placed),u:nf(G.unplaced)})}`}]};
++let globeRun=0;
++function initGlobe(cv,sec){
++ const G=S.globe,run=++globeRun,dpr=Math.min(devicePixelRatio||1,2),css=Math.max(220,Math.min(560,innerWidth*.9,innerHeight*.38));
++ cv.style.width=cv.style.height=css+'px';cv.width=cv.height=Math.round(css*dpr);
++ const x=cv.getContext('2d'),W=cv.width,R=W*.46,cx=W/2,cy=W/2,rad=Math.PI/180,L=G.land,bin=atob(L.b64),cs=getComputedStyle(document.documentElement),C=[1,2,3].map(i=>cs.getPropertyValue('--c'+i).trim()||'#ff5c9a');
++ const dots=[];for(let r=0;r<L.h;r++)for(let c=0;c<L.w;c++){const i=r*L.w+c;if((bin.charCodeAt(i>>3)>>(7-(i&7)))&1){const la=(90-L.step*(r+.5))*rad,lo=(-180+L.step*(c+.5))*rad;dots.push([Math.cos(la),Math.sin(la),Math.sin(lo),Math.cos(lo)])}}
++ const pts=G.pts.map(([la,lo,n])=>({la:la*rad,lo:lo*rad,n})),big=pts.reduce((a,p)=>p.n>a.n?p:a,pts[0]||{lo:0,la:0,n:0});
++ let lon=(big.lo||0)/rad,lat=18,drag=null,last=performance.now();const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
++ // project a point (latitude, longitude in radians) for the current view: [screenX, screenY, depth>0 when facing us]
++ const proj=(la,lo)=>{const l0=lon*rad,p0=lat*rad,dl=lo-l0,c=Math.cos(la);return[cx+R*c*Math.sin(dl),cy-R*(Math.cos(p0)*Math.sin(la)-Math.sin(p0)*c*Math.cos(dl)),Math.sin(p0)*Math.sin(la)+Math.cos(p0)*c*Math.cos(dl)]};
++ cv.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)};
++ cv.onpointermove=e=>{if(!drag)return;lon-=(e.clientX-drag.x)*.4;lat=Math.max(-65,Math.min(65,lat+(e.clientY-drag.y)*.3));drag={x:e.clientX,y:e.clientY}};
++ cv.onpointerup=cv.onpointercancel=()=>{drag=null};
++ function frame(now){
++  if(run!==globeRun||!cv.isConnected||!sec.classList.contains('on'))return;
++  const dt=Math.min(now-last,60);last=now;if(!drag&&!reduce)lon+=dt*.012;
++  x.clearRect(0,0,W,W);
++  const g=x.createRadialGradient(cx-R*.35,cy-R*.4,R*.1,cx,cy,R);g.addColorStop(0,'rgba(255,255,255,.22)');g.addColorStop(1,'rgba(0,0,0,.38)');
++  x.beginPath();x.arc(cx,cy,R,0,7);x.fillStyle=g;x.fill();x.strokeStyle='rgba(255,255,255,.35)';x.lineWidth=dpr*1.5;x.stroke();
++  const l0=lon*rad,p0=lat*rad,sl=Math.sin(l0),cl=Math.cos(l0),sp=Math.sin(p0),cp=Math.cos(p0),d=dpr*1.7;
++  for(const[cLa,sLa,sLo,cLo]of dots){const sdl=sLo*cl-cLo*sl,cdl=cLo*cl+sLo*sl,z=sp*sLa+cp*cLa*cdl;if(z<=0)continue;x.globalAlpha=.35+.65*z;x.fillStyle='#fff';x.fillRect(cx+R*cLa*sdl-d/2,cy-R*(cp*sLa-sp*cLa*cdl)-d/2,d,d)}
++  x.globalAlpha=1;
++  // timezones known only as a UTC offset: a faint stripe along that meridian
++  for(const[hh,n]of G.bands){x.beginPath();let on=false;for(let la=-70;la<=70;la+=5){const p=proj(la*rad,hh*15*rad);if(p[2]>0){on?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]);on=true}else on=false}
++   x.strokeStyle=C[2];x.globalAlpha=Math.min(.07+n*.03,.2);x.lineWidth=R*.028;x.lineCap='round';x.stroke();x.globalAlpha=1}
++  x.globalCompositeOperation='lighter';
++  for(const p of pts){const q=proj(p.la,p.lo);if(q[2]<=0)continue;const r=R*(.07+.035*Math.sqrt(p.n)),gg=x.createRadialGradient(q[0],q[1],0,q[0],q[1],r);gg.addColorStop(0,C[1]);gg.addColorStop(.45,C[0]);gg.addColorStop(1,'rgba(0,0,0,0)');x.globalAlpha=Math.min(.35+q[2]*.6,.95);x.fillStyle=gg;x.beginPath();x.arc(q[0],q[1],r,0,7);x.fill()}
++  x.globalCompositeOperation='source-over';x.globalAlpha=1;x.textAlign='center';x.textBaseline='middle';x.lineJoin='round';
++  for(const p of pts){const q=proj(p.la,p.lo);if(q[2]<=.15)continue;const fs=Math.round(R*(.07+.012*Math.min(p.n,12)));x.font=`900 ${fs}px "Avenir Next","Segoe UI",system-ui,sans-serif`;x.globalAlpha=Math.min(1,q[2]*2);x.lineWidth=fs*.28;x.strokeStyle='rgba(0,0,0,.55)';x.strokeText(p.n,q[0],q[1]);x.fillStyle='#fff';x.fillText(p.n,q[0],q[1])}
++  x.globalAlpha=1;requestAnimationFrame(frame)}
++ requestAnimationFrame(frame)}
++
+ /* ---- trading cards */
+ const CARDS=S.cards||[];
+ const part=x=>x<5?'night':x<12?'morning':x<17?'afternoon':'evening';
++
++/* ---- timezones. A personal page redraws its clock in the viewer's own device timezone. If that can't be
++   read, or the URL has ?testing, it uses the timezone from the sheet (U.tzn / U.tzo) instead. */
++const TESTING=/[?&]testing(?:[=&#]|$)/.test(location.search);
++const VZ=(()=>{if(TESTING)return null;try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;if(!z)return null;new Intl.DateTimeFormat('en',{timeZone:z});return z}catch(e){return null}})();
++const mkClock=(name,off)=>{
++ if(name){let f=null;try{f=new Intl.DateTimeFormat('en-US',{timeZone:name,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric'})}catch(e){}
++  if(f)return ms=>{const o={};for(const p of f.formatToParts(ms))o[p.type]=+p.value;return{h:o.hour%24,d:Date.UTC(o.year,o.month-1,o.day)/864e5}}}
++ const o=(off||0)*6e4;return ms=>({h:new Date(ms+o).getUTCHours(),d:Math.floor((ms+o)/864e5)})};
++/* the viewer's clock for personal pages; the label says which zone is being used */
++const myZone=()=>VZ?{ck:mkClock(VZ),label:t('hours.in',{tz:VZ})}:{ck:mkClock(U.tzn,U.tzo),label:t('hours.in_sheet',{tz:U.tzn||('UTC'+(U.tzo>=0?'+':'')+(U.tzo/60))})};
++function myClock(){const hours=Array(24).fill(0),cal=Array(U.span).fill(0),z=myZone(),d0=Date.UTC(S.year,0,1)/864e5;let night=0,early=0,all=0;
++ for(let i=0;i<U.uh.length;i+=2){const n=U.uh[i+1],c=z.ck((S.ubase+U.uh[i]*1800)*1e3+1);hours[c.h]+=n;all+=n;if(c.h<5)night+=n;else if(c.h<9)early+=n;const di=c.d-d0;if(di>=0&&di<cal.length)cal[di]+=n}
++ return{hours,cal,label:z.label,nightpct:all?Math.round(night*100/all):0,earlypct:all?Math.round(early*100/all):0}}
++/* server-wide: all messages by UTC time, redrawn as the viewer's local hour (24 bins) */
++function aroundBins(){const z=VZ?{ck:mkClock(VZ),label:t('hours.in',{tz:VZ})}:{ck:mkClock(S.tzn),label:t('hours.in_sheet',{tz:S.tzn})},v=Array(24).fill(0);
++ (S.uw||[]).forEach((n,i)=>{if(n){const w=Math.floor(i/48),hh=i%48;v[z.ck((S.ubase+((w*7+3)*86400)+hh*1800)*1e3+1).h]+=n}});v.label=z.label;return v}
+ const persona=k=>t('persona.'+k),rarity=k=>t('rarity.'+k);
+ function card(c,i,me){const st=(n,k)=>`<div><b>${nf(n)}</b><small>${h(k)}</small></div>`,row=(k,v)=>`<p><span>${h(k)}</span><span>${v}</span></p>`;
+  return `<div class="tc flip r-${c.ra}" data-i="${i}"${i===me?' data-me':''}><div class="fi"><div class="face ff"><em>${E(rarity(c.ra))}</em><small class="no">#${c.k}</small>${A(c.a,c.n,92)}<strong>${E(c.n)}</strong><i>${E(persona(c.p))}</i><div class="three">${st(c.m,'card.msgs')}${st(c.re,'card.reacts')}${st(c.d,'card.days')}</div></div><div class="face fb"><strong>${E(c.n)}</strong>${row('card.word',c.w?E(c.w):'—')}${row('card.channel',c.ch?'#'+E(c.ch):'—')}${row('card.peak',c.pk!=null?E(hr(c.pk)):'—')}${row('card.emoji',c.e?EM(c.e,c.eu):'—')}${c.pr!=null?row('card.around',nf(c.pr)+' h'):''}${c.gm?row('card.game',E(c.gm)):''}${row('card.rank','#'+c.k+' / '+CARDS.length)}</div></div></div>`}
+@@ -273,8 +327,8 @@
+ function serverSlides(){
+  const tp=S.top||[],T1=tp[0],T2=tp[1],o=[],yr=S.year;
+  const mon=S.months.map((v,i)=>[v,i]).filter(x=>x[0]!=null),trend=mon.length>1?mon[mon.length-1][0]/mon[0][0]:1;
+- const ph=am(S.hours),qh=S.hours.indexOf(Math.min(...S.hours)),sh=[...S.hours.keys()].sort((a,b)=>S.hours[b]-S.hours[a]);
+- const h2=sh.find(x=>Math.min((x-ph+24)%24,(ph-x+24)%24)>=5),two=h2!=null&&S.hours[h2]>=S.hours[ph]*.85;
++ const AV=S.uw&&S.uw.length?aroundBins():S.hours,ph=am(AV),qh=AV.indexOf(Math.min(...AV)),sh=[...AV.keys()].sort((a,b)=>AV[b]-AV[a]);
++ const h2=sh.find(x=>Math.min((x-ph+24)%24,(ph-x+24)%24)>=5),two=h2!=null&&AV[h2]>=AV[ph]*.85;
+  const pd=am(S.weekdays),qd=S.weekdays.indexOf(Math.min(...S.weekdays)),nov=Math.round(S.wordtotal/80000);
+  o.push({m:0,r:2,st:'🎉✨💬',h:`${PRE([t('intro.crunch',{n:nf(S.total)}),t('intro.judging'),t('intro.done')])}<div class="rv">${A(S.icon,S.name,150)}</div><div class="kick rv">${h('intro.presents',{name:S.name})}</div><div class="hero sm rv">${E(S.title)}</div><div class="kick rv">${yr}</div>${TT('intro.tease',{},1)}`});
+  o.push({m:1,h:GM('s',S.guess,t('guess.server',{year:yr}))});
+@@ -292,9 +346,11 @@
+  if(S.hl){const x=S.hl,v={a:MN[x.a-1],av:nf(x.av),b:t('hl.range',{x:MN[x.b0-1],y:MN[x.b1-1]}),bv:nf(x.bv)};o.push({m:1,yes:t('hl.yes',v),no:t('hl.no',v),h:`${K('hl.kick')}${H('hl.title')}<div class="opts">${[[t('hl.alone',v),1],[v.b,0]].map(([n,ok])=>`<button class="opt" style="white-space:normal;justify-content:center;text-align:center" data-ok="${ok}">${E(n)}</button>`).join('')}</div>${TT('hl.tease')}`})}
+  if(S.monthwords.length)o.push({m:1,st:'🗓️',h:`${K('wom.kick')}<div class="wom">${S.monthwords.map(([m,w,n])=>`<div><span>${E(MN[m-1])}</span><b>${E(w)}</b><small>${nf(n)}×</small></div>`).join('')}</div>${TT('wom.tease')}`});
+  o.push({m:1,h:`${K('week.kick')}<h2>${E(DN[pd])}</h2>${bars(S.weekdays,[pd])}${AXL(DNS)}${CH([`${DN[pd]}: ${nf(S.weekdays[pd])}`,`${DN[qd]}: ${nf(S.weekdays[qd])}`])}${TT('week.tease',{a:DN[pd],b:DN[qd]})}`});
+- {const dec=[0,3,9,12,15,18,21].filter(x=>x!==ph).slice(0,3),ho=[ph,...dec].sort((a,b)=>a-b),v={a:hr(ph),b:hr(sh[1]),n:nf(S.hours[ph]-S.hours[sh[1]])};
++ {const dec=[0,3,9,12,15,18,21].filter(x=>x!==ph).slice(0,3),ho=[ph,...dec].sort((a,b)=>a-b),v={a:hr(ph),b:hr(sh[1]),n:nf(AV[ph]-AV[sh[1]])};
+  o.push({m:1,yes:t('quiz.hour_yes',v),no:t('quiz.hour_no',v),h:`${K('quiz.round2')}${H('quiz.hour')}<div class="opts">${ho.map(x=>`<button class="opt" data-ok="${x===ph?1:0}">${E(hr(x))}</button>`).join('')}</div>${TT('quiz.hour_tease')}`})}
+- o.push({m:1,k:'late',st:'🌙🦉🌞',h:`${K('awake.kick')}<h2>${h(two?'awake.two':'awake.one',{a:hr(ph),b:two?hr(h2):''})}</h2>${bars(S.hours,two?[ph,h2]:[ph])}${AX()}${CH([t('awake.loud',{h:hr(ph),n:nf(S.hours[ph])}),t('awake.quiet',{h:hr(qh),n:nf(S.hours[qh])})])}${TT(two?'awake.tease_two':'awake.tease_one',{h:hr(ph)})}`});
++ o.push({m:1,k:'late',st:'🌙🦉🌞',h:`${K('awake.kick')}<h2>${h(two?'awake.two':'awake.one',{a:hr(ph),b:two?hr(h2):''})}</h2>${bars(AV,two?[ph,h2]:[ph])}${AX()}${CH([t('awake.loud',{h:hr(ph),n:nf(AV[ph])}),t('awake.quiet',{h:hr(qh),n:nf(AV[qh])}),...(AV.label?[AV.label]:[])])}${TT(two?'awake.tease_two':'awake.tease_one',{h:hr(ph)})}`});
++ if(S.localised){const lp=am(S.hours),lq=S.hours.indexOf(Math.min(...S.hours));o.push({m:1,k:'late',st:'🕰️🌍',h:`${K('clocks.kick')}<h2>${h('awake.one',{a:hr(lp)})}</h2>${bars(S.hours,[lp])}${AX()}${CH([t('awake.loud',{h:hr(lp),n:nf(S.hours[lp])}),t('awake.quiet',{h:hr(lq),n:nf(S.hours[lq])}),t('clocks.chip')])}${TT('clocks.tease',{h:hr(lq)})}`})}
++ o.push(...globeSlide());
+  if(S.channels.length){const c0=S.channels[0];o.push({m:1,h:`${K('where.kick')}<div class="bubs">${S.channels.map(c=>`<div class="bub"><i style="--k:${(Math.sqrt(c.pct)*3.4).toFixed(1)}"></i><b>#${E(c.name)}</b><small>${c.pct}%</small></div>`).join('')}</div>${TT(c0.pct>50?'where.tease_one':'where.tease_many',{name:c0.name,p:c0.pct})}`})}
+  if(S.duos.length)o.push({m:1,st:'💬🤝',h:`${K('duos.kick')}${S.duos.map((d,i)=>TI(S.duos.length-i,`<div class="rk">${i+1}</div>${A(d.a.avatar,d.a.name,40)}${A(d.b.avatar,d.b.name,40)}<div style="flex:1"><b style="font-size:clamp(14px,2.6vw,22px)">${E(d.a.name)} + ${E(d.b.name)}</b><small style="display:block">${h('duos.split',{x:nf(d.ab),y:nf(d.ba)})}</small></div><small>${nf(d.ab+d.ba)}</small>`)).join('')}${HINT()}${TT('duos.tease',{a:S.duos[0].a.name,b:S.duos[0].b.name},'late')}`});
+  o.push(...presSlides());
+@@ -335,7 +391,9 @@
+ 
+ function userSlides(){
+  if(!U.msgs)return muteSlides();
+- const o=[],miss=U.span-U.days,pn=Math.round((U.nightpct||0)+(U.earlypct||0)),R=U.rival;
++ const LC=U.uh&&U.uh.length?myClock():null,UH=LC?LC.hours:U.hours,UC=LC?LC.cal:U.cal,NP=LC?LC.nightpct:U.nightpct,EP=LC?LC.earlypct:U.earlypct;
++ if(LC&&CARDS[U.me])CARDS[U.me].pk=am(UH);  // your own card shows the peak hour in your time
++ const o=[],miss=U.span-U.days,pn=Math.round((NP||0)+(EP||0)),R=U.rival;
+  o.push({m:0,r:2,mq:E(String(SV(U.name)).toUpperCase()),st:'🐾✨',h:`${PRE([t('me.pre'),SV(U.name)+'.',t('me.ohyou')])}<div class="rv">${A(U.avatar,U.name,150)}</div><div class="kick rv">${h('me.your',{title:S.title})}</div><h2 class="rv">${E(U.name)}</h2>${TT('me.tease',{},1)}`});
+  o.push({m:1,h:GM('u',U.guess,t('guess.user'))});
+  o.push({m:2,h:`<div class="kick rw">${h('count.warm')}</div><div class="hero" data-n="${U.msgs}" data-r="${E(JSON.stringify([1,2,3,4].map(i=>t('count.u'+i))))}">0</div>${K('count.messages')}<div class="tease" data-dyn="gU" data-t=""></div>`});
+@@ -344,9 +402,9 @@
+  o.push({m:1,h:`<div class="row2">${RING(U.share,U.share+'%')}<div>${K('share.kick')}<div style="font-size:clamp(30px,6vw,60px);font-weight:900;margin-top:1vh">${h(U.share>=10?'share.onein':'share.slice',{n:one})}</div></div></div>${TT(U.share>=10?'share.tease_big':'share.tease_small',{n:one})}`});
+  o.push({m:1,st:'⏱️',h:`${K('receipts.user')}${[['📈','receipts.shown',t('receipts.nmsgs',{n:F(U.perday)})],['⏱️','receipts.msg',U.mins>=1?t('receipts.clock',{n:F(U.mins)}):t('receipts.under')],['🏋️','receipts.vs',U.mult+'×']].map(([ic,a,b],k)=>TI(k,`<div class="rk">${ic}</div><b style="font-size:clamp(15px,2.8vw,22px)">${h(a)}</b><small style="font-size:clamp(14px,2.6vw,20px);color:#fff">${E(b)}</small>`)).join('')}${HINT()}${TT(U.perday>=50?'receipts.tease_heavy':'receipts.tease_light',{},'late')}`});
+  o.push({m:1,st:'📅🔥',h:`${K('days.kick')}<div class="hero" data-n="${U.days}">0</div>${K('days.of',{n:U.span})}${TT(miss<=0?'days.all':miss==1?'days.one':miss<=5?'days.few':U.days/U.span>.5?'days.most':'days.some',{n:miss})}`});
+- o.push(calSlide(U.cal,'user'));
+- {const pk=am(U.hours);o.push({m:1,k:'late',st:'🕒',h:`${K('hours.kick')}<h2>${h('awake.one',{a:hr(pk)})}</h2>${bars(U.hours,[pk])}${AX()}${CH([t('hours.at',{h:hr(pk),n:nf(U.hours[pk])})])}${TT('hours.tease_'+part(pk),{h:hr(pk)})}`})}
+- o.push({m:0,r:2,k:'wist',st:'🌙🦉',h:`${PRE([t('night.pre'),'…',t(pn>=40?'night.ohno':'night.hm')])}<div class="kick rv">${h('night.kick')}</div><div class="hero rv">${pn}%</div><div class="seg rv"><div style="width:${U.nightpct}%;background:var(--c1)">${E(hr(0)+'–'+hr(5))}</div><div style="width:${U.earlypct}%;background:var(--c2)">${E(hr(5)+'–'+hr(9))}</div><div style="width:${100-pn}%;background:rgba(255,255,255,.18)">${h('night.rest')}</div></div>${TT(pn>=40?'night.tease_high':pn>=15?'night.tease_mid':'night.tease_low',{},1)}`});
++ o.push(calSlide(UC,'user'));
++ {const pk=am(UH);o.push({m:1,k:'late',st:'🕒',h:`${K('hours.kick')}<h2>${h('awake.one',{a:hr(pk)})}</h2>${bars(UH,[pk])}${AX()}${CH([t('hours.at',{h:hr(pk),n:nf(UH[pk])}),...(LC?[LC.label]:[])])}${TT('hours.tease_'+part(pk),{h:hr(pk)})}`})}
++ o.push({m:0,r:2,k:'wist',st:'🌙🦉',h:`${PRE([t('night.pre'),'…',t(pn>=40?'night.ohno':'night.hm')])}<div class="kick rv">${h('night.kick')}</div><div class="hero rv">${pn}%</div><div class="seg rv"><div style="width:${NP}%;background:var(--c1)">${E(hr(0)+'–'+hr(5))}</div><div style="width:${EP}%;background:var(--c2)">${E(hr(5)+'–'+hr(9))}</div><div style="width:${100-pn}%;background:rgba(255,255,255,.18)">${h('night.rest')}</div></div>${TT(pn>=40?'night.tease_high':pn>=15?'night.tease_mid':'night.tease_low',{},1)}`});
+  if(U.word)o.push({m:2,st:'💬',mq:(U.word+' ').repeat(3),h:`${K('myword.kick')}<div class="hero sm">${E(U.word)}</div>${K('myword.times',{n:nf(U.wordn)})}${TT(U.wordshare>=20?'myword.tease_brand':'myword.tease_thing',{p:U.wordshare,w:U.word})}`});
+  o.push(...presUserSlides());
+  const sh=U.wl[0]+U.wl[1];
+@@ -407,6 +465,7 @@
+   all.forEach((s,i)=>s.classList.toggle('on',i===cur));[...pbar.children].forEach((b,i)=>b.classList.toggle('d',i<=cur));
+   tint();
+   const s=all[cur],pre=s.querySelector('.pre');MX(()=>Mx.slide({tag:moodOf(s,cur,all.length),pre:!!pre,dir:cur>=old?1:-1,boot:false}));
++  const gcv=s.querySelector('canvas.globe');if(gcv&&S.globe)initGlobe(gcv,s);else globeRun++;
+   const dk=s.querySelector('.deck');if(dk){dk.style.position='relative';centre(dk,dk.querySelector('[data-me]'))}
+   const kids=()=>[...s.children].filter(c=>!c.matches('.marq,.stk,.ti'));
+   const pop=(c,i)=>{c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop');c.style.setProperty('--i',i)};
+--- a/den_debrief_strings.json
++++ b/den_debrief_strings.json
+@@ -450,7 +450,17 @@
+   "ghost.chip_online": "0 hours caught online",
+   "ghost.chip_games": "0 games spotted",
+   "ghost.tease_chatty": "{n} messages, and we never once saw you online. Are you posting from beyond the grave?",
+-  "ghost.tease_both": "Never posted, never seen online. We’re fairly sure you’re a rumour."
++  "ghost.tease_both": "Never posted, never seen online. We’re fairly sure you’re a rumour.",
++  "hours.in": "Your time ({tz})",
++  "hours.in_sheet": "Shown in {tz} time",
++  "clocks.kick": "Everyone on their own clock",
++  "clocks.chip": "each message at its sender’s local hour",
++  "clocks.tease": "Counted at each person’s own local time. {h} is when the Den is most asleep.",
++  "globe.kick": "Around the world",
++  "globe.title": "The Den, from above",
++  "globe.more": "{n} more elsewhere",
++  "globe.tease": "{n} members on the map. Drag to spin. Faint stripes mean only a timezone is known.",
++  "globe.tease_u": "{n} members on the map, {u} not (yet). Drag to spin. Faint stripes mean only a timezone is known."
+  },
+  "gentle": {
+   "intro.tease": "Settle in. This is a nice one.",
+@@ -568,4 +578,4 @@
+   "ghost.tease_chatty": "{n} messages while never being online. Suspicious. Show yourself, coward.",
+   "ghost.tease_both": "No messages, no sightings. Are you real? Blink twice."
+  }
+-}
++}
+\ No newline at end of file
