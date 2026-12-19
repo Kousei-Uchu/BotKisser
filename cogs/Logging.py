@@ -254,6 +254,9 @@ class Logging(commands.Cog):
 
         if not changes:
             return
+        # Ignore position-only updates: moving one role shifts many others.
+        if all(c.startswith("**Position:**") for c in changes):
+            return
 
         embed = Embed(
             title="Role Updated",
@@ -369,6 +372,9 @@ class Logging(commands.Cog):
                 changes.append(f"**Permission Overwrites Added for {target_name}**")
 
         if not changes:
+            return
+        # Ignore position-only updates: moving one channel shifts many others.
+        if all(c.startswith("**Position:**") for c in changes):
             return
 
         embed = Embed(
