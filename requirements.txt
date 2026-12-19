@@ -7,3 +7,4 @@ requests
 openpyxl
 feedparser
 pillow
+zstandard>=0.22

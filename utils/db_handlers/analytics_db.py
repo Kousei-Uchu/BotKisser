@@ -4,9 +4,11 @@ import json
 import logging
 import re
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
 from utils.sql_handler import SQLHandler
+from utils.log_archive import archive_name, iter_archives, iter_jsonl_zst, write_jsonl_zst
 
 
 logger = logging.getLogger(__name__)
@@ -447,3 +449,233 @@ class AnalyticsDB:
         """
 
         return self.db.execute(query, (cutoff,), return_rowcount=True)
+    def _archive_dir(self, archive_dir=None) -> Path:
+        base = Path(archive_dir) if archive_dir else Path("data/archives/analytics")
+        base.mkdir(parents=True, exist_ok=True)
+        return base
+
+    def _archive_rows(self, kind: str, rows: list[dict], archive_dir: Path) -> tuple[int, str | None]:
+        if not rows:
+            return 0, None
+        path = archive_dir / archive_name(kind)
+        count = write_jsonl_zst(path, rows)
+        return count, str(path)
+
+    def archive_status_changes(self, days: int = 30, archive_dir=None) -> dict:
+        """Archive status_changes older than `days` to zstd JSONL, then delete archived rows."""
+        archive_dir = self._archive_dir(archive_dir)
+        cutoff = (datetime.datetime.utcnow() - datetime.timedelta(days=days)).isoformat()
+        rows = self.db.fetchall(
+            """
+            SELECT rowid AS rowid, guild_id, user_id, timestamp, from_status, to_status
+            FROM status_changes
+            WHERE timestamp < ?
+            ORDER BY timestamp ASC
+            """,
+            (cutoff,),
+        ) or []
+        items = []
+        rowids = []
+        for r in rows:
+            if isinstance(r, dict):
+                rowids.append(r["rowid"])
+                items.append(r)
+            else:
+                rowids.append(r[0])
+                items.append({
+                    "rowid": r[0], "guild_id": r[1], "user_id": r[2],
+                    "timestamp": r[3], "from_status": r[4], "to_status": r[5],
+                })
+        archived, path = self._archive_rows("status_changes", items, archive_dir)
+        deleted = 0
+        if rowids:
+            for i in range(0, len(rowids), 500):
+                chunk = rowids[i:i + 500]
+                q = f"DELETE FROM status_changes WHERE rowid IN ({','.join('?' * len(chunk))})"
+                deleted += int(self.db.execute(q, tuple(chunk), return_rowcount=True) or 0)
+        return {"kind": "status_changes", "archived": archived, "deleted": deleted, "file": path}
+
+    def archive_event_log(self, days: int = 30, archive_dir=None) -> dict:
+        """Archive event_log rows older than `days` to zstd JSONL, then delete archived rows."""
+        archive_dir = self._archive_dir(archive_dir)
+        cutoff = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)).isoformat()
+        rows = self.db.fetchall(
+            """
+            SELECT event_id, guild_id, event_type, occurred_at, actor_id, target_id, channel_id, payload_json
+            FROM event_log
+            WHERE occurred_at < ?
+            ORDER BY occurred_at ASC
+            """,
+            (cutoff,),
+        ) or []
+        items = []
+        ids = []
+        for r in rows:
+            if isinstance(r, dict):
+                ids.append(r["event_id"])
+                items.append(r)
+            else:
+                rec = {
+                    "event_id": r[0], "guild_id": r[1], "event_type": r[2], "occurred_at": r[3],
+                    "actor_id": r[4], "target_id": r[5], "channel_id": r[6], "payload_json": r[7],
+                }
+                ids.append(r[0])
+                items.append(rec)
+        archived, path = self._archive_rows("event_log", items, archive_dir)
+        deleted = 0
+        if ids:
+            for i in range(0, len(ids), 500):
+                chunk = ids[i:i + 500]
+                q = f"DELETE FROM event_log WHERE event_id IN ({','.join('?' * len(chunk))})"
+                deleted += int(self.db.execute(q, tuple(chunk), return_rowcount=True) or 0)
+        return {"kind": "event_log", "archived": archived, "deleted": deleted, "file": path}
+
+    def cleanup_old_entries(self, days: int = 30, archive_dir=None) -> int:
+        """Archive old bot log data (>days) to zstd JSONL and remove it from DB.
+
+        Returns number of rows removed from the live DB. Archived rows remain
+        readable via read_archived_* helpers.
+        """
+        total_deleted = 0
+        try:
+            result = self.archive_status_changes(days=days, archive_dir=archive_dir)
+            total_deleted += int(result.get("deleted") or 0)
+            logger.info("Archived status_changes: %s", result)
+        except Exception:
+            logger.exception("Failed to archive status_changes")
+        try:
+            result = self.archive_event_log(days=days, archive_dir=archive_dir)
+            total_deleted += int(result.get("deleted") or 0)
+            logger.info("Archived event_log: %s", result)
+        except Exception:
+            logger.exception("Failed to archive event_log")
+        return total_deleted
+
+    def read_archived_status_changes(self, archive_dir=None, guild_id=None, user_id=None,
+                                     since: str | None = None, until: str | None = None, limit: int | None = None):
+        """Read archived status_changes rows from zstd JSONL archives."""
+        archive_dir = self._archive_dir(archive_dir)
+        out = []
+        for path in iter_archives(archive_dir, prefix="status_changes-"):
+            for row in iter_jsonl_zst(path):
+                ts = row.get("timestamp")
+                if guild_id is not None and str(row.get("guild_id")) != str(guild_id):
+                    continue
+                if user_id is not None and str(row.get("user_id")) != str(user_id):
+                    continue
+                if since and (not ts or ts < since):
+                    continue
+                if until and (not ts or ts > until):
+                    continue
+                out.append(row)
+                if limit is not None and len(out) >= limit:
+                    return out
+        return out
+
+    def read_archived_event_log(self, archive_dir=None, guild_id=None, event_type=None,
+                                since: str | None = None, until: str | None = None, limit: int | None = None):
+        """Read archived event_log rows from zstd JSONL archives."""
+        archive_dir = self._archive_dir(archive_dir)
+        out = []
+        for path in iter_archives(archive_dir, prefix="event_log-"):
+            for row in iter_jsonl_zst(path):
+                ts = row.get("occurred_at")
+                if guild_id is not None and str(row.get("guild_id")) != str(guild_id):
+                    continue
+                if event_type is not None and str(row.get("event_type")) != str(event_type):
+                    continue
+                if since and (not ts or ts < since):
+                    continue
+                if until and (not ts or ts > until):
+                    continue
+                out.append(row)
+                if limit is not None and len(out) >= limit:
+                    return out
+        return out
+    def get_status_changes(self, guild_id=None, user_id=None, since: str | None = None,
+                           until: str | None = None, limit: int | None = None, include_archived: bool = True):
+        """Read status changes from live DB and (optionally) zstd archives."""
+        where = []
+        params = []
+        if guild_id is not None:
+            where.append("guild_id=?")
+            params.append(str(guild_id))
+        if user_id is not None:
+            where.append("user_id=?")
+            params.append(str(user_id))
+        if since:
+            where.append("timestamp>=?")
+            params.append(since)
+        if until:
+            where.append("timestamp<=?")
+            params.append(until)
+        sql = "SELECT guild_id, user_id, timestamp, from_status, to_status FROM status_changes"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY timestamp ASC"
+        if limit is not None:
+            sql += " LIMIT ?"
+            params.append(int(limit))
+        rows = self.db.fetchall(sql, tuple(params)) or []
+        out = []
+        for r in rows:
+            if isinstance(r, dict):
+                out.append(r)
+            else:
+                out.append({"guild_id": r[0], "user_id": r[1], "timestamp": r[2], "from_status": r[3], "to_status": r[4]})
+        if include_archived:
+            remaining = None if limit is None else max(0, int(limit) - len(out))
+            if remaining != 0:
+                archived = self.read_archived_status_changes(
+                    guild_id=guild_id, user_id=user_id, since=since, until=until, limit=remaining)
+                out = archived + out
+                out.sort(key=lambda x: x.get("timestamp") or "")
+                if limit is not None:
+                    out = out[:int(limit)]
+        return out
+
+    def get_event_log(self, guild_id=None, event_type=None, since: str | None = None,
+                      until: str | None = None, limit: int | None = None, include_archived: bool = True):
+        """Read event log rows from live DB and (optionally) zstd archives."""
+        where = []
+        params = []
+        if guild_id is not None:
+            where.append("guild_id=?")
+            params.append(str(guild_id))
+        if event_type is not None:
+            where.append("event_type=?")
+            params.append(str(event_type))
+        if since:
+            where.append("occurred_at>=?")
+            params.append(since)
+        if until:
+            where.append("occurred_at<=?")
+            params.append(until)
+        sql = "SELECT event_id, guild_id, event_type, occurred_at, actor_id, target_id, channel_id, payload_json FROM event_log"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY occurred_at ASC"
+        if limit is not None:
+            sql += " LIMIT ?"
+            params.append(int(limit))
+        rows = self.db.fetchall(sql, tuple(params)) or []
+        out = []
+        for r in rows:
+            if isinstance(r, dict):
+                out.append(r)
+            else:
+                out.append({
+                    "event_id": r[0], "guild_id": r[1], "event_type": r[2], "occurred_at": r[3],
+                    "actor_id": r[4], "target_id": r[5], "channel_id": r[6], "payload_json": r[7],
+                })
+        if include_archived:
+            remaining = None if limit is None else max(0, int(limit) - len(out))
+            if remaining != 0:
+                archived = self.read_archived_event_log(
+                    guild_id=guild_id, event_type=event_type, since=since, until=until, limit=remaining)
+                out = archived + out
+                out.sort(key=lambda x: x.get("occurred_at") or "")
+                if limit is not None:
+                    out = out[:int(limit)]
+        return out
+
