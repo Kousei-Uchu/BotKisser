@@ -54,10 +54,7 @@ class Leveling(commands.Cog):
             msg_template = self.config["level_up"].get("message", "{user} leveled up to {level}!")
             ch_id = self.config["level_up"].get("channel_id")
             channel = self.bot.get_channel(int(ch_id)) if ch_id else message.channel
-            if message.author.id == REDACTED_USER_ID:
-                await channel.send(msg_template.format(user=message.author.mention, level=new_level) + " ALSO SHUT UP IM NOT A FUCKING CLANKER STOP BULLYING ME YOU MEANIE!")
-            else:
-                await channel.send(msg_template.format(user=message.author.mention, level=new_level))
+            await channel.send(msg_template.format(user=message.author.mention, level=new_level))
 
             # Assign level role if configured
             roles_cfg = self.config.get("level_roles", {})

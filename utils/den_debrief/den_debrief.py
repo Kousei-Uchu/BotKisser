@@ -293,7 +293,7 @@ def purge_channel(db, cid, from_day=None):
 
 # ---------------------------------------------------------------- small helpers
 def clean_name(n):
-    """'REDACTED' -> 'REDACTED' (falls back to the raw name)."""
+    """'Display Name [tag] 🐾' -> 'Display Name' (falls back to the raw name)."""
     s = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", n or "")
     s = re.sub(r"^[^\w]+|[^\w]+$", "", s.strip())
     s = re.sub(r"\s+", " ", s).strip()
@@ -2212,7 +2212,7 @@ def ask_claude(chunk, lang, key):
 def load_strings(lang="en", tone=None):
     """The copy for one tone, translated if asked. Translations are cached by the English line."""
     if not STRINGS.exists():
-        sys.exit(f"Strings file not found: {STRINGS}")
+        raise RuntimeError(f"Strings file not found: {STRINGS}")
     data = json.loads(STRINGS.read_text(encoding="utf-8"))
     copy = dict(data["base"])
     copy.update(data.get(tone) or {})
@@ -2224,7 +2224,7 @@ def load_strings(lang="en", tone=None):
     if todo:
         key = os.environ.get("ANTHROPIC_API_KEY")
         if not key:
-            sys.exit(f"--lang {lang}: {len(todo)} lines still need translating. "
+            raise RuntimeError(f"--lang {lang}: {len(todo)} lines still need translating. "
                      "Put ANTHROPIC_API_KEY in .env (or the environment).")
         print(f"Translating {len(todo)} lines into {lang}...")
         for i in range(0, len(todo), 60):
@@ -2277,11 +2277,11 @@ def teaser_page(copy, lang, pal):
 
 def render(db, args):
     if not TEMPLATE.exists():
-        sys.exit(f"Template not found: {TEMPLATE}")
+        raise RuntimeError(f"Template not found: {TEMPLATE}")
     if not MUSIC.exists():
-        sys.exit(f"Soundtrack engine not found: {MUSIC} (keep it next to the template)")
+        raise RuntimeError(f"Soundtrack engine not found: {MUSIC} (keep it next to the template)")
     if not TEASER.exists():
-        sys.exit(f"Teaser page not found: {TEASER} (keep it next to the template)")
+        raise RuntimeError(f"Teaser page not found: {TEASER} (keep it next to the template)")
     tpl = (TEMPLATE.read_text(encoding="utf-8").replace("/*__MUSIC__*/", MUSIC.read_text(encoding="utf-8"))
            .replace("</body>", ambient_tag() + "</body>", 1))
     out = args.out
@@ -2340,7 +2340,7 @@ def render(db, args):
 
 
 # ---------------------------------------------------------------- main
-async def run_for_guild(guild, args, *, strings_ready=False):
+async def run_for_guild(guild, args, *, strings_ready=False, offload_render=False):
     """Crawl + render using an already-connected guild (no new Discord client).
 
     Used by the Botkisser integration so the debrief runs inside the existing bot
@@ -2351,7 +2351,10 @@ async def run_for_guild(guild, args, *, strings_ready=False):
     try:
         if not args.render_only:
             if not strings_ready:
-                load_strings(args.lang, args.tone)
+                if offload_render:
+                    await asyncio.to_thread(load_strings, args.lang, args.tone)
+                else:
+                    load_strings(args.lang, args.tone)
             have = meta_get(db, "year")
             if have and int(have) != args.year:
                 raise RuntimeError(f"{args.db} holds {have} data; use a different --db for {args.year}.")
@@ -2364,7 +2367,10 @@ async def run_for_guild(guild, args, *, strings_ready=False):
             gem = [(f":{e.name}:", e.id, e.animated) for e in guild.emojis]
             await asyncio.to_thread(fetch_assets, db, args.out, args, gem)
             print(f"Crawl finished in {time.time() - t0:.0f}s.", flush=True)
-        render(db, args)
+        if offload_render:
+            await asyncio.to_thread(render, db, args)
+        else:
+            render(db, args)
         return True
     finally:
         db.close()
@@ -2433,9 +2439,9 @@ def parse_args(argv=None):
                     help="messages needed to take a named presence slot: resident, idler, fortress, solo games (default 75)")
     ap.add_argument("--presence-min-days", type=int, default=10,
                     help="different days with a message needed for those slots (default 10)")
-    ap.add_argument("--presence-days-from", default=os.environ.get("DEN_PRESENCE_DAYS_FROM", "REDACTED_USER_ID"),
+    ap.add_argument("--presence-days-from", default=os.environ.get("DEN_PRESENCE_DAYS_FROM", "0"),
                     metavar="ID", help="use this member's number of active days as the days requirement instead of "
-                    "--presence-min-days (default: REDACTED; pass 0 to use --presence-min-days)")
+                    "--presence-min-days (default: 0 = use --presence-min-days)")
     ap.add_argument("--presence-optout", default=os.environ.get("DEN_PRESENCE_OPTOUT", ""),
                     help="comma-separated member IDs kept out of named presence and games slides and card backs")
     ap.add_argument("--min-msgs", type=int, default=100, help="messages needed to win an award (every member gets a page)")
@@ -2514,7 +2520,7 @@ def main(argv=None):
     args = parse_args(argv)
     if args.xp_check:
         if botlogs is None:
-            sys.exit("den_botlogs.py isn't next to this script.")
+            raise RuntimeError("den_botlogs.py isn't next to this script.")
         db = open_db(args.db)
         botlogs.refresh_bot_state(db, int(meta_get(db, "guild") or args.guild or 0))
         botlogs.xp_check(db, int(meta_get(db, "year", args.year)), ZoneInfo(args.tz))
@@ -2530,12 +2536,12 @@ def main(argv=None):
     if not args.render_only:
         load_strings(args.lang, args.tone)  # translate first: better to fail now than after a long crawl
         if discord is None:
-            sys.exit("discord.py isn't installed. Run: pip install discord.py   (or use --render-only)")
+            raise RuntimeError("discord.py isn't installed. Run: pip install discord.py   (or use --render-only)")
         if not args.guild:
-            sys.exit("--guild is required to crawl.")
+            raise RuntimeError("--guild is required to crawl.")
         have = meta_get(db, "year")
         if have and int(have) != args.year:
-            sys.exit(f"{args.db} holds {have} data; use a different --db for {args.year}.")
+            raise RuntimeError(f"{args.db} holds {have} data; use a different --db for {args.year}.")
         token = os.environ.get("DISCORD_TOKEN") or getpass.getpass("Discord bot token: ").strip()
         tz = ZoneInfo(args.tz)
         intents = discord.Intents.default()
@@ -2575,5 +2581,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except RuntimeError as e:
+        sys.exit(str(e))
 

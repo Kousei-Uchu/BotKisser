@@ -58,6 +58,8 @@ def build_args(*, render_only: bool = False) -> argparse.Namespace:
     year = int(_env("DEN_DEBRIEF_YEAR", str(sydney_now().year)))
     tz = _env("DEN_TZ", "Australia/Sydney")
     guild = int(_env("DEN_DEBRIEF_GUILD") or _env("DISCORD_GUILD") or 0) or None
+    bot_dir = _env("DEN_BOT_DIR") or str(BOT_ROOT)
+    os.environ.setdefault("DEN_BOT_DIR", bot_dir)
     return argparse.Namespace(
         guild=guild,
         year=year,
@@ -83,14 +85,14 @@ def build_args(*, render_only: bool = False) -> argparse.Namespace:
         no_presence=_env("DEN_NO_PRESENCE", "").lower() in {"1", "true", "yes"},
         presence_min_msgs=int(_env("DEN_PRESENCE_MIN_MSGS", "75")),
         presence_min_days=int(_env("DEN_PRESENCE_MIN_DAYS", "10")),
-        presence_days_from=_env("DEN_PRESENCE_DAYS_FROM", "REDACTED_USER_ID"),
+        presence_days_from=_env("DEN_PRESENCE_DAYS_FROM", "0"),
         presence_optout=_env("DEN_PRESENCE_OPTOUT", ""),
         min_msgs=int(_env("DEN_MIN_MSGS", "100")),
         rescan_days=int(_env("DEN_RESCAN_DAYS", "7")),
         render_only=render_only,
         no_first_scan=_env("DEN_NO_FIRST_SCAN", "").lower() in {"1", "true", "yes"},
         no_botlogs=_env("DEN_NO_BOTLOGS", "").lower() in {"1", "true", "yes"},
-        bot_dir=_env("DEN_BOT_DIR") or None,
+        bot_dir=bot_dir,
         xp_check=False,
         word_people=0,
         word_report=False,
@@ -145,57 +147,61 @@ def publish_vercel() -> str:
 
 async def render_debrief(bot, *, render_only: bool = False, publish: bool = True, deploy_site: bool = False) -> dict:
     """Render (and optionally publish) the Den Debrief using the running bot."""
-    _ensure_import_path()
-    from den_debrief import run_for_guild  # type: ignore
+    try:
+        _ensure_import_path()
+        from den_debrief import run_for_guild  # type: ignore
 
-    args = build_args(render_only=render_only)
-    if not args.guild:
-        # Fall back to the first guild the bot is in.
-        if bot.guilds:
-            args.guild = bot.guilds[0].id
-        else:
-            raise RuntimeError("No DISCORD_GUILD configured and bot is in no guilds")
+        args = build_args(render_only=render_only)
+        if not args.guild:
+            # Fall back to the first guild the bot is in.
+            if bot.guilds:
+                args.guild = bot.guilds[0].id
+            else:
+                raise RuntimeError("No DISCORD_GUILD configured and bot is in no guilds")
 
-    guild = bot.get_guild(int(args.guild))
-    if guild is None:
-        try:
-            guild = await bot.fetch_guild(int(args.guild))
-        except Exception:
-            guild = None
-    if guild is None:
-        raise RuntimeError(f"Bot is not in guild {args.guild}")
+        guild = bot.get_guild(int(args.guild))
+        if guild is None:
+            try:
+                guild = await bot.fetch_guild(int(args.guild))
+            except Exception:
+                guild = None
+        if guild is None:
+            raise RuntimeError(f"Bot is not in guild {args.guild}")
 
-    args.out.mkdir(parents=True, exist_ok=True)
-    args.db.parent.mkdir(parents=True, exist_ok=True)
+        args.out.mkdir(parents=True, exist_ok=True)
+        args.db.parent.mkdir(parents=True, exist_ok=True)
 
-    ok = await run_for_guild(guild, args)
-    if ok is False:
-        return {"ok": False, "reason": "cancelled"}
+        # Crawl uses Discord API (async) but the heavy render is offloaded to a thread.
+        ok = await run_for_guild(guild, args, offload_render=True)
+        if ok is False:
+            return {"ok": False, "reason": "cancelled"}
 
-    page_count = export_pages(args.out, args.db)
-    result = {
-        "ok": True,
-        "guild": guild.id,
-        "year": args.year,
-        "out": str(args.out),
-        "db": str(args.db),
-        "pages": page_count,
-    }
+        page_count = await asyncio.to_thread(export_pages, args.out, args.db)
+        result = {
+            "ok": True,
+            "guild": guild.id,
+            "year": args.year,
+            "out": str(args.out),
+            "db": str(args.db),
+            "pages": page_count,
+        }
 
-    if publish or deploy_site:
-        # Stage first so the store/pages map is updated even if Vercel deploy fails.
-        rec = await asyncio.to_thread(stage_to_store, args.out)
-        result["staged"] = True
-        result["release"] = rec.get("release")
-        result["base"] = rec.get("base")
+        if publish or deploy_site:
+            # Stage first so the store/pages map is updated even if Vercel deploy fails.
+            rec = await asyncio.to_thread(stage_to_store, args.out)
+            result["staged"] = True
+            result["release"] = rec.get("release")
+            result["base"] = rec.get("base")
 
-    if deploy_site:
-        # Full Vercel deploy so static pages go live.
-        try:
-            result["deploy_output"] = await asyncio.to_thread(publish_vercel)
-            result["deployed"] = True
-        except Exception as e:
-            result["deployed"] = False
-            result["deploy_error"] = str(e)
+        if deploy_site:
+            # Full Vercel deploy so static pages go live.
+            try:
+                result["deploy_output"] = await asyncio.to_thread(publish_vercel)
+                result["deployed"] = True
+            except Exception as e:
+                result["deployed"] = False
+                result["deploy_error"] = str(e)
 
-    return result
+        return result
+    except SystemExit as e:
+        raise RuntimeError(f"Debrief exited unexpectedly: {e}") from e
