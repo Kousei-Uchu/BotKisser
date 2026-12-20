@@ -91,6 +91,29 @@ async def setup_hook():
 bot.setup_hook = setup_hook
 
 
+@bot.tree.interaction_check
+async def global_command_permission_check(interaction: discord.Interaction) -> bool:
+    # Only gate app commands (slash/context menus); other interactions pass.
+    if interaction.type != discord.InteractionType.application_command:
+        return True
+    command = interaction.command
+    if command is None:
+        return True
+    name = command.qualified_name
+    allowed, reason = _cmd_allowed(interaction, name, config_manager.load_config())
+    if allowed:
+        return True
+    msg = reason or "You don't have permission to use this command."
+    try:
+        if interaction.response.is_done():
+            await interaction.followup.send(msg, ephemeral=True)
+        else:
+            await interaction.response.send_message(msg, ephemeral=True)
+    except Exception:
+        pass
+    return False
+
+
 @bot.command()
 @commands.has_permissions(administrator=True)
 async def reload(ctx, cog_name: str):
