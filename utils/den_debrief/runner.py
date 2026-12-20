@@ -45,7 +45,8 @@ def sydney_now() -> datetime:
     return datetime.now(ZoneInfo("Australia/Sydney"))
 
 
-def build_args(*, render_only: bool = False, year: int | None = None, rescan_days: int | None = None) -> argparse.Namespace:
+def build_args(*, render_only: bool = False, year: int | None = None, rescan_days: int | None = None,
+               review: bool = False) -> argparse.Namespace:
     _ensure_import_path()
     from den_debrief import load_env  # type: ignore
 
@@ -97,6 +98,8 @@ def build_args(*, render_only: bool = False, year: int | None = None, rescan_day
         xp_check=False,
         word_people=0,
         word_report=False,
+        review=review,
+        review_file=Path(_env("DEN_REVIEW_FILE")) if _env("DEN_REVIEW_FILE") else None,  # default: next to the DB
     )
 
 
@@ -147,13 +150,16 @@ def publish_vercel() -> str:
 
 
 async def render_debrief(bot, *, render_only: bool = False, publish: bool = True, deploy_site: bool = False,
-                         year: int | None = None, rescan_days: int | None = None) -> dict:
-    """Render (and optionally publish) the Den Debrief using the running bot."""
+                         year: int | None = None, rescan_days: int | None = None, review_hook=None) -> dict:
+    """Render (and optionally publish) the Den Debrief using the running bot.
+
+    review_hook: optional `async def hook(db, args) -> bool|None`, awaited after the crawl and before the render
+    (the Discord review walkthrough). Returning False cancels the render."""
     try:
         _ensure_import_path()
         from den_debrief import run_for_guild  # type: ignore
 
-        args = build_args(render_only=render_only, year=year, rescan_days=rescan_days)
+        args = build_args(render_only=render_only, year=year, rescan_days=rescan_days, review=review_hook is not None)
         if not args.guild:
             # Fall back to the first guild the bot is in.
             if bot.guilds:
@@ -174,7 +180,7 @@ async def render_debrief(bot, *, render_only: bool = False, publish: bool = True
         args.db.parent.mkdir(parents=True, exist_ok=True)
 
         # Crawl uses Discord API (async) but the heavy render is offloaded to a thread.
-        ok = await run_for_guild(guild, args, offload_render=True)
+        ok = await run_for_guild(guild, args, offload_render=True, review_hook=review_hook)
         if ok is False:
             return {"ok": False, "reason": "cancelled"}
 
