@@ -48,6 +48,10 @@
     fireboardEntries: [],
     stickies: [],
     commands: [],
+    commandPerms: [],
+    commandPermLevels: ["Public","Helper","Mod","Admin","Aspen Only","Hidden"],
+    commandPermMappings: {aspen_user_ids:[],admin_role_ids:[],mod_role_ids:[],helper_role_ids:[]},
+    commandPermDirty: {},
     events: [],
     winterMembers: [],
     debriefMembers: [],
@@ -370,7 +374,7 @@
     stickies: loadStickies,
     fireboard: loadFireboard,
     leveling: loadLeveling,
-    commands: loadCommands,
+    commands: async () => { await Promise.all([loadCommands(), loadCommandPermissions()]); },
     system: loadSystem,
     logs: loadLogs,
     config: loadConfig,
@@ -745,6 +749,66 @@
         `).join("")}</div>
       </details>
     `).join("") : renderEmpty("No loaded commands match this search.");
+  }
+
+  async function loadCommandPermissions() {
+    const response = await api("/api/command-permissions");
+    state.commandPerms = response.commands || [];
+    state.commandPermLevels = response.levels || state.commandPermLevels;
+    state.commandPermMappings = response.mappings || state.commandPermMappings;
+    state.commandPermDirty = {};
+    const mapIds = (v) => Array.isArray(v) ? v.join(", ") : "";
+    document.getElementById("perm-aspen-ids").value = mapIds(state.commandPermMappings.aspen_user_ids);
+    document.getElementById("perm-admin-roles").value = mapIds(state.commandPermMappings.admin_role_ids);
+    document.getElementById("perm-mod-roles").value = mapIds(state.commandPermMappings.mod_role_ids);
+    document.getElementById("perm-helper-roles").value = mapIds(state.commandPermMappings.helper_role_ids);
+    renderCommandPermissions();
+  }
+
+  function renderCommandPermissions() {
+    const query = (document.getElementById("perm-command-search")?.value || "").trim().toLowerCase();
+    const rows = state.commandPerms.filter((c) => !query || `${c.name} ${c.description} ${c.subsystem} ${c.level}`.toLowerCase().includes(query));
+    const status = document.getElementById("command-permissions-status");
+    const dirtyCount = Object.keys(state.commandPermDirty).length;
+    status.textContent = `${rows.length} shown · ${state.commandPerms.length} total` + (dirtyCount ? ` · ${dirtyCount} unsaved change(s)` : "");
+    const opts = (current) => state.commandPermLevels.map((lvl) => `<option value="${escapeHtml(lvl)}" ${lvl===current?"selected":""}>${escapeHtml(lvl)}</option>`).join("");
+    document.getElementById("command-permissions-list").innerHTML = rows.length ? `
+      <table class="data-table">
+        <thead><tr><th>Command</th><th>Cog</th><th>Description</th><th>Access</th></tr></thead>
+        <tbody>${rows.map((c) => `
+          <tr>
+            <td><code>/${escapeHtml(c.name)}</code></td>
+            <td>${escapeHtml(humanize((c.subsystem||"").replace(/Cog$/,"")))}</td>
+            <td class="muted">${escapeHtml(c.description || "")}</td>
+            <td><select class="perm-level-select" data-command="${escapeHtml(c.name)}">${opts(state.commandPermDirty[c.name] || c.level || "Public")}</select></td>
+          </tr>`).join("")}</tbody>
+      </table>` : renderEmpty("No commands match this filter.");
+  }
+
+  async function saveCommandPermissions() {
+    const parseIds = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
+    const payload = {
+      mappings: {
+        aspen_user_ids: parseIds(document.getElementById("perm-aspen-ids").value),
+        admin_role_ids: parseIds(document.getElementById("perm-admin-roles").value),
+        mod_role_ids: parseIds(document.getElementById("perm-mod-roles").value),
+        helper_role_ids: parseIds(document.getElementById("perm-helper-roles").value),
+      },
+      levels: { ...state.commandPermDirty },
+    };
+    // If no level changes, still allow mapping save by sending empty levels object but mappings present.
+    if (!Object.keys(payload.levels).length && !confirm("No command level changes. Save role/user ID mappings only?")) return;
+    const btn = document.getElementById("save-command-permissions");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/command-permissions", {method:"PUT", body: JSON.stringify(payload)});
+      showToast(`Saved command permissions (${res.changed} change(s)).`);
+      await loadCommandPermissions();
+    } catch (err) {
+      showToast(err.message || "Failed to save permissions", "error");
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   function resetEventCursor() {
@@ -1826,6 +1890,14 @@
   document.getElementById("leveling-cancel").addEventListener("click", () => document.getElementById("leveling-dialog").close());
 
   document.getElementById("command-search").addEventListener("input", renderCommands);
+  document.getElementById("perm-command-search").addEventListener("input", renderCommandPermissions);
+  document.getElementById("save-command-permissions").addEventListener("click", saveCommandPermissions);
+  document.getElementById("command-permissions-list").addEventListener("change", (event) => {
+    const sel = event.target.closest(".perm-level-select");
+    if (!sel) return;
+    state.commandPermDirty[sel.dataset.command] = sel.value;
+    renderCommandPermissions();
+  });
 
   document.getElementById("logs-search").addEventListener("input", renderLogs);
   document.getElementById("logs-level").addEventListener("change", renderLogs);
