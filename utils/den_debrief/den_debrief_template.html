@@ -250,13 +250,14 @@ body.swipe .face::after{opacity:calc(.12 + var(--hl)*.3)}
 .ff .three div{border:1px solid color-mix(in srgb,var(--rim,#fff) 50%,transparent)}
 .fb{background:linear-gradient(200deg,color-mix(in srgb,var(--rim,#aaa) 30%,#17142a),#120f24 70%)}
 @media (prefers-reduced-motion:reduce){.tc:not(.hov) .face::before{animation:none}.pod .pc,.pod .pc .medal,.pod-rays{animation:none}}
+h2,.hero.sm,.bub,.chip,.ch,.chr,.rk+b{overflow-wrap:anywhere;word-break:break-word;max-width:100%}
 </style></head><body>
 <div class="blobs"><i></i><i></i><i></i></div>
 <div class="rings"><i></i><i></i><i></i><i></i></div><button id="mus">🎵</button><div id="stage"></div><div id="bars"></div>
 <div class="scope" id="scope"></div><div class="sw"><button data-m="server" class="a" id="sws"></button><button data-m="user" id="swu"></button></div>
 <script>
 const DATA=__DATA__,S=DATA.s||{},U=DATA.u||{},B=DATA.base||'',L=DATA.L||{},LANG=DATA.lang||'en';
-const t=(k,v={})=>String(L[k]??k).replace(/\{(\w+)\}/g,(m,x)=>x in v?v[x]:m);
+const t=(k,v={})=>{const r=String(L[k]??k).replace(/\{(\w+)\}/g,(m,x)=>x in v?v[x]:m);return LANG==='en'?r.replace(/(?<![\d.,])1( more)? (messages|days|minutes|hours|seconds|times|words|chatters|members|reactions|people)\b/g,(m,a,w)=>'1'+(a||'')+' '+(w=='people'?'person':w.slice(0,-1))):r};
 const nf=n=>n.toLocaleString(LANG);
 const E=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const h=(k,v)=>E(t(k,v)),K=(k,v)=>`<div class="kick">${h(k,v)}</div>`,H=(k,v)=>`<h2>${h(k,v)}</h2>`;
@@ -421,14 +422,14 @@ function openPicker(btn){
 const mask=w=>[...w].map((c,i)=>i?'•':c).join('');
 const EMBLEM=`<svg class="emblem" viewBox="0 0 120 120" aria-hidden="true"><circle cx="48" cy="60" r="30" fill="var(--c1)" opacity=".85"/><circle cx="72" cy="60" r="30" fill="var(--c2)" opacity=".75"/><text x="60" y="73" text-anchor="middle" font-size="38" font-weight="900" fill="#fff">?</text></svg>`;
 function mateSlides(){const m=U.mate;if(!m)return [];const cl=(k,v)=>`<div><span>${h(k)}</span><b>${v}</b></div>`;
- const clues=[cl('mate.when',h('part.'+m.part)),cl('mate.channel','#'+E(m.ch)),cl('mate.rarity',E(rarity(m.ra))),cl('mate.type',E(persona(m.p))),m.e?cl('mate.emoji',EM(m.e,m.eu)):'',m.w?cl('mate.word',E(mask(m.w))+` <small>${h('mate.letters',{n:[...m.w].length})}</small>`):'',m.first?cl('mate.first',E(m.first)):''].join('');
+ const clues=[cl('mate.when',h('part.'+m.part)),m.ch?cl('mate.channel','#'+E(m.ch)):'',cl('mate.rarity',E(rarity(m.ra))),cl('mate.type',E(persona(m.p))),m.e?cl('mate.emoji',EM(m.e,m.eu)):'',m.w?cl('mate.word',E(mask(m.w))+` <small>${h('mate.letters',{n:[...m.w].length})}</small>`):'',m.first?cl('mate.first',E(m.first)):''].join('');
  const names=CARDS.map((c,i)=>[c.n,i,c.k]).filter(x=>x[1]!==U.me).sort((a,b)=>a[0].localeCompare(b[0],LANG));
  return [{m:0,r:2,st:'💞✨',h:`${PRE([t('mate.pre1'),t('mate.pre2')])}<div class="rv">${EMBLEM}</div><h2 class="rv">${h('mate.title')}</h2><div class="kick rv">${h('mate.sub')}</div>${CHR([t('mate.sent',{n:nf(m.sent)}),t('mate.got',{n:nf(m.got)})])}${TT('mate.tease',{},1)}`},
  {m:1,id:'mate',h:`${EMBLEM.replace('class="emblem"','class="emblem sm"')}${K('mate.clues')}<div class="clues">${clues}</div><div class="guess" data-stay>${PICK('mate',names,h('mate.pick'))}<button class="mini" data-guess>${h('mate.check')}</button></div><div class="verdict" aria-live="polite"></div><button class="mini wide" data-jump="deck">${h('mate.deck')}</button>${ON()}`}]}
 let wrong=0;
 function checkGuess(s){const v=s.querySelector('.pick').dataset.v,out=s.querySelector('.verdict');if(v==='')return;const i=+v,c=CARDS[i],m=U.mate;
  if(fnv(m.salt+':'+i)===m.key){out.innerHTML=`<div class="row2">${A(c.a,c.n,56)}<b>${h('mate.right',{name:c.n})}</b></div>`;MX(()=>Mx.quiz(true));return}
- wrong++;MX(()=>Mx.quiz(false));const same=[c.pk!=null&&part(c.pk)===m.part,c.ch===m.ch,c.ra===m.ra,c.p===m.p,m.e&&c.e===m.e,m.w&&c.w&&c.w[0]===m.w[0]&&[...c.w].length===[...m.w].length].filter(Boolean).length,total=4+(m.e?1:0)+(m.w?1:0);
+ wrong++;MX(()=>Mx.quiz(false));const same=[c.pk!=null&&part(c.pk)===m.part,m.ch&&c.ch===m.ch,c.ra===m.ra,c.p===m.p,m.e&&c.e===m.e,m.w&&c.w&&c.w[0]===m.w[0]&&[...c.w].length===[...m.w].length].filter(Boolean).length,total=3+(m.ch?1:0)+(m.e?1:0)+(m.w?1:0);
  out.textContent=t('mate.wrong',{name:c.n,n:same,total})+(wrong>=3&&!m.first?' '+t('mate.extra',{l:m.initial}):'')}
 
 /* ---- Den Party: compare yourself with a friend */
@@ -591,13 +592,9 @@ function muteSlides(){
 
  const o=[],me=CARDS[U.me],zero=[0,0,0,0,0,0];
  o.push({m:0,r:2,mq:E(String(SV(U.name)).toUpperCase()),st:'🦗🪴',h:`${PRE([t('me.pre'),SV(U.name)+'.',t('mute.who')])}<div class="rv">${A(U.avatar,U.name,150)}</div><div class="kick rv">${h('me.your',{title:S.title})}</div><h2 class="rv">${E(U.name)}</h2>${TT('mute.intro',{},1)}`});
- o.push({m:2,h:`<div class="kick rw">${h('count.warm')}</div><div class="hero" data-n="0" data-r="${E(JSON.stringify([1,2,3,4].map(i=>t('mute.c'+i))))}">0</div>${K('count.messages')}${TT('mute.count')}`});
- o.push({m:0,r:2,k:'proud',h:`${PRE([t('rank.pre',{name:S.name}),t('rank.is')])}<div class="kick rv">${h('rank.kick')}</div><div class="hero rv">#${U.rank}</div>${CHR([t(U.tied?'mute.tied':'mute.alone',{n:nf(U.tied)})])}${TT('mute.rank',{},1)}`});
- o.push({m:1,st:'📅',h:`${K('cal.kick_user')}${cal(U.cal)}${CH([t('cal.active',{n:0,span:nf(U.span)})])}${TT('mute.cal')}${ON()}`});
- o.push({m:1,st:'📏',h:`${K('talk.kick')}${H('talk.yours')}${bars(zero,[])}${AXL(WL())}${TT('mute.sizes')}`});
- o.push({m:2,st:'💬',h:`${K('myword.kick')}<div class="hero sm">…</div>${K('myword.times',{n:0})}${TT('mute.word')}`});
+ o.push({m:1,st:'🦗🪴',h:`<div class="hero sm">${h('mute.quiet.title')}</div>${TT('mute.quiet.sub',{},1)}`});
  if(U.mentioned)o.push({m:1,k:'wist',st:'📨',h:`${K('mute.mentions.kick')}<div class="hero" data-n="${U.mentioned}">0</div>${K('mute.mentions.unit')}${TT('mute.mentions.tease')}`});
- o.push(...presUserSlides(),...gameUserSlides());
+ o.push(...(U.ghost?[]:presUserSlides()),...gameUserSlides());
  o.push(deckSlide(U.me));
  o.push(...partySlide());
  o.push({m:0,r:2,st:'🪴✨',h:`${PRE([t('award.pre')])}<div class="kick rv">${h('mute.award.title')}</div><div class="bem rv">🪴</div>${CHR([t('mute.award.stat')])}${TT('mute.award.tease',{},1)}`});
@@ -610,14 +607,14 @@ function userSlides(){
  if(!U.msgs)return muteSlides();
  const LC=U.uh&&U.uh.length?myClock():null,UH=LC?LC.hours:U.hours,UC=LC?LC.cal:U.cal,NP=LC?LC.nightpct:U.nightpct,EP=LC?LC.earlypct:U.earlypct;
  if(LC&&CARDS[U.me])CARDS[U.me].pk=am(UH);  // your own card shows the peak hour in your time
- const o=[],miss=U.span-U.days,pn=Math.round((NP||0)+(EP||0)),R=U.rival,x=extraSlides(UC,UH);
+ const few=U.msgs<20,o=[],miss=U.span-U.days,pn=Math.round((NP||0)+(EP||0)),R=U.rival,x=extraSlides(UC,UH);
  o.push({m:0,r:2,mq:E(String(SV(U.name)).toUpperCase()),st:'🐾✨',h:`${PRE([t('me.pre'),SV(U.name)+'.',t('me.ohyou')])}<div class="rv">${A(U.avatar,U.name,150)}</div><div class="kick rv">${h('me.your',{title:S.title})}</div><h2 class="rv">${E(U.name)}</h2>${TT('me.tease',{},1)}`});
  o.push({m:1,h:GM('u',U.guess,t('guess.user'))});
  o.push({m:2,h:`<div class="kick rw">${h('count.warm')}</div><div class="hero" data-n="${U.msgs}" data-r="${E(JSON.stringify([1,2,3,4].map(i=>t('count.u'+i))))}">0</div>${K('count.messages')}<div class="tease" data-dyn="gU" data-t=""></div>`});
- o.push({m:0,r:2,k:'proud',h:`${PRE([t('rank.pre',{name:S.name}),t('rank.is')])}<div class="kick rv">${h('rank.kick')}</div><div class="hero rv">#${U.rank}</div>${CHR([t('rank.of',{n:nf(U.n)}),U.mult>=1.2?t('rank.mult',{n:U.mult}):t('rank.avg')])}${TT(U.rank==1?'rank.first':U.rank<=3?'rank.podium':U.rank<=10?'rank.ten':'rank.rest',{},1)}`});
+ o.push({m:0,r:2,k:'proud',h:`${PRE([t('rank.pre',{name:S.name}),t('rank.is')])}<div class="kick rv">${h('rank.kick')}</div><div class="hero rv">#${U.rank}</div>${CHR([t('rank.of',{n:nf(U.n)}),U.mult>=1.2?t('rank.mult',{n:U.mult}):U.mult>=.8?t('rank.avg'):U.mult>=.05?t('rank.mult',{n:U.mult}):t('rank.tiny')])}${TT(U.rank==1?'rank.first':U.rank<=3?'rank.podium':U.rank<=10?'rank.ten':'rank.rest',{},1)}`});
  const one=Math.round(100/U.share);
- o.push({m:1,h:`<div class="row2">${RING(U.share,U.share+'%')}<div>${K('share.kick')}<div style="font-size:clamp(30px,6vw,60px);font-weight:900;margin-top:calc(var(--vh)*1)">${h(U.share>=10?'share.onein':'share.slice',{n:one})}</div></div></div>${TT(U.share>=10?'share.tease_big':'share.tease_small',{n:one})}`});
- o.push({m:1,st:'⏱️',h:`${K('receipts.user')}${[['📈','receipts.shown',t('receipts.nmsgs',{n:F(U.perday)})],['⏱️','receipts.msg',U.mins>=1?t('receipts.clock',{n:F(U.mins)}):t('receipts.under')],['🏋️','receipts.vs',U.mult+'×']].map(([ic,a,b],k)=>TI(k,`<div class="rk">${ic}</div><b style="font-size:clamp(15px,2.8vw,22px)">${h(a)}</b><small style="font-size:clamp(14px,2.6vw,20px);color:#fff">${E(b)}</small>`)).join('')}${HINT()}${TT(U.perday>=50?'receipts.tease_heavy':'receipts.tease_light',{},'late')}`});
+ if(!few)o.push({m:1,h:`<div class="row2">${RING(U.share,U.share+'%')}<div>${K('share.kick')}<div style="font-size:clamp(30px,6vw,60px);font-weight:900;margin-top:calc(var(--vh)*1)">${h(U.share>=10?'share.onein':'share.slice',{n:one})}</div></div></div>${TT(U.share>=10?'share.tease_big':'share.tease_small',{n:one})}`});
+ o.push({m:1,st:'⏱️',h:`${K('receipts.user')}${[['📈','receipts.shown',t('receipts.nmsgs',{n:F(U.perday)})],['⏱️','receipts.msg',U.mins>=2880?t('receipts.clock_d',{n:F(U.mins/1440)}):U.mins>=180?t('receipts.clock_h',{n:F(U.mins/60)}):U.mins>=1?t('receipts.clock',{n:F(U.mins)}):t('receipts.under')],['🏋️','receipts.vs',U.mult+'×']].map(([ic,a,b],k)=>TI(k,`<div class="rk">${ic}</div><b style="font-size:clamp(15px,2.8vw,22px)">${h(a)}</b><small style="font-size:clamp(14px,2.6vw,20px);color:#fff">${E(b)}</small>`)).join('')}${HINT()}${TT(U.perday>=50?'receipts.tease_heavy':'receipts.tease_light',{},'late')}`});
  o.push(...x.joined);
  o.push({m:1,st:'📅🔥',h:`${K('days.kick')}<div class="hero" data-n="${U.days}">0</div>${K('days.of',{n:U.span})}${TT(miss<=0?'days.all':miss==1?'days.one':miss<=5?'days.few':U.days/U.span>.5?'days.most':'days.some',{n:miss})}`});
  o.push(calSlide(UC,'user'));
@@ -626,9 +623,9 @@ function userSlides(){
  o.push(...x.quiz);
  {const pk=am(UH);o.push({m:1,k:'late',st:'🕒',h:`${K('hours.kick')}<h2>${h('awake.one',{a:hr(pk)})}</h2>${bars(UH,[pk])}${AX()}${CH([t('hours.at',{h:hr(pk),n:nf(UH[pk])}),...(LC?[LC.label]:[])])}${TT('hours.tease_'+part(pk),{h:hr(pk)})}`})}
  o.push(...x.usual,...x.sit,...x.twin);
- o.push({m:0,r:2,k:'wist',st:'🌙🦉',h:`${PRE([t('night.pre'),'…',t(pn>=40?'night.ohno':'night.hm')])}<div class="kick rv">${h('night.kick')}</div><div class="hero rv">${pn}%</div><div class="seg rv"><div class="nar" style="width:${NP}%;background:var(--c1)">${E(hr(0)+'–'+hr(5))}</div><div class="nar" style="width:${EP}%;background:var(--c2)">${E(hr(5)+'–'+hr(9))}</div><div style="width:${100-pn}%;background:rgba(255,255,255,.18)">${h('night.rest')}</div></div><div class="phoneonly">${CHR([hr(0)+'–'+hr(5)+': '+NP+'%',hr(5)+'–'+hr(9)+': '+EP+'%'])}</div>${TT(pn>=40?'night.tease_high':pn>=15?'night.tease_mid':'night.tease_low',{},1)}`});
+ if(!few)o.push({m:0,r:2,k:'wist',st:'🌙🦉',h:`${PRE([t('night.pre'),'…',t(pn>=40?'night.ohno':'night.hm')])}<div class="kick rv">${h('night.kick')}</div><div class="hero rv">${pn}%</div><div class="seg rv"><div class="nar" style="width:${NP}%;background:var(--c1)">${E(hr(0)+'–'+hr(5))}</div><div class="nar" style="width:${EP}%;background:var(--c2)">${E(hr(5)+'–'+hr(9))}</div><div style="width:${100-pn}%;background:rgba(255,255,255,.18)">${h('night.rest')}</div></div><div class="phoneonly">${CHR([hr(0)+'–'+hr(5)+': '+NP+'%',hr(5)+'–'+hr(9)+': '+EP+'%'])}</div>${TT(pn>=40?'night.tease_high':pn>=15?'night.tease_mid':'night.tease_low',{},1)}`});
  o.push(...x.ch,...x.turf);
- if(U.word)o.push({m:2,st:'💬',mq:(U.word+' ').repeat(3),h:`${K('myword.kick')}<div class="hero sm">${E(U.word)}</div>${K('myword.times',{n:nf(U.wordn)})}${TT(U.wordshare>=20?'myword.tease_brand':'myword.tease_thing',{p:U.wordshare,w:U.word})}`});
+ if(U.word&&!few)o.push({m:2,st:'💬',mq:(U.word+' ').repeat(3),h:`${K('myword.kick')}<div class="hero sm">${E(U.word)}</div>${K('myword.times',{n:nf(U.wordn)})}${TT(U.wordshare>=20?'myword.tease_brand':'myword.tease_thing',{p:U.wordshare,w:U.word})}`});
  o.push(...x.words,...x.emoji,...x.mw,...x.said);
  const sh=U.wl[0]+U.wl[1];
  o.push({m:1,st:'📏',h:`${K('talk.kick')}${H('talk.yours')}${bars(U.wl,[am(U.wl)])}${AXL(WL())}${CH([t('talk.avg_user',{n:U.wpm})])}${TT(sh>=50?'talk.tease_short':'talk.tease_sentence',{p:sh})}`});
@@ -636,7 +633,7 @@ function userSlides(){
  o.push(...presUserSlides());
  if(U.reacts>0)o.push({m:1,h:`${K('reacts.kick')}<div class="hero" data-n="${U.reacts}">0</div>${CH([t('reacts.share',{p:U.reactshare})])}${TT(U.reactshare>=15?'reacts.tease_big':'reacts.tease_small',{name:U.name})}`});
  o.push(...gameUserSlides());
- if(R){const ok=R.ahead?1:0,v={name:R.name,me:nf(U.msgs),them:nf(R.msgs),hi:nf(Math.max(U.msgs,R.msgs)),lo:nf(Math.min(U.msgs,R.msgs)),gap:nf(R.gap),days:nf(R.days)};o.push({m:1,yes:t('rival.yes',v),no:t(R.ahead?'rival.no_you':'rival.no_them',v),h:`${K('quiz.kick')}${H('rival.quiz',v)}<div class="opts"><button class="opt" data-ok="${ok}">${A(U.avatar,U.name,40)}${h('ui.you')}</button><button class="opt" data-ok="${1-ok}">${A(R.avatar,R.name,40)}${E(R.name)}</button></div>${TT('rival.quiz_tease')}`});
+ if(R&&!few&&R.days<=180){const ok=R.ahead?1:0,v={name:R.name,me:nf(U.msgs),them:nf(R.msgs),hi:nf(Math.max(U.msgs,R.msgs)),lo:nf(Math.min(U.msgs,R.msgs)),gap:nf(R.gap),days:nf(R.days)};o.push({m:1,yes:t('rival.yes',v),no:t(R.ahead?'rival.no_you':'rival.no_them',v),h:`${K('quiz.kick')}${H('rival.quiz',v)}<div class="opts"><button class="opt" data-ok="${ok}">${A(U.avatar,U.name,40)}${h('ui.you')}</button><button class="opt" data-ok="${1-ok}">${A(R.avatar,R.name,40)}${E(R.name)}</button></div>${TT('rival.quiz_tease')}`});
   o.push({m:1,st:'🥊',h:`${K('rival.kick')}<h2>${E(U.name)} vs ${E(R.name)}</h2>${HB(U.name,U.msgs,Math.max(U.msgs,R.msgs),0)}${HB(R.name,R.msgs,Math.max(U.msgs,R.msgs),1)}${CH([t('rival.apart',v),t(R.ahead?'rival.they_need':'rival.you_need',v)])}${TT(R.ahead?'rival.tease_ahead':'rival.tease_behind',v)}`})}
  o.push(...x.start,...x.summon,...x.cast,...x.fame);
  o.push(...mateSlides());

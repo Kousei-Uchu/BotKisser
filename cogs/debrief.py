@@ -165,13 +165,14 @@ class Debrief(commands.Cog):
                  render_only="Rebuild pages from the DB only; no Discord crawl (default: no)",
                  year="Debrief year (default: configured/current year)",
                  rescan_days="Re-read this many recent days during crawl to catch late reactions/edits (default: 7)",
+                 review="Before rendering, review sensitive channels and each stat's words in your DMs (default: no)",
                  help="Show usage help instead of rendering")
     @ac.guild_only()
     @ac.default_permissions(administrator=True)
     @ac.checks.has_permissions(administrator=True)
     async def debrief_render(self, i: discord.Interaction, publish: bool = True, deploy_site: bool = True,
                              render_only: bool = False, year: int | None = None, rescan_days: int | None = None,
-                             help: bool = False):
+                             review: bool = False, help: bool = False):
         if help:
             msg = (
                 "**/debrief_render guide**\n"
@@ -182,10 +183,13 @@ class Debrief(commands.Cog):
                 "• `year:2026` — set debrief year.\n"
                 "• `publish:false` — skip staging to arcade store.\n"
                 "• `deploy_site:false` — skip Vercel deploy (still renders/stages unless publish is false).\n"
+                "• `review:true` — before rendering, walk through the sensitive-channel list and the words each stat "
+                "would show (DMs); tick any that must not be used. Choices are saved for every later render.\n"
                 "Examples:\n"
                 "• Fresh full-year crawl+render: `/debrief_render rescan_days:366`\n"
                 "• Re-scan last 7 days (default) + render: `/debrief_render`\n"
-                "• Re-render only (no crawl): `/debrief_render render_only:true`"
+                "• Re-render only (no crawl): `/debrief_render render_only:true`\n"
+                "• Re-render after reviewing words/channels: `/debrief_render render_only:true review:true`"
             )
             await i.response.send_message(msg, ephemeral=True)
             return
@@ -198,7 +202,8 @@ class Debrief(commands.Cog):
         await i.response.defer(ephemeral=True, thinking=True)
         try:
             result = await self._run_render(publish=publish, deploy_site=deploy_site, render_only=render_only,
-                                            year=year, rescan_days=rescan_days)
+                                            year=year, rescan_days=rescan_days,
+                                            review_hook=self._review_hook(i) if review else None)
         except Exception as e:
             log.exception("Debrief render failed")
             await i.followup.send(f"Debrief render failed: {e}", ephemeral=True)
@@ -219,16 +224,25 @@ class Debrief(commands.Cog):
         await i.followup.send(msg, ephemeral=True)
 
     async def _run_render(self, *, publish: bool = True, deploy_site: bool = False, scheduled: bool = False,
-                          render_only: bool = False, year: int | None = None, rescan_days: int | None = None) -> dict:
+                          render_only: bool = False, year: int | None = None, rescan_days: int | None = None,
+                          review_hook=None) -> dict:
         async with self._render_lock:
             log.info("Debrief render starting (scheduled=%s publish=%s deploy_site=%s render_only=%s year=%s rescan_days=%s)",
                      scheduled, publish, deploy_site, render_only, year, rescan_days)
             from utils.den_debrief.runner import render_debrief
 
             result = await render_debrief(self.bot, render_only=render_only, publish=publish, deploy_site=deploy_site,
-                                          year=year, rescan_days=rescan_days)
+                                          year=year, rescan_days=rescan_days, review_hook=review_hook)
             log.info("Debrief render finished: %s", {k: v for k, v in result.items() if k != "deploy_output"})
             return result
+
+    @staticmethod
+    def _review_hook(i: discord.Interaction):
+        """Hook that runs the review walkthrough in the admin's DMs (see utils/den_debrief/review_discord.py)."""
+        from utils.den_debrief.runner import _ensure_import_path
+        _ensure_import_path()
+        from utils.den_debrief.review_discord import make_hook  # type: ignore
+        return make_hook(i)
 
     def _next_run(self, now: datetime) -> datetime | None:
         last = _last_scheduled_run()

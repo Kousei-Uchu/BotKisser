@@ -14,6 +14,7 @@ Files (keep them together in one folder)
   den_debrief_strings.json   every line of copy, plus the gentle and spicy variants
   den_botlogs.py             the bot's levels, fireboard and log channels (level, edit, join/leave and fireboard slides)
   den_words.py               which words are interesting enough to show (tune with den_words.json; see --word-report)
+  den_review.py              sensitive channels and per-stat disallowed words (see --review)
   den_debrief_snapshot.py    copies and formats the bot's analytics.db (Pi, network drive or local copy)
   presence_metrics.py        turns that formatted database into the presence and games slides
   den_tz.py                  works out each person's own timezone (see --tz-file)
@@ -190,6 +191,7 @@ def print(*args, sep=" ", end="\n", file=None, flush=True):  # noqa: A001
 
 # ---------------------------------------------------------------- word rules
 from den_words import STOP, boring  # noqa: E402  (what counts as a boring word; tune in den_words.json)
+import den_review  # noqa: E402  (sensitive channels and per-stat disallowed words; see --review)
 
 # Who gets a favourite ("signature") word. A word qualifies if it is used 10+ times and is at least a sliver of
 # the server's use of it (so "love", which everyone says, can't win), or, for quiet people, if it is used 3+ times
@@ -1514,10 +1516,10 @@ def load_members(db):
     return members, present
 
 
-def top_fame(db, present, limit, where="", args=()):
-    """The most-reacted messages by people who are still here."""
-    rows = db.execute(f"SELECT id,author_id,n,text,kind,media,media_src FROM fame {where} ORDER BY n DESC", args)
-    return [r for r in rows if present(r[1])][:limit]
+def top_fame(db, present, limit, where="", args=(), skip=frozenset()):
+    """The most-reacted messages by people who are still here. `skip` = channel ids never quoted (sensitive ones)."""
+    rows = db.execute(f"SELECT id,author_id,n,text,kind,media,media_src,channel_id FROM fame {where} ORDER BY n DESC", args)
+    return [r[:7] for r in rows if present(r[1]) and r[7] not in skip][:limit]
 
 
 # ---------------------------------------------------------------- stats
@@ -1665,6 +1667,26 @@ def compute(db, args):
             name = chname[parent][0]
         return clean_channel(name)
 
+    # Sensitive (venting etc.) channels: their messages count for every number, but they are never named as
+    # someone's channel, never quoted, and words typed there never become a member's own word. See den_review.py.
+    REV = den_review.load(args, args.db)
+    sens_ids = REV.sensitive_ids([(cid, n, par) for cid, (n, par) in chname.items()])
+    sens_labels = {chan_label(c) for c in sens_ids}
+    if sens_ids:
+        print("Sensitive channels (never shown as a top channel; no personal words from them): "
+              + ", ".join(sorted(sens_labels)) + ".")
+    db.execute("CREATE TEMP TABLE IF NOT EXISTS _sens(id INTEGER PRIMARY KEY)")
+    db.execute("DELETE FROM _sens")
+    db.executemany("INSERT INTO _sens VALUES(?)", [(i,) for i in sens_ids])
+    NS = "channel_id NOT IN (SELECT id FROM _sens)"  # SQL: leave sensitive channels out of personal word stats
+
+    def pub(counter):
+        """A channel-name counter without the sensitive channels (for anything that names a channel)."""
+        return Counter({c: n for c, n in counter.items() if c not in sens_labels})
+
+    def chan_label_pub(cid):
+        return chan_label(-1) if cid in sens_ids else chan_label(cid)
+
     def avatar_of(uid):
         u = users.get(uid) or {}
         f = u.get("file")
@@ -1675,6 +1697,8 @@ def compute(db, args):
     def name_of(uid):
         return clean_name((users.get(uid) or {}).get("name"))
 
+    _d_first = date(year, 1, 1).toordinal()
+    _d_last = _d_first + span - 1
     P = defaultdict(lambda: dict(msgs=0, days=set(), night=0, early=0, wl=[0] * 6, wsum=0, wcnt=0, reacts=0,
                                  replies=0, files=0, links=0, gifs=0, emoji=0, starters=0,
                                  hours=[0] * 24, first={}, chans=Counter(), uh=Counter()))
@@ -1692,6 +1716,7 @@ def compute(db, args):
         total += 1
         p["msgs"] += 1
         o = lt.toordinal()
+        o = min(max(o, _d_first), _d_last)  # a member behind the server's timezone sees 1 Jan as 31 Dec: keep it in the year
         p["days"].add(o)
         p["hours"][h] += 1
         p["chans"][chan_label(cid)] += 1
@@ -1756,11 +1781,12 @@ def compute(db, args):
         p["short"] = pct(p["wl"][0] + p["wl"][1], wl)
 
     # signature words: lift over the server, so "twt" beats "the"
-    srv_words = dict(db.execute("SELECT word, SUM(n) FROM words WHERE NOT boring(word) GROUP BY word"))
+    # (words typed in sensitive channels are left out of both sides, so a member's share can never be skewed by them)
+    srv_words = dict(db.execute(f"SELECT word, SUM(n) FROM words WHERE NOT boring(word) AND {NS} GROUP BY word"))
     cand = defaultdict(list)
-    for uid, w, n in db.execute("SELECT user_id, word, SUM(n) FROM words WHERE NOT boring(word) GROUP BY user_id, word HAVING SUM(n)>=?",
+    for uid, w, n in db.execute(f"SELECT user_id, word, SUM(n) FROM words WHERE NOT boring(word) AND {NS} GROUP BY user_id, word HAVING SUM(n)>=?",
                                 (SIG_QUIET_USES,)):
-        if uid in P and sig_ok(n, n / srv_words[w]):
+        if uid in P and REV.ok("signature", w, uid) and sig_ok(n, n / srv_words[w]):
             cand[uid].append((n * (n / srv_words[w]), w, n, n / srv_words[w]))
     sig, used = {}, set()
     for uid in ids:  # biggest chatters pick first so everyone gets a different word
@@ -1837,17 +1863,19 @@ def compute(db, args):
     umw, udw = defaultdict(Counter), defaultdict(Counter)  # (user, month) and (user, day) -> words
     pairs = Counter()  # (who replied, who they replied to) -> times
     if ready:
-        for hour, uid, w, n in db.execute("SELECT day,user_id,word,n FROM hwords WHERE NOT boring(word)"):
+        for hour, uid, w, n, wcid in db.execute("SELECT day,user_id,word,n,channel_id FROM hwords WHERE NOT boring(word)"):
             o = to_local(hour)
             d = date.fromordinal(o)
             if d.year != year:
                 continue
-            mwords[d.month][w] += n
-            umw[(uid, d.month)][w] += n
-            udw[(uid, datetime.strptime(hour, '%Y-%m-%dT%H').replace(tzinfo=timezone.utc).astimezone(tz_of(uid)).toordinal())][w] += n
+            mwords[d.month][w] += n          # server-wide stats keep every channel
             musers[(d.month, w)].add(uid)
             if o == busy_o:
                 loudwords[w] += n
+            if wcid in sens_ids:             # ...but a member's own words never come from a sensitive channel
+                continue
+            umw[(uid, d.month)][w] += n
+            udw[(uid, datetime.strptime(hour, '%Y-%m-%dT%H').replace(tzinfo=timezone.utc).astimezone(tz_of(uid)).toordinal())][w] += n
         for a, b, n in db.execute(
                 "SELECT m.author_id, COALESCE(m.reply_uid, t.author_id) AS who, COUNT(*) FROM messages m "
                 "LEFT JOIN messages t ON t.id=m.reply_msg WHERE m.reply=1 AND m.ts>=? AND m.ts<? GROUP BY 1,2",
@@ -1862,7 +1890,8 @@ def compute(db, args):
     monthwords, taken = [], set()
     for m in sorted(mwords):
         ranked = sorted(((n * n / yearwords[w], n, w) for w, n in mwords[m].items()
-                         if n >= 5 and len(musers[(m, w)]) >= 3 and w not in taken), reverse=True)
+                         if n >= 5 and len(musers[(m, w)]) >= 3 and w not in taken
+                         and REV.ok("month_words", w)), reverse=True)
         if ranked:
             monthwords.append([m, ranked[0][2], ranked[0][1]])
             taken.add(ranked[0][2])
@@ -1887,8 +1916,9 @@ def compute(db, args):
         n_day = sum(loud_who.values()) or 1
         busiest["talkers"] = [dict(name=name_of(u), avatar=avatar_of(u), n=n) for u, n in
                               [x for x in loud_who.most_common() if present(x[0])][:3]]
-        busiest["words"] = [[w, n] for w, n in loudwords.most_common(6)]
-        busiest["channel"] = [[c, round(n * 100 / n_day)] for c, n in loud_ch.most_common(1)][0] if loud_ch else None
+        busiest["words"] = [[w, n] for w, n in loudwords.most_common() if REV.ok("day_words", w)][:6]
+        loud_pub = pub(loud_ch)
+        busiest["channel"] = [[c, round(n * 100 / n_day)] for c, n in loud_pub.most_common(1)][0] if loud_pub else None
 
     duo_total = Counter()
     for (a, b), n in pairs.items():
@@ -1907,10 +1937,10 @@ def compute(db, args):
             fav[uid] = ((n, key), emoji_ref(key, url))
     party_words = defaultdict(list)  # only words 3+ people use, so nothing unique to one person leaks
     for uid, w, n in db.execute(
-            "SELECT user_id,word,SUM(n) s FROM words WHERE NOT boring(word) AND word IN "
-            "(SELECT word FROM words GROUP BY word HAVING COUNT(DISTINCT user_id)>=3) "
+            f"SELECT user_id,word,SUM(n) s FROM words WHERE NOT boring(word) AND {NS} AND word IN "
+            f"(SELECT word FROM words WHERE {NS} GROUP BY word HAVING COUNT(DISTINCT user_id)>=3) "
             "GROUP BY user_id,word HAVING s>=3 ORDER BY s DESC, word"):
-        if len(party_words[uid]) < 40:
+        if len(party_words[uid]) < 40 and REV.ok("user_words", w, uid):
             party_words[uid].append(w)
 
     def rarity_of(r):
@@ -1926,7 +1956,7 @@ def compute(db, args):
         cards.append(dict(
             n=name_of(uid), a=avatar_of(uid), k=rank[uid], ra=rarity_of(rank[uid]), p=persona(p, rank[uid], n_chat),
             m=p["msgs"], re=p["reacts"], d=len(p["days"]), w=sig[uid][0] if uid in sig else None,
-            ch=p["chans"].most_common(1)[0][0], pk=p["hours"].index(max(p["hours"])),
+            ch=(pub(p["chans"]).most_common(1) or [(None, 0)])[0][0], pk=p["hours"].index(max(p["hours"])),
             e=e[0][1] if e else None, eu=e[1] if e else None, fm=(firsts[len(firsts) // 2] + DAY_STARTS) % 1440, v=party_words[uid]))
 
     for uid in quiet:
@@ -1961,19 +1991,21 @@ def compute(db, args):
             if pu["games"]["top"]:
                 c["gm"] = pu["games"]["top"][0]["name"]
 
-    wordsrows = db.execute("SELECT word, SUM(n) n FROM words WHERE NOT boring(word) GROUP BY word HAVING COUNT(DISTINCT user_id)>=5 "
-                           "ORDER BY n DESC LIMIT 5").fetchall()
+    wordsrows = [r for r in db.execute(
+        "SELECT word, SUM(n) n FROM words WHERE NOT boring(word) GROUP BY word HAVING COUNT(DISTINCT user_id)>=5 "
+        "ORDER BY n DESC LIMIT 80") if REV.ok("server_words", r[0])][:5]
     emojirows = db.execute("SELECT key, SUM(n) n, MAX(url) FROM emoji GROUP BY key ORDER BY n DESC LIMIT 5").fetchall()
     remojirows = db.execute("SELECT key, SUM(n) n, MAX(url) FROM react_emoji GROUP BY key ORDER BY n DESC LIMIT 5").fetchall()
     gifrows = [(d.split(".")[0], n) for d, n in db.execute(
         "SELECT domain, SUM(n) FROM domains WHERE domain IN (%s) GROUP BY domain ORDER BY 2 DESC" %
         ",".join("?" * len(GIF_DOMAINS)), tuple(GIF_DOMAINS))]
     try:
-        gifkw = [[w, n] for w, n in db.execute("SELECT word, SUM(n) n FROM gifwords GROUP BY word ORDER BY n DESC LIMIT 5")]
+        gifkw = [[w, n] for w, n in db.execute("SELECT word, SUM(n) n FROM gifwords GROUP BY word ORDER BY n DESC LIMIT 40")
+                 if REV.ok("gif_words", w)][:5]
     except sqlite3.OperationalError:
         gifkw = []
     fame = []
-    for fid, uid, n, text, kind, media, _ in top_fame(db, present, 3, "WHERE ts>=? AND ts<?", (start, end)):
+    for fid, uid, n, text, kind, media, _ in top_fame(db, present, 3, "WHERE ts>=? AND ts<?", (start, end), skip=sens_ids):
         fame.append(dict(name=name_of(uid), avatar=avatar_of(uid), n=n,
                          kind=kind if kind in ("gif", "image") else "text",
                          text="" if args.no_quotes else (text or ""),
@@ -1989,7 +2021,7 @@ def compute(db, args):
         top=top, top2share=top2, top5share=top5, wl=[round(x * 100 / (sum(wl_all) or 1)) for x in wl_all],
         wpm=round(wsum / wcnt, 1) if wcnt else 0, busiest=busiest, months=months, hl=hl,
         weekdays=wdays, hours=hours,
-        channels=[dict(name=n, pct=round(c * 100 / total, 1)) for n, c in chcount.most_common(5)] if total else [],
+        channels=[dict(name=n, pct=round(c * 100 / total, 1)) for n, c in pub(chcount).most_common(5)] if total else [],
         words=[[w, n] for w, n in wordsrows], emoji=[[k, n, emoji_ref(k, u)] for k, n, u in emojirows],
         remojis=[[k, n, emoji_ref(k, u)] for k, n, u in remojirows],
         gifs=[[l, n] for l, n in gifrows], gif_total=sum(n for _, n in gifrows), gifkw=gifkw,
@@ -2013,7 +2045,7 @@ def compute(db, args):
     botx = {"server": {}, "users": {}}
     if botlogs and not args.no_botlogs:
         try:
-            botx = botlogs.build(db, year, tz, present, name_of, avatar_of, chan_label, welcome=ready)
+            botx = botlogs.build(db, year, tz, present, name_of, avatar_of, chan_label_pub, welcome=ready)
         except Exception as e:  # noqa: BLE001
             print(f"Level, edit, join and fireboard slides skipped: {e!r}")
         S.update(botx["server"])
@@ -2023,7 +2055,7 @@ def compute(db, args):
 
     mine = defaultdict(Counter)
     for ts, uid in stamps:
-        mine[uid][datetime.fromtimestamp(ts, tz_of(uid)).date().toordinal()] += 1
+        mine[uid][min(max(datetime.fromtimestamp(ts, tz_of(uid)).date().toordinal(), _d_first), _d_last)] += 1
 
     def soulmate(uid):
         """The person this one goes back and forth with most, described only by clues."""
@@ -2056,9 +2088,9 @@ def compute(db, args):
 
     # ----- the extra personal slides
     mate_ids, own_words, own_emoji = {}, defaultdict(list), defaultdict(list)
-    for uid, w, n in db.execute("SELECT user_id,word,SUM(n) s FROM words WHERE NOT boring(word) "
+    for uid, w, n in db.execute(f"SELECT user_id,word,SUM(n) s FROM words WHERE NOT boring(word) AND {NS} "
                                 "GROUP BY user_id,word ORDER BY s DESC, word"):
-        if len(own_words[uid]) < 5:
+        if len(own_words[uid]) < 5 and REV.ok("user_words", w, uid):
             own_words[uid].append([w, n])
     for uid, k, n, url in db.execute("SELECT user_id,key,SUM(n) s,MAX(url) FROM emoji GROUP BY user_id,key ORDER BY s DESC, key"):
         if len(own_emoji[uid]) < 5:
@@ -2076,19 +2108,20 @@ def compute(db, args):
 
     def extras(uid):
         p, x = P[uid], {}
-        x["ch"] = [[c, round(n * 100 / p["msgs"], 1)] for c, n in p["chans"].most_common(5)]
+        x["ch"] = [[c, round(n * 100 / p["msgs"], 1)] for c, n in pub(p["chans"]).most_common(5)]
         x["words"], x["emoji"] = own_words[uid], own_emoji[uid]
         x["fame"] = [dict(n=n, kind=kind if kind in ("gif", "image") else "text",
                           text="" if args.no_quotes else (text or ""),
                           media=media if media and (args.out / media).exists() else None)
                      for _, _, n, text, kind, media, _ in
-                     top_fame(db, present, 3, "WHERE author_id=? AND ts>=? AND ts<?", (uid, start, end))]
+                     top_fame(db, present, 3, "WHERE author_id=? AND ts>=? AND ts<?", (uid, start, end), skip=sens_ids)]
         x["mw"] = []
         year_w = Counter()
         for m in range(1, 13):
             year_w.update(umw.get((uid, m), {}))
         for m in range(1, 13):
-            best = max(((n * n / year_w[w], n, w) for w, n in umw.get((uid, m), {}).items() if n >= 3), default=None)
+            best = max(((n * n / year_w[w], n, w) for w, n in umw.get((uid, m), {}).items()
+                        if n >= 3 and REV.ok("month_words", w, uid)), default=None)
             if best:
                 x["mw"].append([m, best[2], best[1]])
         o, n = max(mine[uid].items(), key=lambda kv: kv[1])
@@ -2098,7 +2131,9 @@ def compute(db, args):
         top_ch = Counter()
         for cid, c in where:
             top_ch[chan_label(cid)] += c
-        x["loud"] = dict(date=date.fromordinal(o).isoformat(), n=n, words=udw[(uid, o)].most_common(5),
+        top_ch = pub(top_ch)
+        x["loud"] = dict(date=date.fromordinal(o).isoformat(), n=n,
+                         words=[kv for kv in udw[(uid, o)].most_common() if REV.ok("day_words", kv[0], uid)][:5],
                          ch=top_ch.most_common(1)[0][0] if top_ch else None)
         x["said"], x["starters"], x["mentioned"] = p["wsum"], p["starters"], mentioned[uid]
         firsts = sorted(p["first"].values())
@@ -2129,7 +2164,7 @@ def compute(db, args):
                         if o not in (uid, mate) and P[o]["msgs"] >= 100), default=None)
             if twin:
                 x["twin"] = dict(name=name_of(twin[2]), avatar=avatar_of(twin[2]), pct=round(twin[0] * 100))
-        turf = max(((n / chcount[c], n, c) for c, n in p["chans"].items() if n >= 20 and chcount[c] >= 100),
+        turf = max(((n / chcount[c], n, c) for c, n in pub(p["chans"]).items() if n >= 20 and chcount[c] >= 100),
                    default=None)
         if turf:
             x["turf"] = dict(ch=turf[2], pct=round(turf[0] * 100), n=turf[1])
@@ -2267,7 +2302,21 @@ def data_uri(path):
     if not path.is_file():
         return None
     kind = {"jpg": "jpeg"}.get(path.suffix[1:], path.suffix[1:])
-    return f"data:image/{kind};base64," + base64.b64encode(path.read_bytes()).decode()
+    raw = path.read_bytes()
+    if len(raw) > 80_000:  # big (usually animated) avatars: the share card only needs a small still
+        try:
+            import io
+            from PIL import Image
+            im = Image.open(io.BytesIO(raw))
+            im.seek(0)
+            im = im.convert("RGBA")
+            im.thumbnail((256, 256))
+            buf = io.BytesIO()
+            im.save(buf, "PNG", optimize=True)
+            kind, raw = "png", buf.getvalue()
+        except Exception:  # noqa: BLE001
+            pass
+    return f"data:image/{kind};base64," + base64.b64encode(raw).decode()
 
 
 # ---------------------------------------------------------------- rendering
@@ -2360,7 +2409,7 @@ def render(db, args):
 
 
 # ---------------------------------------------------------------- main
-async def run_for_guild(guild, args, *, strings_ready=False, offload_render=False):
+async def run_for_guild(guild, args, *, strings_ready=False, offload_render=False, review_hook=None):
     """Crawl + render using an already-connected guild (no new Discord client).
 
     Used by the Botkisser integration so the debrief runs inside the existing bot
@@ -2387,6 +2436,9 @@ async def run_for_guild(guild, args, *, strings_ready=False, offload_render=Fals
             gem = [(f":{e.name}:", e.id, e.animated) for e in guild.emojis]
             await asyncio.to_thread(fetch_assets, db, args.out, args, gem)
             print(f"Crawl finished in {time.time() - t0:.0f}s.", flush=True)
+        if review_hook is not None:  # e.g. the /debrief_render review:true walkthrough in Discord
+            if await review_hook(db, args) is False:
+                return False
         if offload_render:
             await asyncio.to_thread(render, db, args)
         else:
@@ -2477,6 +2529,11 @@ def parse_args(argv=None):
                     help="check whether the bot's XP was earned this year or carried over, then exit")
     ap.add_argument("--word-people", type=int, default=0, metavar="N",
                     help="with --word-report: only the N biggest chatters' favourite words (default: everyone)")
+    ap.add_argument("--review", action="store_true",
+                    help="before rendering, walk through the sensitive-channel list and the words each stat would show, "
+                         "and mark any that must not be used (saved in the review file; see den_review.py)")
+    ap.add_argument("--review-file", type=Path, default=None,
+                    help="where the review choices live (default: den_review.json next to the database, or DEN_REVIEW_FILE)")
     ap.add_argument("--word-report", action="store_true",
                     help="print the words the slides would show and the ones the filter hides (tune: den_words.json), then exit")
     a = ap.parse_args(argv)
@@ -2491,7 +2548,7 @@ def parse_args(argv=None):
     return a
 
 
-def word_report(db, show=100, cut=60, people=0):
+def word_report(db, show=100, cut=60, people=0, rev=None):
     """What the word slides would show, and what the filter is hiding. Tune with den_words.json."""
     rows = db.execute("SELECT word, SUM(n), COUNT(DISTINCT user_id) FROM words GROUP BY word ORDER BY 2 DESC LIMIT 2000").fetchall()
     kept = [r for r in rows if not boring(r[0])][:show]
@@ -2503,19 +2560,22 @@ def word_report(db, show=100, cut=60, people=0):
     cols(kept)
     print(f"\nHIDDEN: the {len(gone)} most-used words the filter cut. Something fun in here? Add it to \"keep\".")
     cols(gone)
-    people_words(db, top=people)
+    people_words(db, top=people, rev=rev)
     print()
 
 
-def people_words(db, top=12, alts=3):
+def people_words(db, top=12, alts=3, rev=None):
     """Each current member's signature word as the pages will pick it (biggest chatters choose first, nobody
     shares a word), plus the next best few. Only people who may be named appear; check the picks for boring words."""
     present = load_members(db)[1]
-    srv = dict(db.execute("SELECT word, SUM(n) FROM words WHERE NOT boring(word) GROUP BY word"))
+    rev = rev or den_review.Review()
+    sens = rev.sensitive_ids(db.execute("SELECT id, name, parent_id FROM channels").fetchall())
+    ns = "channel_id NOT IN (%s)" % (",".join(str(int(i)) for i in sens) or "NULL")  # same rule as the pages
+    srv = dict(db.execute(f"SELECT word, SUM(n) FROM words WHERE NOT boring(word) AND {ns} GROUP BY word"))
     cand = defaultdict(list)
-    for uid, w, n in db.execute("SELECT user_id, word, SUM(n) FROM words WHERE NOT boring(word) "
+    for uid, w, n in db.execute(f"SELECT user_id, word, SUM(n) FROM words WHERE NOT boring(word) AND {ns} "
                                 "GROUP BY user_id, word HAVING SUM(n)>=?", (SIG_QUIET_USES,)):
-        if sig_ok(n, n / srv[w]):
+        if rev.ok("signature", w, uid) and sig_ok(n, n / srv[w]):
             cand[uid].append((n * (n / srv[w]), w, n, n / srv[w]))
     names = {r[0]: clean_name(r[1]) for r in db.execute("SELECT id, name FROM users")}
     order = [r[0] for r in db.execute("SELECT author_id, COUNT(*) c FROM messages GROUP BY author_id ORDER BY c DESC")
@@ -2536,6 +2596,38 @@ def people_words(db, top=12, alts=3):
             print(f"  {name[:22]:<22} (no word that is really theirs)")
 
 
+def _year_bounds(db, args):
+    tz = ZoneInfo(args.tz)
+    year = int(meta_get(db, "year", args.year))
+    return int(datetime(year, 1, 1, tzinfo=tz).timestamp()), int(datetime(year + 1, 1, 1, tzinfo=tz).timestamp())
+
+
+def review_channels(db, args):
+    """Step 1 of --review: (rules, the channel list to mark)."""
+    rev = den_review.load(args, args.db)
+    return rev, den_review.channel_section(db, rev, *_year_bounds(db, args))
+
+
+def review_words(db, args, rev):
+    """Step 2 of --review: runs the numbers under the rules saved so far and lists what each stat would show."""
+    S, U = compute(db, args)
+    return den_review.word_sections(S, U, rev)
+
+
+def review_cli(db, args, inp=input):
+    """Terminal version of --review. Returns False if the person chose not to go on to render."""
+    print("\n== Review ==  Your choices are saved in " + str(den_review.load(args, args.db).path) + ".")
+    rev, ch = review_channels(db, args)
+    den_review.run_cli([ch], rev, inp=inp)
+    print("\nWorking out what each stat would show (this takes a minute)...")
+    secs = review_words(db, args, rev)
+    den_review.run_cli(secs, rev, inp=inp)
+    try:
+        return inp("\nRender now with these choices? [Y/n] ").strip().lower() not in ("n", "no")
+    except EOFError:
+        return True
+
+
 def main(argv=None):
     args = parse_args(argv)
     if args.xp_check:
@@ -2548,7 +2640,7 @@ def main(argv=None):
         return
     if args.word_report:
         db = open_db(args.db)
-        word_report(db, people=args.word_people)
+        word_report(db, people=args.word_people, rev=den_review.load(args, args.db))
         db.close()
         return
     args.out.mkdir(parents=True, exist_ok=True)
@@ -2596,6 +2688,9 @@ def main(argv=None):
             db.close()
             return
         print(f"Crawl finished in {time.time() - t0:.0f}s.", flush=True)
+    if args.review and not review_cli(db, args):
+        db.close()
+        return
     render(db, args)
     db.close()
 
