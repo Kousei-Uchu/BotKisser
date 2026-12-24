@@ -145,7 +145,7 @@ function nz(t,d,v,ty,f,to,o){o=o||{};
   if(o.pan!=null){const p=C.createStereoPanner();p.pan.value=o.pan;gn.connect(p);p.connect(to)}else gn.connect(to);
   s.start(t,R()*1.4);s.stop(t+d+.08);return {s,gn};
 }
-function kick(t,v,soft){
+function kick(t,v,soft){if(S.vis)S.vis('kick',t,v,0);
   const o=C.createOscillator(),gn=C.createGain();
   o.frequency.setValueAtTime(soft?100:172,t);o.frequency.exponentialRampToValueAtTime(soft?50:46,t+(soft?.09:.12));
   gn.gain.setValueAtTime(.0001,t);gn.gain.linearRampToValueAtTime(v,t+.003);gn.gain.exponentialRampToValueAtTime(.0001,t+(soft?.2:.34));
@@ -156,20 +156,20 @@ function kick(t,v,soft){
 function duck(t,d){const a=1-d;padD.gain.setTargetAtTime(a,t,.004);padD.gain.setTargetAtTime(1,t+.03,.09);arpD.gain.setTargetAtTime(1-d*.5,t,.004);arpD.gain.setTargetAtTime(1,t+.03,.07)}
 const hat=(t,v,open)=>nz(t,open?.17:.045,v*1.9,'highpass',7200,drumBus,{pan:(R()-.5)*.4});
 const shk=(t,v)=>nz(t,.06,v*1.8,'bandpass',5200,drumBus,{q:1.1,att:.012,pan:(R()-.5)*.6});
-function clap(t,v){v*=1.5;[0,.011,.022].forEach((d,i)=>nz(t+d,i<2?.03:.15,v*(i<2?.6:1),'bandpass',1500,drumBus,{q:.9}));
+function clap(t,v){if(S.vis)S.vis('snare',t,v*3,0);v*=1.5;[0,.011,.022].forEach((d,i)=>nz(t+d,i<2?.03:.15,v*(i<2?.6:1),'bandpass',1500,drumBus,{q:.9}));
   const o=C.createOscillator(),gn=C.createGain();o.type='triangle';o.frequency.setValueAtTime(230,t);o.frequency.exponentialRampToValueAtTime(170,t+.08);gn.gain.setValueAtTime(.0001,t);gn.gain.linearRampToValueAtTime(v*.28,t+.003);gn.gain.exponentialRampToValueAtTime(.0001,t+.12);o.connect(gn);gn.connect(drumBus);o.start(t);o.stop(t+.15)}
 function tick(t,v,hz){const o=C.createOscillator(),gn=C.createGain();o.type='triangle';o.frequency.value=hz||1300;gn.gain.setValueAtTime(.0001,t);gn.gain.linearRampToValueAtTime(v,t+.001);gn.gain.exponentialRampToValueAtTime(.0001,t+.035);o.connect(gn);gn.connect(drumBus);o.start(t);o.stop(t+.06)}
-function tom(t,m,v){const o=C.createOscillator(),gn=C.createGain();o.frequency.setValueAtTime(mf(m+5),t);o.frequency.exponentialRampToValueAtTime(mf(m),t+.12);gn.gain.setValueAtTime(.0001,t);gn.gain.linearRampToValueAtTime(v,t+.004);gn.gain.exponentialRampToValueAtTime(.0001,t+.28);o.connect(gn);gn.connect(drumBus);o.start(t);o.stop(t+.32)}
+function tom(t,m,v){if(S.vis)S.vis('kick',t,v*2,0);const o=C.createOscillator(),gn=C.createGain();o.frequency.setValueAtTime(mf(m+5),t);o.frequency.exponentialRampToValueAtTime(mf(m),t+.12);gn.gain.setValueAtTime(.0001,t);gn.gain.linearRampToValueAtTime(v,t+.004);gn.gain.exponentialRampToValueAtTime(.0001,t+.28);o.connect(gn);gn.connect(drumBus);o.start(t);o.stop(t+.32)}
 const crash=(t,v,len)=>nz(t,len||2,v,'highpass',4800,fxBus,{att:.004,q:.5});
 function boom(t,m,v,len){const o=C.createOscillator(),gn=C.createGain();o.frequency.setValueAtTime(mf(m+7),t);o.frequency.exponentialRampToValueAtTime(mf(m),t+.3);gn.gain.setValueAtTime(.0001,t);gn.gain.linearRampToValueAtTime(v,t+.01);gn.gain.exponentialRampToValueAtTime(.0001,t+(len||1.5));o.connect(gn);gn.connect(kSat);o.start(t);o.stop(t+(len||1.5)+.1)}
-function pluck(t,m,v,pan,len){
+function pluck(t,m,v,pan,len){if(S.vis)S.vis('pluck',t,v*6,m);
   len=len||.24;const f=C.createBiquadFilter(),gn=C.createGain(),p=C.createStereoPanner();
   f.type='lowpass';f.Q.value=3;f.frequency.setValueAtTime(5200,t);f.frequency.exponentialRampToValueAtTime(900,t+len*.55);
   gn.gain.setValueAtTime(.0001,t);gn.gain.linearRampToValueAtTime(v,t+.004);gn.gain.exponentialRampToValueAtTime(.0001,t+len);
   p.pan.value=pan||0;f.connect(gn);gn.connect(p);p.connect(arpG);
   [-7,7].forEach(d=>{const o=C.createOscillator();o.type='sawtooth';o.frequency.value=mf(m);o.detune.value=d;o.connect(f);o.start(t);o.stop(t+len+.05)});
 }
-function bell(t,m,v,pan,len,to){
+function bell(t,m,v,pan,len,to){if(S.vis)S.vis('lead',t,v*4,m);
   len=len||.55;const f=mf(m),o=C.createOscillator(),o2=C.createOscillator(),g1=C.createGain(),g2=C.createGain(),p=C.createStereoPanner();
   o.frequency.value=f;o2.frequency.value=f*3.99;
   g1.gain.setValueAtTime(.0001,t);g1.gain.linearRampToValueAtTime(v,t+.004);g1.gain.exponentialRampToValueAtTime(.0001,t+len);
@@ -178,7 +178,7 @@ function bell(t,m,v,pan,len,to){
   o.start(t);o2.start(t);o.stop(t+len+.05);o2.stop(t+len*.2+.05);
 }
 /* two more voices for the list-reveal taps, so the same bell isn't heard on every list */
-function marimba(t,m,v,pan,len){
+function marimba(t,m,v,pan,len){if(S.vis)S.vis('lead',t,v*4,m);
   len=len||.4;const f=mf(m),o=C.createOscillator(),o2=C.createOscillator(),g1=C.createGain(),g2=C.createGain(),p=C.createStereoPanner();
   o.frequency.value=f;o2.frequency.value=f*4;
   g1.gain.setValueAtTime(.0001,t);g1.gain.linearRampToValueAtTime(v*1.15,t+.003);g1.gain.exponentialRampToValueAtTime(.0001,t+len);
@@ -186,7 +186,7 @@ function marimba(t,m,v,pan,len){
   p.pan.value=pan||0;o.connect(g1);o2.connect(g2);g1.connect(p);g2.connect(p);p.connect(belBus);
   o.start(t);o2.start(t);o.stop(t+len+.05);o2.stop(t+len*.15+.05);
 }
-function glass(t,m,v,pan,len){
+function glass(t,m,v,pan,len){if(S.vis)S.vis('lead',t,v*4,m);
   len=len||.8;const f=mf(m),o=C.createOscillator(),o2=C.createOscillator(),g1=C.createGain(),g2=C.createGain(),lp=C.createBiquadFilter(),p=C.createStereoPanner();
   o.frequency.value=f;o2.frequency.value=f*2.01;lp.type='lowpass';lp.frequency.value=4200;
   g1.gain.setValueAtTime(.0001,t);g1.gain.linearRampToValueAtTime(v*.9,t+.02);g1.gain.exponentialRampToValueAtTime(.0001,t+len);
@@ -194,7 +194,7 @@ function glass(t,m,v,pan,len){
   p.pan.value=pan||0;o.connect(g1);o2.connect(g2);g1.connect(lp);g2.connect(lp);lp.connect(p);p.connect(belBus);
   o.start(t);o2.start(t);o.stop(t+len+.05);o2.stop(t+len*.65+.05);
 }
-function stab(t,ms,len,v,o){o=o||{};
+function stab(t,ms,len,v,o){if(S.vis)S.vis('snare',t,v*6,0);o=o||{};
   const f=C.createBiquadFilter(),gn=C.createGain();f.type='lowpass';f.Q.value=o.q||2;
   f.frequency.setValueAtTime(o.c0||7000,t);f.frequency.exponentialRampToValueAtTime(o.c1||1200,t+len*.8);
   gn.gain.setValueAtTime(.0001,t);gn.gain.linearRampToValueAtTime(v,t+.006);gn.gain.exponentialRampToValueAtTime(.0001,t+len);
@@ -216,7 +216,7 @@ function killFx(){const t=now();
     k.ss.forEach(x=>{try{x.stop(t+.12)}catch(e){}})}
   kills.length=0}
 function whoosh(t,len,up,v){nz(t,len,v,'bandpass',up?400:5200,fxBus,{to:up?5200:400,q:1.6,att:len*.35,pan:up?-.3:.3})}
-function drop(t){const m=S.sc?bm(S.sc.pc):40;kick(t,1);boom(t,m,.6,1.2);crash(t,.3,1.8);nz(t,.5,.12,'lowpass',900,fxBus,{to:200})}
+function drop(t){if(S.vis)S.vis('drop',t,1,0);const m=S.sc?bm(S.sc.pc):40;kick(t,1);boom(t,m,.6,1.2);crash(t,.3,1.8);nz(t,.5,.12,'lowpass',900,fxBus,{to:200})}
 
 /* ---------- state ---------- */
 const S={bl:16,sc:null,bs:0,bar:0,step:0,E:.1,Et:.1,Eb:0,act:0,nextT:0,sd:60/118/4,look:.15,lock:false,lastWh:-9,
@@ -274,14 +274,14 @@ function pad(t,notes,dur){
     o.connect(gn);gn.connect(p);p.connect(padLP);o.start(t);o.stop(t+dur+.95)}))}
 
 /* ---------- voices that persist (bass + lead glide between notes) ---------- */
-function bassNote(t,m,dur,vel,gl){
+function bassNote(t,m,dur,vel,gl){if(S.vis)S.vis('bass',t,vel*3,m);
   const f=mf(m);
   [Bv.o1,Bv.o2,Bv.o3].forEach(o=>{o.frequency.cancelScheduledValues(t);
     if(gl&&Bv.end>t-.4){o.frequency.setValueAtTime(Bv.hz,t);o.frequency.exponentialRampToValueAtTime(f,t+gl)}else o.frequency.setValueAtTime(f,t)});
   Bv.hz=f;Bv.end=t+dur;
   Bv.lp.frequency.cancelScheduledValues(t);Bv.lp.frequency.setValueAtTime(260+700*vel,t);Bv.lp.frequency.exponentialRampToValueAtTime(160+260*vel,t+Math.min(dur,.35));
   Bv.bg.gain.cancelScheduledValues(t);Bv.bg.gain.setTargetAtTime(vel,t,.008);Bv.bg.gain.setTargetAtTime(0,t+Math.max(.05,dur-.05),.03)}
-function leadNote(t,m,dur,v,gl){
+function leadNote(t,m,dur,v,gl){if(S.vis)S.vis('lead',t,v*8,m);
   const f=mf(m);
   [Lv.a,Lv.b,Lv.c].forEach(o=>{o.frequency.cancelScheduledValues(t);
     if(gl&&Lv.end>t-.3){o.frequency.setValueAtTime(Lv.hz,t);o.frequency.exponentialRampToValueAtTime(f,t+gl)}else o.frequency.setValueAtTime(f,t)});

@@ -13,6 +13,15 @@ html,body{height:100%;background:#0b0a14;color:#fff;font-family:"Avenir Next","S
 .blobs i{position:absolute;border-radius:50%;opacity:.6;will-change:transform;animation:drift 18s ease-in-out infinite alternate}
 .blobs i:nth-child(2){animation-delay:-6s}
 .blobs i:nth-child(3){animation-delay:-12s}
+.blobs b{position:absolute;width:130vmax;height:130vmax;left:calc(50% - 65vmax);top:calc(50% - 65vmax);border-radius:50%;opacity:0;animation:hue 21s ease-in-out infinite;background:radial-gradient(circle closest-side,var(--b2),transparent)}
+.blobs b:nth-of-type(2){background:radial-gradient(circle closest-side,var(--b3),transparent);animation-delay:-10.5s}
+@keyframes hue{0%,100%{opacity:0;transform:translate(-30vmax,-20vmax)}50%{opacity:.42;transform:translate(30vmax,20vmax)}}
+.blobs u{position:absolute;bottom:-12px;width:var(--w);height:var(--w);border-radius:50%;background:#fff;box-shadow:0 0 12px 3px var(--c2);opacity:0;animation:rise var(--t) linear var(--d) infinite}
+@keyframes rise{15%,70%{opacity:.5}to{transform:translate(var(--x),-108vh);opacity:0}}
+.blobs s,.blobs em{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at 50% 40%,var(--b2),transparent 75%)}
+.blobs em{background:radial-gradient(ellipse at 50% 108%,var(--b3),transparent 60%)}
+.blobs q{position:absolute;width:44vmin;height:44vmin;margin:-22vmin;border-radius:50%;opacity:0;quotes:none;background:radial-gradient(circle closest-side,#fff,var(--c2) 35%,transparent)}
+@media (prefers-reduced-motion:reduce){.blobs *{animation:none!important}.blobs u{display:none}}
 @keyframes drift{to{transform:translate(8vmax,6vmax) scale(1.2) rotate(30deg)}}
 .s{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:calc(var(--vh)*10) 6vw calc(var(--vh)*8);text-align:center;gap:calc(var(--vh)*1.2)}
 .s.on{display:flex}
@@ -761,13 +770,27 @@ function shiftC(c,deg,sat){const[r,g,b]=HEX(c),a=deg*Math.PI/180,co=Math.cos(a),
  const M=[.213+co*.787-si*.213,.715-co*.715-si*.715,.072-co*.072+si*.928,.213-co*.213+si*.143,.715+co*.285+si*.140,.072-co*.072-si*.283,.213-co*.213-si*.787,.715-co*.715+si*.715,.072+co*.928+si*.072];
  const h=[0,1,2].map(i=>M[i*3]*r+M[i*3+1]*g+M[i*3+2]*b),S=[.213+.787*sat,.715-.715*sat,.072-.072*sat,.213-.213*sat,.715+.285*sat,.072-.072*sat,.213-.213*sat,.715-.715*sat,.072+.928*sat];
  return 'rgb('+[0,1,2].map(i=>Math.max(0,Math.min(255,Math.round(S[i*3]*h[0]+S[i*3+1]*h[1]+S[i*3+2]*h[2])))).join(',')+')'}
-function tint(){const d=cur%6*16,cs=getComputedStyle(document.documentElement);[1,2,3].forEach(i=>document.documentElement.style.setProperty('--b'+i,shiftC(cs.getPropertyValue('--c'+i).trim(),d,1.25)))}
+function tint(){const d=cur*47%360,cs=getComputedStyle(document.documentElement);[1,2,3].forEach(i=>document.documentElement.style.setProperty('--b'+i,shiftC(cs.getPropertyValue('--c'+i).trim(),d,1.25)))}
 function layoutBlobs(){const W=innerWidth,H=innerHeight,v=Math.max(W,H)/100,R=30*v,sg=90,ext=R+2.5*sg,D=2*ext;
  const st=[],n=20,g=[];for(let a=-3;a<=3;a+=.25)for(let b=-3;b<=3;b+=.25)g.push([a*sg,b*sg,Math.exp(-(a*a+b*b)/2)]);const tw=g.reduce((q,x)=>q+x[2],0);
  for(let k=0;k<=n;k++){const r=ext*k/n;let w=0;for(const[x,y,q]of g)if((r+x)*(r+x)+y*y<=R*R)w+=q;const al=w/tw*100;st.push(`color-mix(in srgb,var(--b) ${al.toFixed(1)}%,transparent) ${(k/n*100).toFixed(0)}%`)}
  const bg=`radial-gradient(circle closest-side,${st.join(',')})`,C=[[15*v,15*v,1],[W-10*v,40*v,2],[50*v,H,3]];
  [...document.querySelectorAll('.blobs i')].forEach((e,i)=>{const[cx,cy,k]=C[i],s=e.style;s.width=s.height=D+'px';s.left=(cx-D/2)+'px';s.top=(cy-D/2)+'px';s.setProperty('--b','var(--b'+k+')');s.background=bg})}
 addEventListener('resize',()=>{layoutBlobs();const s=stage.children[cur];if(s&&!s.querySelector('canvas.globe'))refit(s)});
+blobs.insertAdjacentHTML('beforeend','<b></b><b></b><s></s><em></em>'+'<q></q>'.repeat(10)+Array.from({length:22},()=>{const r=Math.random;
+  return `<u style="left:${r()*100}%;--w:${2+r()*5}px;--t:${7+r()*11}s;--d:${-r()*18}s;--x:${r()*20-10}vw"></u>`}).join(''));
+/* kick thumps, snare flashes, bass glows from below, melody notes bloom (higher note = higher up) */
+let qi=0;
+function seen(kind,t,vel,note){const wait=(t-Mx.time()+(AC.outputLatency||0))*1000;
+  setTimeout(()=>{if(muted||document.hidden||reduceMQ.matches)return;
+    const k=Math.max(.15,Math.min(1,vel)),fade=(el,o,ms)=>el.animate([{opacity:o},{opacity:0}],{duration:ms,easing:'ease-out'});
+    if(kind==='kick'||kind==='drop')blobs.animate([{transform:`scale(${1+(kind==='drop'?.11:.06)*k})`},{transform:'scale(1)'}],{duration:260,easing:'ease-out'});
+    if(kind==='snare'||kind==='drop')fade(blobs.querySelector('s'),(kind==='drop'?.55:.3)*k,240);
+    if(kind==='bass')fade(blobs.querySelector('em'),.55*k,420);
+    if(kind==='lead'||kind==='pluck'){const q=blobs.querySelectorAll('q')[qi++%10],big=kind==='lead';
+      q.style.left=10+(note*7%12)*7.3+'%';q.style.top=Math.max(8,Math.min(92,200-note*2))+'%';
+      q.animate([{opacity:(big?.6:.25)*k,transform:`scale(${big?.35:.15})`},{opacity:0,transform:`scale(${big?.5+k*.7:.4})`}],{duration:big?650:350,easing:'ease-out'})}
+  },Math.max(0,wait))}
 let cur=0,tt,timers=[],progressView='server',lastReportedProgress='';
 function reportProgress(){
  if(!TRACK_PROGRESS)return;
@@ -1025,7 +1048,7 @@ function audioSync(){ // the context only starts on a tap, so join whatever the 
     Mx.pre({lines:left.length,startMs:left.length?left[0]:0,lineMs:1050,totalMs:rem})}
   else Mx.slide({tag:k,boot:true})}
 function music(){
-  if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)();Mx.init(AC,AC.destination);Mx.start();audioSync()}
+  if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)();Mx.init(AC,AC.destination);Mx.S.vis=seen;Mx.start();audioSync()}
   AC.resume()}
 $('#mus').textContent=muted?'🔇':'🎵';
 $('#mus').onclick=e=>{e.stopPropagation();if(!muted&&(!AC||AC.state!=='running')){music();return}muted=!muted;try{localStorage.setItem('den.muted',muted?'1':'0')}catch(x){}
