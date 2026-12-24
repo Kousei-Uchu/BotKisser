@@ -127,7 +127,7 @@ def main():
         shutil.rmtree(SITE / d, ignore_errors=True)
     # only arcade files are staged: never .env or the rest of the bot
     paths = ["cogs/arcade.py", *map(str, Path("utils/arcade").glob("*.py")), *map(str, Path("games").glob("*.*"))]
-    files = {p: Path(p).read_text() for p in paths}
+    files = {p: Path(p).read_text() for p in paths if not Path(p).name.startswith(".")}
     files |= {"api/index.py": Path("utils/arcade/web.py").read_text(), "utils/__init__.py": "",
               "utils/config_manager.py": "class ConfigManager:\n    def __init__(self, f): pass\n    def load_config(self): return {}\n",
               "requirements.txt": "discord.py>=2.6\ntzdata\n", ".gitignore": ".vercel\n.env*\n__pycache__\n",
