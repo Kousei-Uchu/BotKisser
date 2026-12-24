@@ -478,7 +478,7 @@ def build(db, year, tz, present, name_of, avatar_of, chan_label, welcome=True):
                  lambda u: dict(level=next(l for _, x, l in sprint if x == u))),
                 ("xp", board, lambda u: round(info[u]["xp"]), lambda u: {})):
             for u in cands[:5]:
-                if u not in taken:
+                if u not in taken or key == "xp":  # XP champion is always the real top
                     taken.add(u)
                     awards.append(dict(key=key, **person(u), v=val(u), **extra(u)))
                     break

@@ -117,7 +117,24 @@ def build(db_path, names=None, top_n=5, msgs=None, optout=(), only=None, eligibl
         tot = by_month[m]
         months.append({"m": m, "avg": round(tot / hrs, 1), "hours": round(tot),
                        "partial": m == min(span) or m == max(span)})
-    best = max(months, key=lambda x: x["avg"])
+    best = max([x for x in months if not x["partial"]] or months, key=lambda x: x["avg"])  # ask about full months only
+
+    # member-seconds online/idle/DND per (week, half-hour UTC), same layout as the server's message bins
+    utc = lambda s: (lambda d: d if d.tzinfo else d.replace(tzinfo=timezone.utc))(datetime.fromisoformat(s))
+    ubase = int(datetime(utc(first_ts).year, 1, 1, tzinfo=timezone.utc).timestamp()) - 86400
+    bins = {}
+    for uid, t0, t1 in q("select user_id,start_time,end_time from presence_segments "
+                         "where status in ('online','idle','dnd')"):
+        if not counted(uid):
+            continue
+        a, b = utc(t0).timestamp() - ubase, utc(t1).timestamp() - ubase
+        while a < b:
+            slot = int(a // 1800)
+            end = min(b, (slot + 1) * 1800)
+            key = slot // 48 // 7 * 48 + slot % 48
+            bins[key] = bins.get(key, 0) + end - a
+            a = end
+    hw = [round(bins.get(i, 0)) for i in range((max(bins, default=0) // 48 + 1) * 48)]
 
     rows = q("""select p.user_id, p.online_hours, p.idle_hours, p.dnd_hours, p.non_offline_hours,
                        coalesce(u.message_count,0)
@@ -158,7 +175,7 @@ def build(db_path, names=None, top_n=5, msgs=None, optout=(), only=None, eligibl
         if a["key"] == "idler": a["pct"] = round(p["idle"] / p["tot"] * 100)
         if a["key"] == "fortress": a["pct"] = round(p["dnd"] / p["tot"] * 100)
 
-    pres = {
+    pres = {"hw": hw, "days": tracked_days, 
         "around": round(around), "years": round(around / 8766, 1),
         "split": [round(on / around * 100), round(idle / around * 100), round(dnd / around * 100)],
         "split_h": [round(on), round(idle), round(dnd)],

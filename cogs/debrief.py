@@ -5,7 +5,7 @@ still opens the lobby. It only leaves a note in the shared "pending" store that 
 when it signs in, exactly like /play does.
 
 This cog also owns the in-process debrief renderer (runs on the Pi, no second bot): render on
-request and on a Sydney-time schedule (midnight nightly, last run 2026-12-25 23:59 Australia/Sydney).
+request and on a Sydney-time schedule (23:45 nightly by default, last run 2026-12-25 23:59 Australia/Sydney).
 """
 from __future__ import annotations
 
@@ -47,13 +47,13 @@ def _schedule_publish() -> bool:
 
 
 def _daily_time() -> dt_time:
-    raw = os.getenv("DEN_DEBRIEF_SCHEDULE_AT", "00:00").strip()
+    raw = os.getenv("DEN_DEBRIEF_SCHEDULE_AT", "23:45").strip()
     try:
         h, m = raw.split(":", 1)
         return dt_time(hour=int(h), minute=int(m), tzinfo=SYD)
     except Exception:
-        log.warning("Invalid DEN_DEBRIEF_SCHEDULE_AT=%r, using 00:00", raw)
-        return dt_time(hour=0, minute=0, tzinfo=SYD)
+        log.warning("Invalid DEN_DEBRIEF_SCHEDULE_AT=%r, using 23:45", raw)
+        return dt_time(hour=23, minute=45, tzinfo=SYD)
 
 
 def _last_scheduled_run() -> datetime:
@@ -229,10 +229,14 @@ class Debrief(commands.Cog):
         async with self._render_lock:
             log.info("Debrief render starting (scheduled=%s publish=%s deploy_site=%s render_only=%s year=%s rescan_days=%s)",
                      scheduled, publish, deploy_site, render_only, year, rescan_days)
-            from utils.den_debrief.runner import render_debrief
-
-            result = await render_debrief(self.bot, render_only=render_only, publish=publish, deploy_site=deploy_site,
-                                          year=year, rescan_days=rescan_days, review_hook=review_hook)
+            opts = dict(render_only=render_only, publish=publish, deploy_site=deploy_site, year=year,
+                        rescan_days=rescan_days)
+            if review_hook is None:  # separate process: the bot stays responsive and DMs progress
+                from utils.den_debrief.process import render_in_process
+                result = await render_in_process(self.bot, **opts)
+            else:  # the DM review needs the live interaction, so it stays in the bot
+                from utils.den_debrief.runner import render_debrief
+                result = await render_debrief(self.bot, review_hook=review_hook, **opts)
             log.info("Debrief render finished: %s", {k: v for k, v in result.items() if k != "deploy_output"})
             return result
 

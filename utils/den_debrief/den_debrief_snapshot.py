@@ -159,7 +159,7 @@ def _make_snapshot(source_path: Path, snapshot_path: Path) -> None:
     destination = sqlite3.connect(snapshot_path)
 
     try:
-        source.backup(destination, pages=256, sleep=0.1)
+        source.backup(destination)
     finally:
         destination.close()
         source.close()

@@ -6,6 +6,7 @@
   const pageTitles = {
     overview: ["Overview", "A clear view of your community and the things that need you."],
     members: ["Members", "Find people and manage roles without chasing IDs."],
+    usercheckup: ["User checkup", "Review a member's recent presence, activity, timezone, and moderation signals."],
     analytics: ["Analytics", "Understand the activity BotKisser has recorded."],
     events: ["Event journal", "Search detailed Discord events and dashboard-managed actions."],
     databrowser: ["Data browser", "Browse all saved bot databases in read-only formatted view."],
@@ -53,6 +54,9 @@
     commandPermMappings: {aspen_user_ids:[],admin_role_ids:[],mod_role_ids:[],helper_role_ids:[]},
     commandPermDirty: {},
     events: [],
+    userCheckupId: "",
+    userCheckup: null,
+    userCheckupMembers: [],
     winterMembers: [],
     debriefMembers: [],
     debriefPages: { available: false, members: [] },
@@ -375,6 +379,7 @@
     fireboard: loadFireboard,
     leveling: loadLeveling,
     commands: async () => { await Promise.all([loadCommands(), loadCommandPermissions()]); },
+    usercheckup: loadUserCheckup,
     system: loadSystem,
     logs: loadLogs,
     config: loadConfig,
@@ -718,6 +723,130 @@
         </article>
       `;
     }).join("") : renderEmpty("No events match this server, event type and search.");
+  }
+
+  async function loadUserCheckup() {
+    // load members list for picker (reuse members API)
+    try {
+      const q = (document.getElementById("usercheckup-query")?.value || "").trim();
+      const members = await api(`/api/members?${guildQuery()}&q=${encodeURIComponent(q)}`);
+      state.userCheckupMembers = members || [];
+      renderUserCheckupMembers();
+    } catch (e) {
+      document.getElementById("usercheckup-member-list").innerHTML = renderEmpty("Could not load members: " + escapeHtml(e.message || String(e)));
+    }
+    // if an id is selected, refresh details
+    const id = (document.getElementById("usercheckup-id")?.value || state.userCheckupId || "").trim();
+    if (id) {
+      await loadUserCheckupDetails(id);
+    } else {
+      renderUserCheckup();
+    }
+  }
+
+  function renderUserCheckupMembers() {
+    const rows = (state.userCheckupMembers || []).slice(0, 100);
+    const el = document.getElementById("usercheckup-member-list");
+    if (!rows.length) { el.innerHTML = renderEmpty("No members match."); return; }
+    el.innerHTML = `<table class="data-table"><thead><tr><th>Member</th><th>ID</th><th></th></tr></thead><tbody>${
+      rows.map((m) => `<tr>
+        <td>${memberAvatar(m.avatar_url, m.display_name || m.username || m.user_id)} <strong>${escapeHtml(m.display_name || m.username || "Unknown")}</strong> <span class="muted">${escapeHtml(m.username ? "@"+m.username : "")}</span></td>
+        <td><code>${escapeHtml(String(m.user_id))}</code></td>
+        <td><button class="button secondary small" data-usercheckup-pick="${escapeHtml(String(m.user_id))}" type="button">Check</button></td>
+      </tr>`).join("")
+    }</tbody></table>`;
+  }
+
+  async function loadUserCheckupDetails(userId) {
+    state.userCheckupId = String(userId || "").trim();
+    const box = document.getElementById("usercheckup-result");
+    box.innerHTML = `<section class="panel"><p class="muted">Loading checkup for ${escapeHtml(state.userCheckupId)}…</p></section>`;
+    try {
+      const data = await api(`/api/user-checkup?${guildQuery()}&user_id=${encodeURIComponent(state.userCheckupId)}`);
+      state.userCheckup = data;
+      renderUserCheckup();
+    } catch (e) {
+      state.userCheckup = { error: e.message || String(e) };
+      renderUserCheckup();
+    }
+  }
+
+  function renderUserCheckup() {
+    const data = state.userCheckup;
+    const box = document.getElementById("usercheckup-result");
+    const statusEl = document.getElementById("usercheckup-status");
+    const eventsEl = document.getElementById("usercheckup-events");
+    const modEl = document.getElementById("usercheckup-mod");
+    if (!data) {
+      box.innerHTML = `<section class="panel"><p class="muted">Select a member to run a checkup.</p></section>`;
+      statusEl.innerHTML = ""; eventsEl.innerHTML = ""; modEl.innerHTML = "";
+      return;
+    }
+    if (data.error) {
+      box.innerHTML = `<section class="panel"><p class="form-feedback" data-state="error">${escapeHtml(data.error)}</p></section>`;
+      statusEl.innerHTML = ""; eventsEl.innerHTML = ""; modEl.innerHTML = "";
+      return;
+    }
+    const p = data.profile || {};
+    const a = data.analytics || {};
+    const u = a.user || {};
+    const lvl = data.leveling;
+    const tz = (data.debrief || {}).timezone;
+    const lastOnline = a.last_online_seen;
+    const roles = (p.roles || []).map((r) => `<span class="pill">${escapeHtml(r.name)}</span>`).join(" ") || '<span class="muted">None / not in guild</span>';
+    const acts = (p.activities || []).map((x) => escapeHtml([x.type, x.name, x.details, x.state].filter(Boolean).join(" · "))).join("<br>") || '<span class="muted">No visible activities</span>';
+    const topChannels = (a.top_channels || []).map((c) => `<tr><td>${escapeHtml(c.channel_name || c.channel_id || "")}</td><td><code>${escapeHtml(String(c.channel_id||""))}</code></td><td>${formatNumber(c.messages||0)}</td></tr>`).join("");
+    const games = (a.games || []).map((g) => `<span class="pill">${escapeHtml(g.game)} (${formatNumber(g.plays||0)})</span>`).join(" ") || '<span class="muted">No game data</span>';
+    const notes = (data.notes || []).map((n) => `<div class="muted">⚠ ${escapeHtml(n)}</div>`).join("");
+
+    box.innerHTML = `
+      <section class="panel">
+        <div class="panel-heading case-heading"><div><p class="eyebrow">PROFILE</p><h3>${memberAvatar(p.avatar_url, p.display_name || p.name || p.user_id)} ${escapeHtml(p.display_name || p.name || "Unknown user")}</h3>
+        <p class="muted">@${escapeHtml(p.name || "")} · ID <code>${escapeHtml(String(p.user_id||""))}</code> ${p.bot ? '· <span class="pill">BOT</span>' : ''} ${p.in_guild === false ? '· <span class="pill">Not in guild cache</span>' : ''}</p></div></div>
+        <div class="cards-grid">
+          <div class="metric-card"><p class="eyebrow">DISCORD STATUS</p><h3>${escapeHtml(p.status || "unknown/unavailable")}</h3><p class="muted">Current cached presence status</p></div>
+          <div class="metric-card"><p class="eyebrow">LAST ONLINE SEEN</p><h3>${escapeHtml(lastOnline ? formatDate(lastOnline, {year:'numeric'}) : 'No status record')}</h3><p class="muted">Latest online/idle/dnd status change</p></div>
+          <div class="metric-card"><p class="eyebrow">LAST ACTIVE (MESSAGES)</p><h3>${escapeHtml(u.last_active ? formatDate(u.last_active, {year:'numeric'}) : 'No message record')}</h3><p class="muted">From analytics users.last_active</p></div>
+          <div class="metric-card"><p class="eyebrow">MESSAGES COUNTED</p><h3>${formatNumber(u.message_count || 0)}</h3><p class="muted">Analytics message_count</p></div>
+          <div class="metric-card"><p class="eyebrow">TIMEZONE</p><h3>${escapeHtml(tz || "Unknown")}</h3><p class="muted">${escapeHtml((data.debrief||{}).timezone_source || "No debrief timezone source found")}</p></div>
+          <div class="metric-card"><p class="eyebrow">LEVELING</p><h3>${lvl ? `Lv ${formatNumber(lvl.level)} (${formatNumber(lvl.xp)} XP)` : "No leveling row"}</h3><p class="muted">${lvl ? `Rank #${formatNumber(lvl.rank)}` : ""}</p></div>
+        </div>
+        <div style="margin-top:10px;"><p class="eyebrow">ROLES</p><div>${roles}</div></div>
+        <div style="margin-top:10px;"><p class="eyebrow">ACTIVITIES</p><div class="muted">${acts}</div></div>
+        <div style="margin-top:10px;"><p class="eyebrow">ACCOUNT DATES</p><div class="muted">Created: ${escapeHtml(p.created_at ? formatDate(p.created_at,{year:'numeric'}) : 'unknown')} · Joined: ${escapeHtml(p.joined_at ? formatDate(p.joined_at,{year:'numeric'}) : 'unknown')}</div></div>
+        <div style="margin-top:10px;"><p class="eyebrow">GAMES (ANALYTICS)</p><div>${games}</div></div>
+        ${notes}
+      </section>
+      <section class="panel">
+        <div class="panel-heading case-heading"><div><p class="eyebrow">TOP CHANNELS</p><h3>Where they talk most</h3></div></div>
+        <div class="data-table-wrap">${topChannels ? `<table class="data-table"><thead><tr><th>Channel</th><th>ID</th><th>Messages</th></tr></thead><tbody>${topChannels}</tbody></table>` : renderEmpty("No channel activity data.")}</div>
+      </section>`;
+
+    const statusRows = (a.status_changes || []).slice(0, 100);
+    statusEl.innerHTML = statusRows.length ? `<table class="data-table"><thead><tr><th>Time</th><th>From</th><th>To</th></tr></thead><tbody>${
+      statusRows.map((s) => `<tr><td>${escapeHtml(formatDate(s.timestamp,{year:'numeric'}))}</td><td>${escapeHtml(s.from_status||"")}</td><td>${escapeHtml(s.to_status||"")}</td></tr>`).join("")
+    }</tbody></table>` : renderEmpty("No status change records.");
+
+    const evRows = (a.recent_events || []).slice(0, 100);
+    eventsEl.innerHTML = evRows.length ? `<table class="data-table"><thead><tr><th>Time</th><th>Event</th><th>Channel</th><th>Actor</th><th>Target</th><th>Payload</th></tr></thead><tbody>${
+      evRows.map((e) => `<tr>
+        <td>${escapeHtml(formatDate(e.occurred_at,{year:'numeric'}))}</td>
+        <td><code>${escapeHtml(e.event_type||"")}</code></td>
+        <td>${escapeHtml(e.channel_name || e.channel_id || "")}</td>
+        <td><code>${escapeHtml(String(e.actor_id||""))}</code></td>
+        <td><code>${escapeHtml(String(e.target_id||""))}</code></td>
+        <td><details><summary>payload</summary><pre style="white-space:pre-wrap;max-width:520px;">${escapeHtml(String(e.payload_json||""))}</pre></details></td>
+      </tr>`).join("")
+    }</tbody></table>` : renderEmpty("No matching event log entries.");
+
+    const warns = ((data.moderation||{}).warnings || []);
+    const mlogs = ((data.moderation||{}).modlogs || []);
+    modEl.innerHTML = `
+      <div class="metric-card" style="margin-bottom:10px;"><p class="eyebrow">WARNINGS</p><h3>${formatNumber(warns.length)}</h3><p class="muted">Showing up to 50 most recent</p></div>
+      ${warns.length ? `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Warning</th></tr></thead><tbody>${warns.map((w)=>`<tr><td><pre style="white-space:pre-wrap;">${escapeHtml(JSON.stringify(w,null,2))}</pre></td></tr>`).join("")}</tbody></table></div>` : renderEmpty("No warnings found.")}
+      <div class="metric-card" style="margin:10px 0;"><p class="eyebrow">MOD LOGS</p><h3>${formatNumber(mlogs.length)}</h3></div>
+      ${mlogs.length ? `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Mod log</th></tr></thead><tbody>${mlogs.map((w)=>`<tr><td><pre style="white-space:pre-wrap;">${escapeHtml(JSON.stringify(w,null,2))}</pre></td></tr>`).join("")}</tbody></table></div>` : ""}
+    `;
   }
 
   async function loadCommands() {
@@ -1897,6 +2026,23 @@
     if (!sel) return;
     state.commandPermDirty[sel.dataset.command] = sel.value;
     renderCommandPermissions();
+  });
+
+  document.getElementById("usercheckup-load").addEventListener("click", () => {
+    const id = document.getElementById("usercheckup-id").value.trim();
+    if (!id) return showToast("Enter a user ID.", "error");
+    loadUserCheckupDetails(id).catch((e) => showToast(e.message, "error"));
+  });
+  let ucTimer;
+  document.getElementById("usercheckup-query").addEventListener("input", () => {
+    window.clearTimeout(ucTimer);
+    ucTimer = window.setTimeout(() => loadUserCheckup().catch((error) => showPageError(error.message)), 260);
+  });
+  document.getElementById("usercheckup-member-list").addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-usercheckup-pick]");
+    if (!btn) return;
+    document.getElementById("usercheckup-id").value = btn.dataset.usercheckupPick;
+    loadUserCheckupDetails(btn.dataset.usercheckupPick).catch((e) => showToast(e.message, "error"));
   });
 
   document.getElementById("logs-search").addEventListener("input", renderLogs);
