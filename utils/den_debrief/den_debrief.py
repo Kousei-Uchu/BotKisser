@@ -1816,7 +1816,7 @@ def compute(db, args):
     for key, (uid, v) in winners.items():
         wins[uid].append(key)
     trophies = sorted(wins, key=lambda i: (len(wins[i]), P[i]["msgs"]))[-5:]
-    trophies = [dict(name=name_of(i), avatar=avatar_of(i), icons="".join(by_key[k][1] for k in wins[i][:4]),
+    trophies = [dict(name=name_of(i), avatar=avatar_of(i), icons="".join(by_key[k][1] for k in wins[i]),
                      n=len(wins[i])) for i in trophies]
 
     # ----- server dict
@@ -2031,7 +2031,9 @@ def compute(db, args):
                 perday=round(total / span) if span else 0),
         fame=fame,
         sig=[dict(name=name_of(u), avatar=avatar_of(u), word=sig[u][0], wordn=sig[u][1]) for u in ids[:3] if u in sig],
-        trophies=trophies, awards=shown, guess=slider(total),
+        trophies=trophies,
+        awards=[dict(key=k, icon=by_key[k][1], name=name_of(winners[k][0]), avatar=avatar_of(winners[k][0]), v=winners[k][1])
+                for k in SHOW_ORDER if k in winners], guess=slider(total),
         days=[daycount[day0 + i] for i in range(span)], monthwords=monthwords, silence=silence, duos=duos,
         cards=cards)
     S["ubase"] = ubase
@@ -2050,6 +2052,26 @@ def compute(db, args):
             print(f"Level, edit, join and fireboard slides skipped: {e!r}")
         S.update(botx["server"])
         print("Bot slides: " + (", ".join(k for k in ("lv", "ed", "cg", "fb") if k in S) or "none (no data yet)") + ".")
+    # trophy cabinet: every award, including levels and presence
+    cab = {}
+    level_icons = dict(climber="🧗", sprinter="🏃", xp="🔋")
+    for a in S["awards"] + S.get("lv", {}).get("awards", []) + S.get("pres", {}).get("awards", []):
+        if a.get("name"):
+            c = cab.setdefault(a["name"], dict(name=a["name"], avatar=a.get("avatar"), icons="", n=0))
+            c["icons"] += a.get("icon") or level_icons[a["key"]]
+            c["n"] += 1
+    S["trophies"] = sorted(cab.values(), key=lambda c: c["n"])
+
+    # group photo order: average of message rank and word rank
+    def ranks(key):
+        return {u: i for i, u in enumerate(sorted(all_ids, key=lambda u: -(P[u][key] if u in P else 0)))}
+    by_msgs, by_words = ranks("msgs"), ranks("wsum")
+    S["roll"] = [dict(name=name_of(u), avatar=avatar_of(u))
+                 for u in sorted(all_ids, key=lambda u: by_msgs[u] + by_words[u])]
+    words_total = sum(P[u]["wsum"] for u in ids) or 1
+    S["wtop"] = [dict(name=name_of(u), avatar=avatar_of(u), share=round(P[u]["wsum"] * 100 / words_total, 1))
+                 for u in sorted(ids, key=lambda u: -P[u]["wsum"])[:5]]
+
     for k in ("sec", "rmin", "umin"):  # these are shown as "every N seconds/minutes"
         S["rc"][k] = max(S["rc"][k], 1) if total else 0
 
@@ -2360,6 +2382,8 @@ def render(db, args):
         botlogs.refresh_bot_state(db, int(meta_get(db, "guild") or args.guild or 0))
     fetch_emoji_assets(db, out)  # saves custom emoji images next to the pages (skips ones already saved)
     S, U = compute(db, args)
+    note = HERE / "letter.txt"
+    S["letter"] = note.read_text(encoding="utf-8").strip() if note.exists() else "[Your letter goes here.]"
     title = f"{S['name']}: {S['title']} {S['year']}"
 
     def page(data):
@@ -2370,7 +2394,13 @@ def render(db, args):
         """The server data for one page. A personal page leaves its owner out of the duo list,
         which would otherwise give their soulmate away."""
         duos = [{k: v for k, v in d.items() if k != "ids"} for d in S["duos"] if owner not in d["ids"]]
-        return dict(S, duos=duos[:5])
+        seen, picked = set(), []  # each member appears in one pair only
+        for d in sorted(duos, key=lambda d: -(d["ab"] + d["ba"])):
+            names = {d["a"]["name"], d["b"]["name"]}
+            if not names & seen:
+                seen |= names
+                picked.append(d)
+        return dict(S, duos=picked[:5])
 
     (out / "index.html").write_text(page(dict(mode="server", s=server_part(), base="")), encoding="utf-8")
     (out / "teaser.html").write_text(teaser_page(copy, args.lang, S.get("pal")), encoding="utf-8")
