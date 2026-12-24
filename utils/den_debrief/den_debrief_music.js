@@ -424,7 +424,7 @@ return{
 
   /* a slide appears. o:{tag,pre,boot,dir} */
   slide(o){
-    if(!ready)return;const t=now();S.act=t;killFx();S.lock=!!o.pre;
+    if(!ready)return;(S.cine||[]).forEach(clearTimeout);S.cine=[];const t=now();S.act=t;killFx();S.lock=!!o.pre;
     duckN.gain.cancelScheduledValues(t);duckN.gain.setTargetAtTime(1,t,.02);
     const name=o.pre?'intro':(MD[o.tag]?o.tag:'bounce');S.postTag=MD[o.tag]?o.tag:'punch';
     if(o.pre){LPf.frequency.cancelScheduledValues(t);LPf.frequency.setTargetAtTime(1300,t,.25)}
@@ -434,6 +434,17 @@ return{
     const sc=mkScene(name);
     if(!S.sc||o.boot){S.nextT=Math.max(S.nextT,t+.02);applyScene(sc,t,{snap:1});S.pend=null}
     else S.pend={sc,t:t+.3,imm:false,ph:S.dk>1&&!o.pre};
+  },
+  /* opening titles: hush, heartbeat, build, drop on the big title (8.7s, matches the .cine CSS) */
+  cine(){
+    if(!ready)return;const t=now(),f=LPf.frequency;S.lock=true;S.pend={sc:mkScene('intro'),t:t+.05,imm:true};
+    duckN.gain.cancelScheduledValues(t);duckN.gain.setTargetAtTime(.35,t,.5);f.cancelScheduledValues(t);f.setTargetAtTime(350,t,.4);
+    const at=(s,fn)=>S.cine.push(setTimeout(fn,s*1000));
+    [1.5,2.7,3.8,4.7,5.5,6.2,6.8,7.3,7.7,8].forEach((x,i)=>at(x,()=>tom(now()+.02,33,.3+i*.03)));
+    at(4.7,()=>{const n=now();riser(n+.02,3.6,bm(MD.punch.pc)+24,.24);f.cancelScheduledValues(n);f.setValueAtTime(350,n);f.exponentialRampToValueAtTime(9000,n+3.6);duckN.gain.setTargetAtTime(.7,n,1.2)});
+    at(8.35,()=>duckN.gain.setTargetAtTime(.015,now(),.02));
+    at(8.7,()=>{const n=now();duckN.gain.cancelScheduledValues(n);duckN.gain.setTargetAtTime(1,n,.004);f.cancelScheduledValues(n);f.setValueAtTime(15000,n);
+      S.lock=false;S.postTag='punch';S.pend={sc:mkScene('punch'),t:n,imm:true,hit:true};this.fanfare(0)});
   },
   /* the suspense sequence before a reveal: total reveal happens totalMs after now */
   pre(o){
