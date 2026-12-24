@@ -136,6 +136,23 @@ def build(db_path, names=None, top_n=5, msgs=None, optout=(), only=None, eligibl
             a = end
     hw = [round(bins.get(i, 0)) for i in range((max(bins, default=0) // 48 + 1) * 48)]
 
+    # member-seconds online/idle/DND per (week, half-hour UTC), same layout as the server's message bins
+    utc = lambda s: (lambda d: d if d.tzinfo else d.replace(tzinfo=timezone.utc))(datetime.fromisoformat(s))
+    ubase = int(datetime(utc(first_ts).year, 1, 1, tzinfo=timezone.utc).timestamp()) - 86400
+    bins = {}
+    for uid, t0, t1 in q("select user_id,start_time,end_time from presence_segments "
+                         "where status in ('online','idle','dnd')"):
+        if not counted(uid):
+            continue
+        a, b = utc(t0).timestamp() - ubase, utc(t1).timestamp() - ubase
+        while a < b:
+            slot = int(a // 1800)
+            end = min(b, (slot + 1) * 1800)
+            key = slot // 48 // 7 * 48 + slot % 48
+            bins[key] = bins.get(key, 0) + end - a
+            a = end
+    hw = [round(bins.get(i, 0)) for i in range((max(bins, default=0) // 48 + 1) * 48)]
+
     rows = q("""select p.user_id, p.online_hours, p.idle_hours, p.dnd_hours, p.non_offline_hours,
                        coalesce(u.message_count,0)
                 from presence_by_user p
