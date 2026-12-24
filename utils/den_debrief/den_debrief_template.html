@@ -269,7 +269,7 @@ html::after{content:"";position:fixed;inset:0;background:#000;z-index:999;pointe
 </style></head><body>
 <div class="blobs"><i></i><i></i><i></i></div>
 <div class="rings"><i></i><i></i><i></i><i></i></div><button id="mus">🎵</button><div id="stage"></div><div id="bars"></div>
-<div class="scope" id="scope"></div><div class="sw"><button data-m="server" class="a" id="sws"></button><button data-m="user" id="swu"></button></div>
+<div class="sw"><button data-m="server" class="a" id="sws"></button><button data-m="user" id="swu"></button></div>
 <script>
 const DATA=__DATA__,S=DATA.s||{},U=DATA.u||{},B=DATA.base||'',L=DATA.L||{},LANG=DATA.lang||'en';
 const t=(k,v={})=>{const r=String(L[k]??k).replace(/\{(\w+)\}/g,(m,x)=>x in v?v[x]:m);return LANG==='en'?r.replace(/(?<![\d.,])1( more)? (messages|days|minutes|hours|seconds|times|words|chatters|members|reactions|people)\b/g,(m,a,w)=>'1'+(a||'')+' '+(w=='people'?'person':w.slice(0,-1))):r};
@@ -875,7 +875,6 @@ const monthCal=s=>s.querySelectorAll('.cal [data-day]').forEach(b=>{if(dateOf(+b
 async function load(m){
   progressView=m==='server'?'server':'personal';
   document.querySelectorAll('.sw button').forEach(b=>b.classList.toggle('a',b.dataset.m===m));
-  {const u=m!=='server'&&!!DATA.u,sc=$('#scope');sc.textContent=t(u?'ui.scope_user':'ui.scope_server');sc.classList.toggle('u',u)}
   const both=m!=='server'&&!!DATA.u;
   for(const [k,o,img,fb] of [['s',S,S.icon,['#7c5cff','#ff5c9a','#ffb347']],...(both?[['u',U,U.avatar,['#4cc9f0','#7b6cff','#f72585']]]:[])])
     PAL[k]=(o.pal&&o.pal.length>=3)?o.pal:await pal(IMG(img),fb);
