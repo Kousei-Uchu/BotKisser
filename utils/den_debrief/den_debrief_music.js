@@ -459,7 +459,7 @@ return{
   item(k,total,last,seed){ // list reveal taps. The contour and the voice depend on the slide (seed), so lists don't all sound alike
     if(!ready)return;const t=sched(0),sc=S.sc;S.act=now();S.Eb=Math.min(.3,S.Eb+.07);
     seed=seed|0;const ct=ITEM_CONT[((seed*3+1)%5+5)%5],vc=((seed*2)%3+3)%3;  // consecutive slides never share a contour or a voice
-    const d=ct[(k-1)%ct.length],pan=(k%2?-.3:.3),v=.18+.02*Math.min(k,5);       // every degree is 0..8: never more than ~1.6 octaves above the base
+    const d=k-1,pan=(k%2?-.3:.3),v=.18+.02*Math.min(k,5);       // every degree is 0..8: never more than ~1.6 octaves above the base
     if(vc==0){bell(t,pentMidi(d,66),v,pan,.9);pluck(t,pentMidi(d,54),.09,0,.3)}
     else if(vc==1){marimba(t,pentMidi(d,66),v*.95,pan,.42);pluck(t,pentMidi(d,54),.07,0,.22)}
     else{glass(t,pentMidi(d,66),v*.85,pan,.85)}
