@@ -251,6 +251,21 @@ body.swipe .face::after{opacity:calc(.12 + var(--hl)*.3)}
 .fb{background:linear-gradient(200deg,color-mix(in srgb,var(--rim,#aaa) 30%,#17142a),#120f24 70%)}
 @media (prefers-reduced-motion:reduce){.tc:not(.hov) .face::before{animation:none}.pod .pc,.pod .pc .medal,.pod-rays{animation:none}}
 h2,.hero.sm,.bub,.chip,.ch,.chr,.rk+b{overflow-wrap:anywhere;word-break:break-word;max-width:100%}
+.cal button[style*="--first"]{--x:0}
+@media (orientation:portrait){.cal{grid-template-columns:repeat(31,1fr);grid-auto-rows:auto;height:auto;width:94vw;gap:2px;row-gap:6px}.cal .gap{display:none}.cal button{aspect-ratio:1/1.6;grid-column-start:auto}.cal button[style*="--first"]{grid-column-start:1}}
+.wall{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;width:min(560px,94vw)}.wall .me .av{outline:3px solid #fff}
+.letter{white-space:pre-wrap;text-align:left;width:min(560px,88vw);max-height:52vh;overflow-y:auto;overscroll-behavior:contain;padding:18px 20px;border-radius:18px;background:rgba(0,0,0,.35);line-height:1.55;touch-action:pan-y}
+.zoom{position:relative;width:min(340px,88vw);height:min(340px,42vh);display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:4px}
+.zoom span{animation:zin .6s calc(.5s + var(--i)*30ms) both}.zme{position:absolute;inset:0;margin:auto;width:96px;height:96px;animation:zme 1.6s both}
+@keyframes zin{from{opacity:0;transform:scale(3)}}@keyframes zme{0%{transform:scale(3)}30%{transform:scale(2.6)}}
+.cine{display:grid;place-items:center;text-align:center;width:min(720px,90vw);min-height:40vh}
+.cine p{grid-area:1/1;margin:0;opacity:0;font-size:clamp(24px,5vw,44px);font-weight:700;line-height:1.3}
+.cine p.big{font-size:clamp(44px,11vw,96px);font-weight:900;line-height:1.05;text-shadow:0 0 32px var(--c2)}
+.s.on .cine p{animation:cine 3.2s calc(1.5s + var(--i)*3.2s) both}.s.on .cine p:last-child{animation-name:cinelast}
+@keyframes cine{0%{opacity:0;transform:scale(.94);filter:blur(10px)}25%,75%{opacity:1;filter:blur(0)}100%{opacity:0;transform:scale(1.06);filter:blur(8px)}}
+@keyframes cinelast{0%{opacity:0;transform:scale(.94);filter:blur(10px)}25%,100%{opacity:1;transform:none;filter:blur(0)}}
+@media (prefers-reduced-motion:reduce){.cine{display:block}.s.on .cine p{animation:none!important;opacity:1;margin:14px 0}}
+html::after{content:"";position:fixed;inset:0;background:#000;z-index:999;pointer-events:none;animation:unveil 1.4s .2s ease-in-out both}@keyframes unveil{to{opacity:0;visibility:hidden}}
 </style></head><body>
 <div class="blobs"><i></i><i></i><i></i></div>
 <div class="rings"><i></i><i></i><i></i><i></i></div><button id="mus">🎵</button><div id="stage"></div><div id="bars"></div>
@@ -380,8 +395,8 @@ function myClock(){const hours=Array(24).fill(0),cal=Array(U.span).fill(0),z=myZ
  for(let i=0;i<U.uh.length;i+=2){const n=U.uh[i+1],c=z.ck((S.ubase+U.uh[i]*1800)*1e3+1);hours[c.h]+=n;all+=n;if(c.h<5)night+=n;else if(c.h<9)early+=n;const di=c.d-d0;if(di>=0&&di<cal.length)cal[di]+=n}
  return{hours,cal,label:z.label,nightpct:all?Math.round(night*100/all):0,earlypct:all?Math.round(early*100/all):0}}
 /* server-wide: all messages by UTC time, redrawn as the viewer's local hour (24 bins) */
-function aroundBins(){const z=VZ?{ck:mkClock(VZ),label:t('hours.in',{tz:VZ})}:{ck:mkClock(S.tzn),label:t('hours.in_sheet',{tz:S.tzn})},v=Array(24).fill(0);
- (S.uw||[]).forEach((n,i)=>{if(n){const w=Math.floor(i/48),hh=i%48;v[z.ck((S.ubase+((w*7+3)*86400)+hh*1800)*1e3+1).h]+=n}});v.label=z.label;return v}
+function aroundBins(src=S.uw){const z=VZ?{ck:mkClock(VZ),label:t('hours.in',{tz:VZ})}:{ck:mkClock(S.tzn),label:t('hours.in_sheet',{tz:S.tzn})},v=Array(24).fill(0);
+ (src||[]).forEach((n,i)=>{if(n){const w=Math.floor(i/48),hh=i%48;v[z.ck((S.ubase+((w*7+3)*86400)+hh*1800)*1e3+1).h]+=n}});v.label=z.label;return v}
 const persona=k=>t('persona.'+k),rarity=k=>t('rarity.'+k);
 function cardFace(c,i){const st=(n,k)=>`<div><b>${nf(n)}</b><small>${h(k)}</small></div>`,row=(k,v)=>`<p><span>${h(k)}</span><span>${v}</span></p>`;
  return `<div class="fi"><div class="face ff"><em>${E(rarity(c.ra))}</em><small class="no">#${c.k}</small>${A(c.a,c.n,92)}<strong>${E(c.n)}</strong><i>${E(persona(c.p))}</i><div class="three">${st(c.m,'card.msgs')}${st(c.re,'card.reacts')}${st(c.d,'card.days')}</div></div><div class="face fb"><strong>${E(c.n)}</strong>${row('card.word',c.w?E(c.w):'—')}${row('card.channel',c.ch?'#'+E(c.ch):'—')}${row('card.peak',c.pk!=null?E(hr(c.pk)):'—')}${row('card.emoji',c.e?EM(c.e,c.eu):'—')}${c.pr!=null?row('card.around',nf(c.pr)+' h'):''}${c.gm?row('card.game',E(c.gm)):''}${row('card.rank','#'+c.k+' / '+CARDS.length)}</div></div>`}
@@ -455,15 +470,15 @@ function presSlides(){const P=S.pres;if(!P)return [];const o=[];
  o.push({m:0,r:2,st:'\u{1F7E2}\u{1F4A4}',h:`${PRE([t('pres.pre1'),t('pres.pre2')])}<div class="kick rv">${h('pres.kick')}</div><div class="hero rv" data-n="${P.around}">0</div>${CHR([t('pres.unit'),t('pres.years',{y:P.years})])}${TT('pres.tease',{y:P.years,d:nf(days)},1)}`});
  {const [a,b,c]=P.split,nm=[t('status.on'),t('status.idle'),t('status.dnd')];
   o.push({m:1,st:'\u{1F7E2}\u{1F319}\u26D4',h:`${K('split.kick')}${H('split.title')}${SEG(P.split)}${CH(P.split_h.map((n,i)=>`${nm[i]}: ${nf(n)} h`))}${TT(b>=40?'split.tease_idle':c>=20?'split.tease_dnd':'split.tease_on',{o:a,i:b,d:c})}`})}
- {const ms=P.months.filter(x=>!x.partial),others=ms.filter(x=>x.m!==P.best).filter((_,i)=>i%3==1).slice(0,3),opts=[...others,ms.find(x=>x.m===P.best)].sort((x,y)=>x.m<y.m?-1:1),v={m:MN[PM(P.best)],n:Math.round(P.best_avg)};
+ {const ms=P.months.filter(x=>!x.partial),others=ms.filter(x=>x.m!==P.best).filter((_,i)=>i%3==1).slice(0,3),opts=[...others,P.months.find(x=>x.m===P.best)].sort((x,y)=>x.m<y.m?-1:1),v={m:MN[PM(P.best)],n:Math.round(P.best_avg)};
   o.push({m:1,yes:t('pres.q.yes',v),no:t('pres.q.no',v),h:`${K('quiz.kick')}${H('pres.q.title')}<div class="opts">${opts.map(x=>`<button class="opt" data-ok="${x.m===P.best?1:0}">${E(MN[PM(x.m)])}</button>`).join('')}</div>${TT('pres.q.tease')}`})}
- {const v=P.months.map(x=>x.avg),pk=v.indexOf(Math.max(...v)),full=P.months.filter(x=>!x.partial),lo=full.reduce((a,x)=>x.avg<a.avg?x:a),hi=full.reduce((a,x)=>x.avg>a.avg?x:a),
+ {const v=P.months.map(x=>x.avg),pk=v.indexOf(Math.max(...v)),full=P.months.some(x=>!x.partial)?P.months.filter(x=>!x.partial):P.months,lo=full.reduce((a,x)=>x.avg<a.avg?x:a),hi=full.reduce((a,x)=>x.avg>a.avg?x:a),
    quiet=S.months&&S.months.length>1&&S.months[S.months.length-1]/S.months[0]<.7&&hi.avg>full[0].avg;
   o.push({m:1,k:'float',st:'\u{1F7E2}',h:`${K('pres.arc.kick')}${H('pres.arc.title')}${bars(v,[pk])}${AXL(P.months.map(x=>MNN[PM(x.m)]))}${CH([t('pres.arc.best',{m:MN[PM(hi.m)],n:Math.round(hi.avg)}),t('pres.arc.low',{m:MN[PM(lo.m)],n:Math.round(lo.avg)})])}${TT(quiet?'pres.arc.tease_quiet':'pres.arc.tease',{n:Math.round(P.avg),m:MN[PM(hi.m)]})}`})}
  if(P.residents&&P.residents.length){const r=P.residents,r0=r[0];
   o.push({m:1,k:'proud',st:'\u{1F3E0}',h:`${K('pres.res.kick')}${rank5(r,(p,i)=>`<div class="rk">${i+1}</div>${PA(p,44)}<b>${E(PN(p))}</b><small>${nf(p.hours)} h</small>`)}${HINT()}${TT('pres.res.tease',{name:PN(r0),h:Math.round(r0.perday)},'late')}`})}
  if(P.awards&&P.awards.length){
-  o.push({m:1,k:'proud',st:'\u{1F3C5}',h:`${K('pa.kick')}${P.awards.map((a,i)=>TI(i,`<div class="aw"><span class="ic">${a.icon}</span>${PA(a,40)}<div><b style="font-size:clamp(15px,2.8vw,22px)">${h('pa.'+a.key+'.title')}: ${E(PN(a))}</b><small>${h(a.key=='fortress'&&a.msgs>=1000?'pa.fortress.chatty':'pa.'+a.key+'.stat',{n:nf(a.v),p:a.pct,m:nf(a.msgs)})}</small></div></div>`)).join('')}${HINT()}${TT('pa.tease',{},'late')}`})}
+  o.push({b:'aw2',m:1,k:'proud',st:'\u{1F3C5}',h:`${K('pa.kick')}${P.awards.map((a,i)=>TI(i,`<div class="aw"><span class="ic">${a.icon}</span>${PA(a,40)}<div><b style="font-size:clamp(15px,2.8vw,22px)">${h('pa.'+a.key+'.title')}: ${E(PN(a))}</b><small>${h(a.key=='fortress'&&a.msgs>=1000?'pa.fortress.chatty':'pa.'+a.key+'.stat',{n:nf(a.v),p:a.pct,m:nf(a.msgs)})}</small></div></div>`)).join('')}${HINT()}${TT('pa.tease',{},'late')}`})}
  return o}
 function gameSlides(){const G=S.games;if(!G)return [];const o=[],tg=G.top_game||[];
  o.push({m:1,st:'\u{1F3AE}',h:`${K('games.kick')}<div class="hero" data-n="${G.distinct}">0</div>${K('games.title')}${CH([t('games.apps',{n:nf(G.distinct_apps)})])}${TT('games.tease',{n:nf(G.detections)})}`});
@@ -490,53 +505,79 @@ function gameUserSlides(){const G=U.games;if(!G||!G.top||!G.top.length)return []
 
 function denAge(){const f=S.founded&&new Date(S.founded+'T12:00:00');if(!f||isNaN(f))return '';const to=new Date(Math.min(Date.now(),new Date(S.year,11,25,12)));let m=(to.getFullYear()-f.getFullYear())*12+to.getMonth()-f.getMonth()-(to.getDate()<f.getDate()?1:0);if(m<1)return '';
  const y=Math.floor(m/12),r=m%12,age=y&&r?t('intro.age_ym',{y,m:r}):y?t('intro.age_y',{y}):t('intro.age_m',{m:r});return t('intro.est',{date:day(S.founded,{day:'numeric',month:'long',year:'numeric'}),age})}
+/* ---- silly noise slides */
+const nzK=x=>`<div class="kick">${E(x)}</div>`,nzT=x=>`<div class="tease" data-t="${E(x)}"></div>`;
+const nzBars=b=>b.map(([l,n,p],j)=>HB(`${l} ${p}%`,n,b[0][1],j)).join('');
+const nzS=(h,st='🐾✨')=>({b:'noise',m:1,st,h});
+function noiseServer(){const N=S.nz;if(!N)return[];const o=[];
+ if(N.total){
+  const g=N.total;
+  if(g>3)o.push({...nzS(`${nzK('Guess the Barks')}<h2>How many silly noises this year?</h2><div class="opts">${[[Math.round(g*.4),0],[g,1],[Math.round(g*2.3),0]].sort((a,b)=>a[0]-b[0]).map(([n,k])=>`<button class="opt" data-ok="${k}">${nf(n)}</button>`).join('')}</div>${nzT('Trust your ears.')}`),yes:'Spot on. Suspiciously good ears.',no:`Not quite. It was ${nf(g)}.`});
+  o.push(nzS(`${nzK('The Den said woof')}<div class="hero" data-n="${N.total}">0</div><h2>silly noises</h2>${nzT('Woofs, meows, awoos and more. Very serious research.')}`,'🐶🐱'));
+  o.push(nzS(`${nzK('Which noise won?')}${nzBars(N.board.slice(0,7))}${nzT(N.board[0][0]+' takes the crown.')}`,'🏆'));
+ }
+ if(N.awoo)o.push(nzS(`${nzK('The longest awoo')}${A(N.awoo.avatar,N.awoo.name,100)}<h2>${E(N.awoo.name)}</h2><div style="overflow-wrap:anywhere;max-width:90%;font-weight:900;font-size:clamp(24px,7vw,56px)">${E(N.awoo.word)}</div>${nzT(N.awoo.len+' letters. Deep breaths.')}`,'🌕'));
+ if(N.chain>2)o.push(nzS(`${nzK('Chain reaction')}<div class="hero" data-n="${N.chain}">0</div><h2>noisy messages in a row</h2>${CH([N.chainppl+' people joined in'])}${nzT('Somebody started it. Nobody stopped it.')}`,'📣'));
+ if(N.awards.length)o.push(nzS(`${nzK('The noise awards')}${N.awards.map((a,i)=>TI(i,`<div class="aw"><span class="ic">${a.icon}</span>${A(a.avatar,a.name,44)}<div style="flex:1"><b>${E(a.title)}</b><small style="display:block">${E(a.name)}</small></div><small>${nf(a.v)}</small></div>`)).join('')}${HINT()}`,'🏅'));
+ if(N.faces)o.push(nzS(`${nzK('A small but important number')}<div class="hero" data-n="${N.faces}">0</div><h2>:3</h2>${nzT('And all its little cousins. x3, ;3, >:3…')}`,'✨'));
+ return o}
+function noiseUser(){const N=U.nz;if(!N)return[];const o=[];
+ if(N.total){
+  o.push(nzS(`${nzK('Your silly noises')}<div class="hero" data-n="${N.total}">0</div><h2>made by you</h2>${CH(['Go-to: '+N.word])}${nzT('Art, really.')}`));
+  o.push(nzS(`${nzK('Your noise mix')}${nzBars(N.board)}${CH(['Longest: '+(N.long.length>30?N.long.slice(0,30)+'…':N.long)])}${nzT('A signature sound: '+N.board[0][0]+'.')}`,'🎼'));
+ }else o.push(nzS(`${nzK('Your silly noises')}<h2>Not a single woof</h2>${nzT('Mysterious. Dignified. There’s always next year.')}`,'🤫'));
+ if(N.faces)o.push(nzS(`${nzK('Your :3 count')}<div class="hero" data-n="${N.faces}">0</div><h2>:3</h2>${nzT('Certified whimsy.')}`,'✨'));
+ return o}
+
 function serverSlides(){
  const tp=S.top||[],T1=tp[0],T2=tp[1],o=[],yr=S.year;
  const mon=S.months.map((v,i)=>[v,i]).filter(x=>x[0]!=null),trend=mon.length>1?mon[mon.length-1][0]/mon[0][0]:1;
  const AV=S.uw&&S.uw.length?aroundBins():S.hours,ph=am(AV),qh=AV.indexOf(Math.min(...AV)),sh=[...AV.keys()].sort((a,b)=>AV[b]-AV[a]);
  const h2=sh.find(x=>Math.min((x-ph+24)%24,(ph-x+24)%24)>=5),two=h2!=null&&AV[h2]>=AV[ph]*.85;
  const pd=am(S.weekdays),qd=S.weekdays.indexOf(Math.min(...S.weekdays)),nov=Math.round(S.wordtotal/80000);
- o.push({m:0,r:2,st:'🎉✨💬',h:`${PRE([t('intro.crunch',{n:nf(S.total)}),t('intro.judging'),t('intro.done')])}<div class="rv">${A(S.icon,S.name,150)}</div><div class="kick rv">${h('intro.presents',{name:S.name})}</div><div class="hero sm rv">${E(S.title)}</div><div class="kick rv">${yr}</div>${denAge()?CHS([denAge()]).replace('class="row2 chips sm"','class="row2 chips sm rv"'):''}${TT('intro.tease',{},1)}`});
- o.push({m:1,h:GM('s',S.guess,t('guess.server',{year:yr}))});
- o.push({m:2,h:`<div class="kick rw">${h('count.warm')}</div><div class="hero" data-n="${S.total}" data-r="${E(JSON.stringify([1,2,3,4].map(i=>t('count.s'+i))))}">0</div>${K('count.together')}<div class="tease" data-dyn="gS" data-t=""></div>`});
- if(nov>=1)o.push({m:1,st:'📚',h:`${K('novels.about')}<div class="hero" data-n="${nov}">0</div>${K('novels.worth')}<div class="books">${Array.from({length:Math.min(nov,30)},(_,i)=>`<i style="--j:${i};--h:${50+(i*37%40)}px"></i>`).join('')}</div>${TT('novels.tease',{n:nf(S.wordtotal)})}`});
- if(tp.length>=4){const qo=[tp[1],tp[0],tp[2],tp[3]];o.push({m:1,yes:t('quiz.top_yes',{n:nf(T1.msgs)}),no:t('quiz.top_no',{a:T1.name,an:nf(T1.msgs),b:T2.name,bn:nf(T2.msgs)}),h:`${K('quiz.kick')}${H('quiz.top')}<div class="opts">${qo.map(p=>`<button class="opt" data-ok="${p===T1?1:0}">${A(p.avatar,p.name,40)}${E(p.name)}</button>`).join('')}</div>${TT('quiz.top_tease')}`})}
+ o.push({b:'intro',m:0,r:2,st:'🎉✨💬',h:`${PRE([t('intro.crunch',{n:nf(S.total)}),t('intro.judging'),t('intro.done')])}<div class="rv">${A(S.icon,S.name,150)}</div><div class="kick rv">${h('intro.presents',{name:S.name})}</div><div class="hero sm rv">${E(S.title)}</div><div class="kick rv">${yr}</div>${denAge()?CHS([denAge()]).replace('class="row2 chips sm"','class="row2 chips sm rv"'):''}${TT('intro.tease',{},1)}`});
+ o.push({b:'guess',m:1,h:GM('s',S.guess,t('guess.server',{year:yr}))});
+ o.push({b:'count',m:2,h:`<div class="kick rw">${h('count.warm')}</div><div class="hero" data-n="${S.total}" data-r="${E(JSON.stringify([1,2,3,4].map(i=>t('count.s'+i))))}">0</div>${K('count.together')}<div class="tease" data-dyn="gS" data-t=""></div>`});
+ if(nov>=1)o.push({b:'novels',m:1,st:'📚',h:`${K('novels.about')}<div class="hero" data-n="${nov}">0</div>${K('novels.worth')}<div class="books">${Array.from({length:Math.min(nov,30)},(_,i)=>`<i style="--j:${i};--h:${50+(i*37%40)}px"></i>`).join('')}</div>${TT('novels.tease',{n:nf(S.wordtotal)})}`});
+ if(tp.length>=4){const qo=[tp[1],tp[0],tp[2],tp[3]];o.push({b:'qtop',m:1,yes:t('quiz.top_yes',{n:nf(T1.msgs)}),no:t('quiz.top_no',{a:T1.name,an:nf(T1.msgs),b:T2.name,bn:nf(T2.msgs)}),h:`${K('quiz.kick')}${'<h2>Who sent the most messages?</h2>'}<div class="opts">${qo.map(p=>`<button class="opt" data-ok="${p===T1?1:0}">${A(p.avatar,p.name,40)}${E(p.name)}</button>`).join('')}</div>${TT('quiz.top_tease')}`})}
  if(tp.length>=2)o.push({m:1,h:`<div class="row2">${RING(S.top2share,Math.round(S.top2share)+'%')}<div>${K('two.wrote')}<div class="row2" style="margin:calc(var(--vh)*2) 0">${A(T1.avatar,T1.name,84)}${A(T2.avatar,T2.name,84)}</div>${K('two.all')}</div></div>${TT('two.tease',{a:T1.name,b:T2.name,p:Math.round(S.top2share),n:nf(S.here-2),q:100-Math.round(S.top2share)})}`});
- if(tp.length>=5){const cl=['var(--c1)','var(--c2)','var(--c3)','rgba(255,255,255,.5)','rgba(255,255,255,.32)'];o.push({m:1,st:'👥',h:`${K('five.wrote')}<div class="hero xs" data-n="${Math.round(S.top5share)}">0</div>${K('five.pct')}<div class="seg">${tp.map((p,i)=>`<div style="width:${p.share}%;background:${cl[i]}">${E([...p.name][0])}</div>`).join('')}<div style="width:${100-S.top5share}%;background:rgba(255,255,255,.12)">${h('five.rest',{n:nf(S.here-5)})}</div></div>${TT('five.tease',{p:Math.round(S.top5share),n:nf(S.here-5)})}`})}
- o.push({m:1,st:'📏💬',h:`${K('talk.kick')}${H(S.wpm<8?'talk.tiny':'talk.long')}${bars(S.wl,[am(S.wl)])}${AXL(WL())}${CH([t('talk.avg_server',{n:S.wpm})])}${TT(S.wpm<8?'talk.tease_tiny':'talk.tease_long',{n:S.wpm})}`});
- if(S.days.length)o.push(calSlide(S.days,'server'));
- if(S.busiest){const b=S.busiest;o.push({m:0,r:2,k:'hype',st:'📅🔥',h:`${PRE([t('loud.pre1'),t('loud.pre2')])}<div class="kick rv">${h('loud.kick')}</div><div class="hero sm rv">${E(day(b.date))}</div>${CHR([t('loud.msgs',{n:nf(b.n)}),t('loud.mult',{n:b.mult})])}${TT('loud.tease',{},1)}`});
-  if(b.talkers.length)o.push({m:1,st:'🗣️',h:`${K('loudwhat.kick',{date:day(b.date)})}${b.talkers.map((p,i)=>`<div class="row2" style="width:min(480px,90vw);justify-content:flex-start">${A(p.avatar,p.name,52)}<div style="text-align:left"><b>${E(p.name)}</b><div class="note">${h('loud.msgs',{n:nf(p.n)})}</div></div></div>`).join('')}${b.words.length?K('loudwhat.words')+CH(b.words.map(w=>`${w[0]} ×${nf(w[1])}`)):''}${b.channel?CH([t('loudwhat.channel',{name:b.channel[0],p:b.channel[1]})]):''}${TT('loudwhat.tease',{name:b.talkers[0].name})}`})}
- if(S.silence){const s=S.silence,v={h:nf(s.hours),date:day(s.date),name:s.name};o.push({m:0,k:'wist',st:'🦗',h:`${K('silence.kick')}<div class="hero" data-n="${s.hours}">0</div>${K('silence.hours')}${CH([t('silence.from',v),...(s.name?[t('silence.broke',v)]:[])])}${s.name?A(s.avatar,s.name,72):''}${TT(s.name?'silence.tease':'silence.tease_anon',v)}`})}
- if(mon.length>1){const k=trend<.5?'cool':trend>1.5?'glow':'steady';o.push({m:1,k:'float',h:`${K('arc.kick')}${H('arc.'+k)}${arc()}${TT('arc.tease_'+k)}`})}
- if(S.hl){const x=S.hl,v={a:MN[x.a-1],av:nf(x.av),b:t('hl.range',{x:MN[x.b0-1],y:MN[x.b1-1]}),bv:nf(x.bv)};o.push({m:1,yes:t('hl.yes',v),no:t('hl.no',v),h:`${K('hl.kick')}${H('hl.title')}<div class="opts">${[[t('hl.alone',v),1],[v.b,0]].map(([n,ok])=>`<button class="opt" style="white-space:normal;justify-content:center;text-align:center" data-ok="${ok}">${E(n)}</button>`).join('')}</div>${TT('hl.tease')}`})}
- if(S.monthwords.length)o.push({m:1,st:'🗓️',h:`${K('wom.kick')}<div class="wom">${S.monthwords.map(([m,w,n])=>`<div><span>${E(MN[m-1])}</span><b>${E(w)}</b><small>${nf(n)}×</small></div>`).join('')}</div>${TT('wom.tease')}`});
- o.push({m:1,h:`${K('week.kick')}<h2>${E(DN[pd])}</h2>${bars(S.weekdays,[pd])}${AXL(DNS)}${CH([`${DN[pd]}: ${nf(S.weekdays[pd])}`,`${DN[qd]}: ${nf(S.weekdays[qd])}`])}${TT('week.tease',{a:DN[pd],b:DN[qd]})}`});
+ if(tp.length>=5){const cl=['var(--c1)','var(--c2)','var(--c3)','rgba(255,255,255,.5)','rgba(255,255,255,.32)'];o.push({b:'five',m:1,st:'👥',h:`${K('five.wrote')}<div class="hero xs" data-n="${Math.round(S.top5share)}">0</div>${K('five.pct')}<div class="seg">${tp.map((p,i)=>`<div style="width:${p.share}%;background:${cl[i]}">${E([...p.name][0])}</div>`).join('')}<div style="width:${100-S.top5share}%;background:rgba(255,255,255,.12)">${h('five.rest',{n:nf(S.here-5)})}</div></div>${TT('five.tease',{p:Math.round(S.top5share),n:nf(S.here-5)})}`})}
+ o.push({b:'talk',m:1,st:'📏💬',h:`${K('talk.kick')}${H(S.wpm<8?'talk.tiny':'talk.long')}${bars(S.wl,[am(S.wl)])}${AXL(WL())}${CH([t('talk.avg_server',{n:S.wpm})])}${TT(S.wpm<8?'talk.tease_tiny':'talk.tease_long',{n:S.wpm})}`});
+ if(S.days.length)o.push(...tag('cal',[calSlide(S.days,'server')]));
+ if(S.busiest){const b=S.busiest;o.push({b:'loud',m:0,r:2,k:'hype',st:'📅🔥',h:`${PRE([t('loud.pre1'),t('loud.pre2')])}<div class="kick rv">${h('loud.kick')}</div><div class="hero sm rv">${E(day(b.date))}</div>${CHR([t('loud.msgs',{n:nf(b.n)}),t('loud.mult',{n:b.mult})])}${TT('loud.tease',{},1)}`});
+  if(b.talkers.length)o.push({b:'loudwhat',m:1,st:'🗣️',h:`${K('loudwhat.kick',{date:day(b.date)})}${b.talkers.map((p,i)=>`<div class="row2" style="width:min(480px,90vw);justify-content:flex-start">${A(p.avatar,p.name,52)}<div style="text-align:left"><b>${E(p.name)}</b><div class="note">${h('loud.msgs',{n:nf(p.n)})}</div></div></div>`).join('')}${b.words.length?K('loudwhat.words')+CH(b.words.map(w=>`${w[0]} ×${nf(w[1])}`)):''}${b.channel?CH([t('loudwhat.channel',{name:b.channel[0],p:b.channel[1]})]):''}${TT('loudwhat.tease',{name:b.talkers[0].name})}`})}
+ if(S.silence){const s=S.silence,v={h:nf(s.hours),date:day(s.date),name:s.name};o.push({b:'silence',m:0,k:'wist',st:'🦗',h:`${K('silence.kick')}<div class="hero" data-n="${s.hours}">0</div>${K('silence.hours')}${CH([t('silence.from',v),...(s.name?[t('silence.broke',v)]:[])])}${s.name?A(s.avatar,s.name,72):''}${TT(s.name?'silence.tease':'silence.tease_anon',v)}`})}
+ if(mon.length>1){const k=trend<.5?'cool':trend>1.5?'glow':'steady';o.push({b:'arc',m:1,k:'float',h:`${K('arc.kick')}${H('arc.'+k)}${arc()}${TT('arc.tease_'+k)}`})}
+ if(S.hl){const x=S.hl,v={a:MN[x.a-1],av:nf(x.av),b:t('hl.range',{x:MN[x.b0-1],y:MN[x.b1-1]}),bv:nf(x.bv)};o.push({b:'hl',m:1,yes:t('hl.yes',v),no:t('hl.no',v),h:`${K('hl.kick')}${H('hl.title')}<div class="opts">${[[t('hl.alone',v),1],[v.b,0]].map(([n,ok])=>`<button class="opt" style="white-space:normal;justify-content:center;text-align:center" data-ok="${ok}">${E(n)}</button>`).join('')}</div>${TT('hl.tease')}`})}
+ if(S.monthwords.length)o.push({b:'wom',m:1,st:'🗓️',h:`${K('wom.kick')}<div class="wom">${S.monthwords.map(([m,w,n])=>`<div><span>${E(MN[m-1])}</span><b>${E(w)}</b><small>${nf(n)}×</small></div>`).join('')}</div>${TT('wom.tease')}`});
+ o.push({b:'week',m:1,h:`${K('week.kick')}<h2>${E(DN[pd])}</h2>${bars(S.weekdays,[pd])}${AXL(DNS)}${CH([`${DN[pd]}: ${nf(S.weekdays[pd])}`,`${DN[qd]}: ${nf(S.weekdays[qd])}`])}${TT('week.tease',{a:DN[pd],b:DN[qd]})}`});
  {const dec=[0,3,9,12,15,18,21].filter(x=>x!==ph).slice(0,3),ho=[ph,...dec].sort((a,b)=>a-b),v={a:hr(ph),b:hr(sh[1]),n:nf(AV[ph]-AV[sh[1]])};
- o.push({m:1,yes:t('quiz.hour_yes',v),no:t('quiz.hour_no',v),h:`${K(S.hl?'quiz.round3':'quiz.round2')}${H('quiz.hour')}<div class="opts">${ho.map(x=>`<button class="opt" data-ok="${x===ph?1:0}">${E(hr(x))}</button>`).join('')}</div>${TT('quiz.hour_tease')}`})}
- o.push({m:1,k:'late',st:'🌙🦉🌞',h:`${K('awake.kick')}<h2>${h(two?'awake.two':'awake.one',{a:hr(ph),b:two?hr(h2):''})}</h2>${bars(AV,two?[ph,h2]:[ph])}${AX()}${CH([t('awake.loud',{h:hr(ph),n:nf(AV[ph])}),t('awake.quiet',{h:hr(qh),n:nf(AV[qh])}),...(AV.label?[AV.label]:[])])}${TT(two?'awake.tease_two':'awake.tease_one',{h:hr(ph)})}`});
- if(S.localised){const lp=am(S.hours),lq=S.hours.indexOf(Math.min(...S.hours));o.push({m:1,k:'late',st:'🕰️🌍',h:`${K('clocks.kick')}<h2>${h('awake.one',{a:hr(lp)})}</h2>${bars(S.hours,[lp])}${AX()}${CH([t('awake.loud',{h:hr(lp),n:nf(S.hours[lp])}),t('awake.quiet',{h:hr(lq),n:nf(S.hours[lq])}),t('clocks.chip')])}${TT('clocks.tease',{h:hr(lq)})}`})}
- o.push(...globeSlide());
- if(S.channels.length){const c0=S.channels[0];o.push({m:1,h:`${K('where.kick')}<div class="bubs">${S.channels.map(c=>`<div class="bub"><i style="--k:${(Math.sqrt(c.pct)*3.4).toFixed(1)}"></i><b>#${E(c.name)}</b><small>${c.pct}%</small></div>`).join('')}</div>${TT(c0.pct>50?'where.tease_one':'where.tease_many',{name:c0.name,p:c0.pct})}`})}
- if(S.duos.length)o.push({m:1,st:'💬🤝',h:`${K('duos.kick')}${S.duos.map((d,i)=>TI(S.duos.length-i,`<div class="rk">${i+1}</div>${A(d.a.avatar,d.a.name,40)}${A(d.b.avatar,d.b.name,40)}<div style="flex:1"><b style="font-size:clamp(14px,2.6vw,22px)">${E(d.a.name)} + ${E(d.b.name)}</b><small style="display:block">${h('duos.split',{x:nf(d.ab),y:nf(d.ba)})}</small></div><small>${nf(d.ab+d.ba)}</small>`)).join('')}${HINT()}${TT('duos.tease',{a:S.duos[0].a.name,b:S.duos[0].b.name},'late')}`});
- o.push(...presSlides());
+ o.push({b:'qhour',m:1,yes:t('quiz.hour_yes',v),no:t('quiz.hour_no',v),h:`${K(S.hl?'quiz.round3':'quiz.round2')}${H('quiz.hour')}<div class="opts">${ho.map(x=>`<button class="opt" data-ok="${x===ph?1:0}">${E(hr(x))}</button>`).join('')}</div>${TT('quiz.hour_tease')}`})}
+ if(S.pres&&S.pres.hw){const v=aroundBins(S.pres.hw),av=v.map(x=>x/3600/S.pres.days),pk=am(av),lo=av.indexOf(Math.min(...av));
+  o.push({b:'awake',m:1,k:'late',st:'🌙🦉🌞',h:`${K('awake.kick')}<h2>${h('awake.one',{a:hr(pk)})}</h2>${bars(av,[pk])}${AX()}${CH([hr(pk)+': about '+F(av[pk])+' around',hr(lo)+': about '+F(av[lo]),...(v.label?[v.label]:[])])}`})}
+ if(S.localised){const lp=am(S.hours),lq=S.hours.indexOf(Math.min(...S.hours));o.push({b:'clocks',m:1,k:'late',st:'🕰️🌍',h:`${K('clocks.kick')}<h2>${h('awake.one',{a:hr(lp)})}</h2>${bars(S.hours,[lp])}${AX()}${CH([t('awake.loud',{h:hr(lp),n:nf(S.hours[lp])}),t('awake.quiet',{h:hr(lq),n:nf(S.hours[lq])}),t('clocks.chip')])}${TT('clocks.tease',{h:hr(lq)})}`})}
+ o.push(...tag('globe',globeSlide()));
+ if(S.channels.length){const c0=S.channels[0];o.push({b:'where',m:1,h:`${K('where.kick')}<div class="bubs">${S.channels.map(c=>`<div class="bub"><i style="--k:${(Math.sqrt(c.pct)*3.4).toFixed(1)}"></i><b>#${E(c.name)}</b><small>${c.pct}%</small></div>`).join('')}</div>${TT(c0.pct>50?'where.tease_one':'where.tease_many',{name:c0.name,p:c0.pct})}`})}
+ if(S.duos.length)o.push({b:'duos',m:1,st:'💬🤝',h:`${K('duos.kick')}${S.duos.map((d,i)=>TI(S.duos.length-i,`<div class="rk">${i+1}</div>${A(d.a.avatar,d.a.name,40)}${A(d.b.avatar,d.b.name,40)}<div style="flex:1"><b style="font-size:clamp(14px,2.6vw,22px)">${E(d.a.name)} + ${E(d.b.name)}</b><small style="display:block">${h('duos.split',{x:nf(d.ab),y:nf(d.ba)})}</small></div><small>${nf(d.ab+d.ba)}</small>`)).join('')}${HINT()}${TT('duos.tease',{a:S.duos[0].a.name,b:S.duos[0].b.name},'late')}`});
+ o.push(...tag('pres',presSlides()));
  const top5=(list,render)=>list.map((x,i)=>TI(list.length-i,render(x,i))).join('');
- if(S.words.length)o.push({m:1,st:'📣',h:`${K('words.kick')}${top5(S.words,([w,n],i)=>`<div class="rk">${i+1}</div><b>${E(w)}</b><small>${nf(n)}×</small>`)}${HINT()}${TT('words.tease',{w:S.words[0][0],n:nf(S.words[0][1])},'late')}`});
- if(S.emoji.length)o.push({m:2,st:'😭💀',h:`${K('emoji.kick')}${H('emoji.title')}${top5(S.emoji,([e,n,u],i)=>`<div class="rk">${EM(e,u)}</div><b>${i+1}</b><small>${nf(n)}×</small>`)}${HINT()}${TT('emoji.tease',{e:S.emoji[0][2]?EN(S.emoji[0][0]):S.emoji[0][0]},'late')}`});
- if(S.remojis.length)o.push({m:1,h:`${K('remoji.kick')}${H('remoji.title')}<div class="hero xs" data-n="${S.reactions}">0</div>${K('remoji.times')}${top5(S.remojis,([e,n,u],i)=>`<div class="rk">${EM(e,u)}</div><b>${i+1}</b><small>${nf(n)}×</small>`)}${HINT()}${TT('remoji.tease',{n:nf(S.reactions)},'late')}`});
- if((S.gifkw||[]).length>=3)o.push({m:1,st:'🎬',h:`${K('gifs.kick')}${H('gifs.title')}${top5(S.gifkw,([w,n],i)=>`<div class="rk">${i+1}</div><b>${E(w)}</b><small>${nf(n)}×</small>`)}${HINT()}${CH([t('gifs.total',{n:nf(S.gif_total)})])}${TT('gifs.tease',{},'late')}`});
-  o.push(...gameSlides());
- o.push({m:1,k:'cool',st:'⏱️',h:`${K('receipts.server')}${[['⏱️','receipts.msg',t('receipts.seconds',{n:nf(S.rc.sec)})],['❤️','receipts.react',t('receipts.minutes',{n:nf(S.rc.rmin)})],['📎','receipts.upload',t('receipts.minutes',{n:nf(S.rc.umin)})],['📈','receipts.perday',nf(S.rc.perday)]].map(([ic,a,b],k)=>TI(k,`<div class="rk">${ic}</div><b style="font-size:clamp(15px,2.8vw,22px)">${h(a)}</b><small style="font-size:clamp(16px,3vw,24px);color:#fff">${E(b)}</small>`)).join('')}${HINT()}${TT('receipts.tease_server',{},'late')}`});
+ if(S.words.length)o.push({b:'words',m:1,st:'📣',h:`${K('words.kick')}${top5(S.words,([w,n],i)=>`<div class="rk">${i+1}</div><b>${E(w)}</b><small>${nf(n)}×</small>`)}${HINT()}${TT('words.tease',{w:S.words[0][0],n:nf(S.words[0][1])},'late')}`});
+ if(S.emoji.length)o.push({b:'emoji',m:2,st:'😭💀',h:`${K('emoji.kick')}${H('emoji.title')}${top5(S.emoji,([e,n,u],i)=>`<div class="rk">${EM(e,u)}</div><b>${i+1}</b><small>${nf(n)}×</small>`)}${HINT()}${TT('emoji.tease',{e:S.emoji[0][2]?EN(S.emoji[0][0]):S.emoji[0][0]},'late')}`});
+ if(S.remojis.length)o.push({b:'remoji',m:1,h:`${K('remoji.kick')}${H('remoji.title')}<div class="hero xs" data-n="${S.reactions}">0</div>${K('remoji.times')}${top5(S.remojis,([e,n,u],i)=>`<div class="rk">${EM(e,u)}</div><b>${i+1}</b><small>${nf(n)}×</small>`)}${HINT()}${TT('remoji.tease',{n:nf(S.reactions)},'late')}`});
+ if((S.gifkw||[]).length>=3)o.push({b:'gifs',m:1,st:'🎬',h:`${K('gifs.kick')}${H('gifs.title')}${top5(S.gifkw,([w,n],i)=>`<div class="rk">${i+1}</div><b>${E(w)}</b><small>${nf(n)}×</small>`)}${HINT()}${CH([t('gifs.total',{n:nf(S.gif_total)})])}${TT('gifs.tease',{},'late')}`});
+  o.push(...tag('games',gameSlides()));
+ o.push({b:'receipts',m:1,k:'cool',st:'⏱️',h:`${K('receipts.server')}${[['⏱️','receipts.msg',t('receipts.seconds',{n:nf(S.rc.sec)})],['❤️','receipts.react',t('receipts.minutes',{n:nf(S.rc.rmin)})],['📎','receipts.upload',t('receipts.minutes',{n:nf(S.rc.umin)})],['📈','receipts.perday',nf(S.rc.perday)]].map(([ic,a,b],k)=>TI(k,`<div class="rk">${ic}</div><b style="font-size:clamp(15px,2.8vw,22px)">${h(a)}</b><small style="font-size:clamp(16px,3vw,24px);color:#fff">${E(b)}</small>`)).join('')}${HINT()}${TT('receipts.tease_server',{},'late')}`});
  const desc=f=>f.text?`“${f.text}”`:t('fame.'+f.kind);
- if(S.fame.length)o.push({m:1,k:'proud',st:'🏆',h:`${K('fame.kick')}${top5(S.fame,(f,i)=>`<div class="rk">${i+1}</div>${f.media?`<img class="fm" src="${E(IMG(f.media))}">`:A(f.avatar,f.name,44)}<div style="flex:1"><b style="font-size:clamp(16px,3vw,24px)">${E(f.name)}</b><small style="display:block">${E(desc(f))}</small></div><small>${f.n} ♥</small>`)}${HINT()}${TT('fame.tease',{name:S.fame[0].name},'late')}`});
- if(tp.length>=3){const ord=[tp[1],tp[0],tp[2]],OR=[1,2,0],MD=['🥈','👑','🥉'];o.push({m:1,st:'👑✨',h:`${K('podium.kick')}<div class="pod"><div class="pod-rays"></div>${ord.map((p,i)=>`<div class="pc${i==1?' win':''}" style="--o:${OR[i]}"><span class="medal">${MD[i]}</span>${A(p.avatar,p.name,i==1?96:72)}<b>${E(p.name)}</b><small>${nf(p.msgs)}</small><small>${h('podium.days',{n:nf(p.days)})}</small><div class="bar grow" style="height:${Math.round(p.msgs/T1.msgs*100)}%;--j:${OR[i]*16}"></div></div>`).join('')}<div class="confetti">${Array.from({length:22},(_,k)=>`<i style="--x:${(k*47)%100};--k:${k}">${['🎉','✨','⭐','🎊'][k%4]}</i>`).join('')}</div></div>${TT('podium.tease')}`})}
+ if(S.fame.length)o.push({b:'fame',m:1,k:'proud',st:'🏆',h:`${K('fame.kick')}${top5(S.fame,(f,i)=>`<div class="rk">${i+1}</div>${f.media?`<img class="fm" src="${E(IMG(f.media))}">`:A(f.avatar,f.name,44)}<div style="flex:1"><b style="font-size:clamp(16px,3vw,24px)">${E(f.name)}</b><small style="display:block">${E(desc(f))}</small></div><small>${f.n} ♥</small>`)}${HINT()}${TT('fame.tease',{name:S.fame[0].name},'late')}`});
+ if(tp.length>=3){const ord=[tp[1],tp[0],tp[2]],OR=[1,2,0],MD=['🥈','👑','🥉'];o.push({b:'podium',m:1,st:'👑✨',h:`${K('podium.kick')}<div class="pod"><div class="pod-rays"></div>${ord.map((p,i)=>`<div class="pc${i==1?' win':''}" style="--o:${OR[i]}"><span class="medal">${MD[i]}</span>${A(p.avatar,p.name,i==1?96:72)}<b>${E(p.name)}</b><small>${nf(p.msgs)}</small><small>${h('podium.days',{n:nf(p.days)})}</small><div class="bar grow" style="height:${Math.round(p.msgs/T1.msgs*100)}%;--j:${OR[i]*16}"></div></div>`).join('')}<div class="confetti">${Array.from({length:22},(_,k)=>`<i style="--x:${(k*47)%100};--k:${k}">${['🎉','✨','⭐','🎊'][k%4]}</i>`).join('')}</div></div>${TT('podium.tease')}`})}
  if(S.sig.length)o.push({m:1,h:`${K('sig.kick')}${S.sig.map(p=>`<div class="row2" style="width:min(520px,90vw);justify-content:flex-start">${A(p.avatar,p.name,56)}<div style="text-align:left"><b>${E(p.name)}</b><div style="font-size:clamp(18px,3vw,26px)">“${E(p.word)}” <small style="opacity:.8">×${nf(p.wordn)}</small></div></div></div>`).join('')}${TT('sig.tease')}`});
- if(S.trophies.length){const tr=S.trophies,tn=tr.reduce((a,p)=>a+p.n,0),tt1=tr[tr.length-1];o.push({m:1,k:'proud',st:'🏆',h:`${K('cabinet.kick')}${tr.map((p,k)=>TI(k,`${A(p.avatar,p.name,44)}<b style="font-size:clamp(15px,2.8vw,22px)">${E(p.name)}</b><span style="font-size:clamp(18px,3vw,26px)">${p.icons}</span><small>${p.n}</small>`)).join('')}${HINT()}${TT('cabinet.tease',{name:tt1.name,n:tt1.n,total:tn},'late')}`})}
- if(S.awards.length){const aw=S.awards;o.push({m:1,st:'🏅',h:`${K('awards.kick')}${aw.map((a,i)=>TI(i,`<div class="aw"><span class="ic">${a.icon}</span>${A(a.avatar,a.name,40)}<div><b style="font-size:clamp(15px,2.8vw,22px)">${h('award.'+a.key+'.title')}: ${E(a.name)}</b><small>${h('award.'+a.key+'.stat',{n:nf(a.v)})}</small></div></div>`)).join('')}${HINT()}${TT(new Set(aw.map(a=>a.name)).size==aw.length?'awards.tease_spread':'awards.tease_hoard',{n:aw.length},'late')}`})}
+ if(S.trophies.length){const tr=S.trophies,tn=tr.reduce((a,p)=>a+p.n,0),tt1=tr[tr.length-1];o.push({b:'cabinet',m:1,k:'proud',st:'🏆',h:`${K('cabinet.kick')}${tr.map((p,k)=>TI(k,`${A(p.avatar,p.name,44)}<b style="font-size:clamp(15px,2.8vw,22px)">${E(p.name)}</b><span style="font-size:clamp(18px,3vw,26px)">${p.icons}</span><small>${p.n}</small>`)).join('')}${HINT()}${TT('cabinet.tease',{name:tt1.name,n:tt1.n,total:tn},'late')}`})}
+ if(S.awards.length){const aw=S.awards;o.push({b:'aw1',m:1,st:'🏅',h:`${K('awards.kick')}${aw.map((a,i)=>TI(i,`<div class="aw"><span class="ic">${a.icon}</span>${A(a.avatar,a.name,40)}<div><b style="font-size:clamp(15px,2.8vw,22px)">${h('award.'+a.key+'.title')}: ${E(a.name)}</b><small>${h('award.'+a.key+'.stat',{n:nf(a.v)})}</small></div></div>`)).join('')}${HINT()}${TT(new Set(aw.map(a=>a.name)).size==aw.length?'awards.tease_spread':'awards.tease_hoard',{n:aw.length},'late')}`})}
  o.push(...botSlides());
- if(S.quiet)o.push({m:1,st:'🦗🪴',h:`${K('quiet.kick')}<div class="hero" data-n="${S.quiet}">0</div>${K('quiet.unit')}${TT('quiet.tease',{n:nf(S.quiet)})}`});
- if(CARDS.length)o.push(deckSlide(null));
- o.push({m:2,st:'🎉🔥✨',mq:t('outro.marquee',{year:+yr+1}),h:`${A(S.icon,S.name,100)}${H('outro.title')}${CH([t('outro.msgs',{n:nf(S.total)}),t('outro.chatters',{n:nf(S.chatters)}),t(S.silent?'outro.days':'outro.days_nosilent',{n:S.span}),t('outro.reacts',{n:nf(S.reactions)})])}${TT('outro.tease')}${GUIDED&&DATA.u?`<button class="gbtn" data-continue>${E(L['ui.continue']||'See your own Debrief →')}</button>`:''}`});
+ if(S.quiet)o.push({b:'quiet',m:1,st:'🦗🪴',h:`${K('quiet.kick')}<div class="hero" data-n="${S.quiet}">0</div>${K('quiet.unit')}${TT('quiet.tease',{n:nf(S.quiet)})}`});
+ if(CARDS.length)o.push(...tag('deck',[deckSlide(null)]));
+ o.push(...noiseServer());
+ o.push({b:'bye',m:2,st:'🎉🔥✨',mq:t('outro.marquee',{year:+yr+1}),h:`${A(S.icon,S.name,100)}${H('outro.title')}${CH([t('outro.msgs',{n:nf(S.total)}),t('outro.chatters',{n:nf(S.chatters)}),t(S.silent?'outro.days':'outro.days_nosilent',{n:S.span}),t('outro.reacts',{n:nf(S.reactions)})])}${TT('outro.tease')}${GUIDED&&DATA.u?`<button class="gbtn" data-continue>${E(L['ui.continue']||'See your own Debrief →')}</button>`:''}`});
  return o}
 
 /* ---- slides built from the bot's own data: levels and XP, edits, comings and goings, the fireboard */
@@ -556,26 +597,26 @@ const LEG=R=>`<div class="row2 chips">${R.map((r,k)=>`<span class="chip"><i styl
 function botSlides(){
  const o=[],V=S.lv;
  if(V){
-  o.push({m:2,st:'⚡✨',h:`${K('lv.total.kick')}<div class="hero" data-n="${V.total}">0</div>${K('lv.total.unit')}${CH([t('lv.total.avg',{n:V.avg}),t('lv.total.ups',{n:nf(V.ups)}),t('lv.total.people',{n:nf(V.people)})])}${TT('lv.total.tease')}`});
-  o.push({m:2,st:'🧙🏰',h:`${K('lv.den.kick')}<div class="hero" data-n="${V.den}">0</div>${K('lv.den.unit')}${TT('lv.den.tease',{n:V.den})}`});
+  o.push({b:'lvt',m:2,st:'⚡✨',h:`${K('lv.total.kick')}<div class="hero" data-n="${V.total}">0</div>${K('lv.total.unit')}${CH([t('lv.total.avg',{n:V.avg}),t('lv.total.ups',{n:nf(V.ups)}),t('lv.total.people',{n:nf(V.people)})])}${TT('lv.total.tease')}`});
+  o.push({b:'den',m:2,st:'🧙🏰',h:`${K('lv.den.kick')}<div class="hero" data-n="${V.den}">0</div>${K('lv.den.unit')}${TT('lv.den.tease',{n:V.den})}`});
   if(V.board.length)o.push({m:1,h:`${K('lv.board.kick')}${NRL(V.board,(p,i)=>NR(p,i+1,h('lv.lv',{n:p.level})+' · '+nf(p.xp)+' XP'))}${HINT()}${TT('lv.board.tease',{name:V.board[0].name},'late')}`});
-  if(V.race.length)o.push({m:1,st:'🏁',h:`${K('lv.race.kick')}${raceSvg(V.race)}${LEG(V.race)}${TT('lv.race.tease')}`});
+  if(V.race.length)o.push({b:'race',m:1,st:'🏁',h:`${K('lv.race.kick')}${raceSvg(V.race)}${LEG(V.race)}${TT('lv.race.tease')}`});
   if(V.awards.length){const ic={climber:'🧗',sprinter:'🏃',xp:'🔋'},st=a=>a.key=='climber'?t('lva.climber.stat',{n:nf(a.v)}):a.key=='sprinter'?t('lva.sprinter.stat',{l:a.level,p:a.level-1,t:durS(a.v)}):t('lva.xp.stat',{n:nf(a.v)});
-   o.push({m:1,st:'🏅',h:`${K('lv.awards.kick')}${V.awards.map((a,i)=>TI(i,`<div class="aw"><span class="ic">${ic[a.key]}</span>${A(a.avatar,a.name,40)}<div><b style="font-size:clamp(15px,2.8vw,22px)">${h('lva.'+a.key+'.title')}: ${E(a.name)}</b><small>${E(st(a))}</small></div></div>`)).join('')}${HINT()}${TT('lv.awards.tease',{},'late')}`})}
-  if(V.club&&V.club.n)o.push({m:1,st:'🛡️👑',h:`${K('lv.club.kick',{n:V.club.level})}<div class="hero" data-n="${V.club.n}">0</div>${K('lv.club.unit',{n:V.club.level})}${V.club.first?CH([t('lv.club.first',{name:V.club.first.name,date:day(V.club.first.date)})]):''}${TT('lv.club.tease')}`});
+   o.push({b:'aw2',m:1,st:'🏅',h:`${K('lv.awards.kick')}${V.awards.map((a,i)=>TI(i,`<div class="aw"><span class="ic">${ic[a.key]}</span>${A(a.avatar,a.name,40)}<div><b style="font-size:clamp(15px,2.8vw,22px)">${h('lva.'+a.key+'.title')}: ${E(a.name)}</b><small>${E(st(a))}</small></div></div>`)).join('')}${HINT()}${TT('lv.awards.tease',{},'late')}`})}
+  if(V.club&&V.club.n)o.push({b:'club',m:1,st:'🛡️👑',h:`${K('lv.club.kick',{n:V.club.level})}<div class="hero" data-n="${V.club.n}">0</div>${K('lv.club.unit',{n:V.club.level})}${V.club.first?CH([t('lv.club.first',{name:V.club.first.name,date:day(V.club.first.date)})]):''}${TT('lv.club.tease')}`});
  }
  const D=S.ed;
  if(D&&D.n){const em=D.months.slice(2),pk=am(em)+2;
-  o.push({m:1,st:'✏️🤏',h:`${K('ed.kick')}<div class="hero" data-n="${D.n}">0</div>${K('ed.unit')}${bars(em,[pk-2])}${AXL(MNN.slice(2))}${CHS([t('ed.per',{n:nf(D.per)}),t('ed.peak',{m:MN[pk],n:nf(D.months[pk])})])}${TT('ed.tease')}`});
-  if(D.top.length>=2)o.push({m:1,st:'🧐',h:`${K('ed.top.kick')}${NRL(D.top,(p,i)=>NR(p,i+1,t('ed.top.row',{n:nf(p.n)})))}${HINT()}${TT('ed.top.tease',{},'late')}`})}
+  o.push({b:'ed',m:1,st:'✏️🤏',h:`${K('ed.kick')}<div class="hero" data-n="${D.n}">0</div>${K('ed.unit')}${bars(em,[pk-2])}${AXL(MNN.slice(2))}${CHS([t('ed.per',{n:nf(D.per)}),t('ed.peak',{m:MN[pk],n:nf(D.months[pk])})])}${TT('ed.tease')}`});
+  if(D.top.length>=2)o.push({b:'edt',m:1,st:'🧐',h:`${K('ed.top.kick')}${NRL(D.top,(p,i)=>NR(p,i+1,t('ed.top.row',{n:nf(p.n)})))}${HINT()}${TT('ed.top.tease',{},'late')}`})}
  const C=S.cg;
  if(C&&C.joined){const pk=am(C.months),net=C.left==null?null:C.joined-C.left;
-  o.push({m:2,st:'👋🌱',h:`${K('cg.kick')}<div class="hero" data-n="${C.joined}">0</div>${K('cg.unit')}${bars(C.months,[pk])}${AXL(MNN)}${CHS([...(C.left==null?[]:[t('cg.left',{n:nf(C.left)})]),t('cg.stayed',{n:nf(C.stayed)}),t('cg.hello',{n:nf(C.hello)}),t('cg.regulars',{n:nf(C.regulars)})])}${TT(net==null?'cg.tease_new':net>0?'cg.tease_grew':'cg.tease_same',{n:nf(net||0)})}`});
-  if(C.crew&&C.crew.length)o.push({m:1,st:'🤝',h:`${K('cg.crew.kick')}${NRL(C.crew,(p,i)=>NR(p,i+1,t('cg.crew.row',{n:nf(p.n)})))}${HINT()}${TT('cg.crew.tease',{n:nf(C.greeted)},'late')}`})}
+  o.push({b:'cg',m:2,st:'👋🌱',h:`${K('cg.kick')}<div class="hero" data-n="${C.joined}">0</div>${K('cg.unit')}${bars(C.months,[pk])}${AXL(MNN)}${CHS([...(C.left==null?[]:[t('cg.left',{n:nf(C.left)})]),t('cg.stayed',{n:nf(C.stayed)}),t('cg.hello',{n:nf(C.hello)}),t('cg.regulars',{n:nf(C.regulars)})])}${TT(net==null?'cg.tease_new':net>0?'cg.tease_grew':'cg.tease_same',{n:nf(net||0)})}`});
+  if(C.crew&&C.crew.length)o.push({b:'crew',m:1,st:'🤝',h:`${K('cg.crew.kick')}${NRL(C.crew,(p,i)=>NR(p,i+1,t('cg.crew.row',{n:nf(p.n)})))}${HINT()}${TT('cg.crew.tease',{n:nf(C.greeted)},'late')}`})}
  const F=S.fb;
  if(F&&F.n){
-  o.push({m:1,st:'🔥🏆',h:`${K('fb.kick')}<div class="hero" data-n="${F.n}">0</div>${K('fb.unit')}${F.top.length?NRL(F.top,(p,i)=>NR(p,i+1,t('fb.row',{n:nf(p.n)}))):''}${F.top.length?HINT():''}${CH([t('fb.hot',{m:MN[F.hot],n:nf(F.months[F.hot])}),...(F.chan?[t('fb.chan',{c:F.chan[0]})]:[])])}${TT('fb.tease',{},F.top.length?'late':undefined)}`});
-  if(F.givers.length>=2)o.push({m:1,st:'🔥',h:`${K('fb.givers.kick')}${NRL(F.givers,(p,i)=>NR(p,i+1,t('fb.givers.row',{n:nf(p.n)})))}${HINT()}${TT('fb.givers.tease',{},'late')}`})}
+  o.push({b:'fb',m:1,st:'🔥🏆',h:`${K('fb.kick')}<div class="hero" data-n="${F.n}">0</div>${K('fb.unit')}${F.top.length?NRL(F.top,(p,i)=>NR(p,i+1,t('fb.row',{n:nf(p.n)}))):''}${F.top.length?HINT():''}${CH([t('fb.hot',{m:MN[F.hot],n:nf(F.months[F.hot])}),...(F.chan?[t('fb.chan',{c:F.chan[0]})]:[])])}${TT('fb.tease',{},F.top.length?'late':undefined)}`});
+  if(F.givers.length>=2)o.push({b:'fbg',m:1,st:'🔥',h:`${K('fb.givers.kick')}${NRL(F.givers,(p,i)=>NR(p,i+1,t('fb.givers.row',{n:nf(p.n)})))}${HINT()}${TT('fb.givers.tease',{},'late')}`})}
  return o}
 function userBotSlides(){
  const o=[],V=U.lv;
@@ -595,14 +636,14 @@ function muteSlides(){
  o.push({m:1,st:'🦗🪴',h:`<div class="hero sm">${h('mute.quiet.title')}</div>${TT('mute.quiet.sub',{},1)}`});
  if(U.mentioned)o.push({m:1,k:'wist',st:'📨',h:`${K('mute.mentions.kick')}<div class="hero" data-n="${U.mentioned}">0</div>${K('mute.mentions.unit')}${TT('mute.mentions.tease')}`});
  o.push(...(U.ghost?[]:presUserSlides()),...gameUserSlides());
- o.push(deckSlide(U.me));
+ o.push(...tag('deck',[deckSlide(U.me)]));
  o.push(...partySlide());
  o.push({m:0,r:2,st:'🪴✨',h:`${PRE([t('award.pre')])}<div class="kick rv">${h('mute.award.title')}</div><div class="bem rv">🪴</div>${CHR([t('mute.award.stat')])}${TT('mute.award.tease',{},1)}`});
- o.push({m:1,h:`${K('final.kick')}<h2 style="font-size:clamp(30px,6vw,64px)">${E(persona(me.p))}</h2><div class="solo">${card(me,U.me,-1)}</div><button class="mini wide" data-save>${h('final.save')}</button><div class="note saved" aria-live="polite">${h('deck.hint')}</div>${TT('mute.final')}`});
+ o.push({b:'card',m:1,h:`${K('final.kick')}<h2 style="font-size:clamp(30px,6vw,64px)">${E(persona(me.p))}</h2><div class="solo">${card(me,U.me,-1)}</div><button class="mini wide" data-save>${h('final.save')}</button><div class="note saved" aria-live="polite">${h('deck.hint')}</div>${TT('mute.final')}`});
  o.push(outroUser());
  return o}
 
-const outroUser=()=>({m:2,st:'🎉🔥✨',mq:t('outro.marquee',{year:+S.year+1}),h:`${A(U.avatar,U.name,100)}${H('outro.user_title')}${CH([t('outro.user_msgs',{n:nf(U.msgs||0)}),t('outro.user_days',{n:nf(U.days||0)}),...(U.msgs?[t('outro.user_rank',{n:U.rank})]:[])])}${TT('outro.user_tease')}<button class="gbtn" data-server>${E(t('outro.again'))}</button>`});
+const outroUser=()=>({b:'bye',m:2,st:'🎉🔥✨',mq:t('outro.marquee',{year:+S.year+1}),h:`${A(U.avatar,U.name,100)}${H('outro.user_title')}${CH([t('outro.user_msgs',{n:nf(U.msgs||0)}),t('outro.user_days',{n:nf(U.days||0)}),...(U.msgs?[t('outro.user_rank',{n:U.rank})]:[])])}${TT('outro.user_tease')}<button class="gbtn" data-server>${E(t('outro.again'))}</button>`});
 function userSlides(){
  if(!U.msgs)return muteSlides();
  const LC=U.uh&&U.uh.length?myClock():null,UH=LC?LC.hours:U.hours,UC=LC?LC.cal:U.cal,NP=LC?LC.nightpct:U.nightpct,EP=LC?LC.earlypct:U.earlypct;
@@ -614,21 +655,21 @@ function userSlides(){
  o.push({m:0,r:2,k:'proud',h:`${PRE([t('rank.pre',{name:S.name}),t('rank.is')])}<div class="kick rv">${h('rank.kick')}</div><div class="hero rv">#${U.rank}</div>${CHR([t('rank.of',{n:nf(U.n)}),U.mult>=1.2?t('rank.mult',{n:U.mult}):U.mult>=.8?t('rank.avg'):U.mult>=.05?t('rank.mult',{n:U.mult}):t('rank.tiny')])}${TT(U.rank==1?'rank.first':U.rank<=3?'rank.podium':U.rank<=10?'rank.ten':'rank.rest',{},1)}`});
  const one=Math.round(100/U.share);
  if(!few)o.push({m:1,h:`<div class="row2">${RING(U.share,U.share+'%')}<div>${K('share.kick')}<div style="font-size:clamp(30px,6vw,60px);font-weight:900;margin-top:calc(var(--vh)*1)">${h(U.share>=10?'share.onein':'share.slice',{n:one})}</div></div></div>${TT(U.share>=10?'share.tease_big':'share.tease_small',{n:one})}`});
- o.push({m:1,st:'⏱️',h:`${K('receipts.user')}${[['📈','receipts.shown',t('receipts.nmsgs',{n:F(U.perday)})],['⏱️','receipts.msg',U.mins>=2880?t('receipts.clock_d',{n:F(U.mins/1440)}):U.mins>=180?t('receipts.clock_h',{n:F(U.mins/60)}):U.mins>=1?t('receipts.clock',{n:F(U.mins)}):t('receipts.under')],['🏋️','receipts.vs',U.mult+'×']].map(([ic,a,b],k)=>TI(k,`<div class="rk">${ic}</div><b style="font-size:clamp(15px,2.8vw,22px)">${h(a)}</b><small style="font-size:clamp(14px,2.6vw,20px);color:#fff">${E(b)}</small>`)).join('')}${HINT()}${TT(U.perday>=50?'receipts.tease_heavy':'receipts.tease_light',{},'late')}`});
+ o.push({b:'cut',m:1,st:'⏱️',h:`${K('receipts.user')}${[['📈','receipts.shown',t('receipts.nmsgs',{n:F(U.perday)})],['⏱️','receipts.msg',U.mins>=2880?t('receipts.clock_d',{n:F(U.mins/1440)}):U.mins>=180?t('receipts.clock_h',{n:F(U.mins/60)}):U.mins>=1?t('receipts.clock',{n:F(U.mins)}):t('receipts.under')],['🏋️','receipts.vs',U.mult+'×']].map(([ic,a,b],k)=>TI(k,`<div class="rk">${ic}</div><b style="font-size:clamp(15px,2.8vw,22px)">${h(a)}</b><small style="font-size:clamp(14px,2.6vw,20px);color:#fff">${E(b)}</small>`)).join('')}${HINT()}${TT(U.perday>=50?'receipts.tease_heavy':'receipts.tease_light',{},'late')}`});
  o.push(...x.joined);
- o.push({m:1,st:'📅🔥',h:`${K('days.kick')}<div class="hero" data-n="${U.days}">0</div>${K('days.of',{n:U.span})}${TT(miss<=0?'days.all':miss==1?'days.one':miss<=5?'days.few':U.days/U.span>.5?'days.most':'days.some',{n:miss})}`});
+ o.push({b:'cut',m:1,st:'📅🔥',h:`${K('days.kick')}<div class="hero" data-n="${U.days}">0</div>${K('days.of',{n:U.span})}${TT(miss<=0?'days.all':miss==1?'days.one':miss<=5?'days.few':U.days/U.span>.5?'days.most':'days.some',{n:miss})}`});
  o.push(calSlide(UC,'user'));
  o.push(...x.loud,...x.week,...x.streak,...x.away);
  if(U.mm&&U.mm.some(n=>n)){const pk=am(U.mm);o.push({m:1,st:'📊',h:`${K('mm.kick')}${bars(U.mm,[pk])}${AXL(MNN)}${CH([t('mm.peak',{m:MN[pk],n:nf(U.mm[pk])})])}${TT('mm.tease')}`})}
  o.push(...x.quiz);
  {const pk=am(UH);o.push({m:1,k:'late',st:'🕒',h:`${K('hours.kick')}<h2>${h('awake.one',{a:hr(pk)})}</h2>${bars(UH,[pk])}${AX()}${CH([t('hours.at',{h:hr(pk),n:nf(UH[pk])}),...(LC?[LC.label]:[])])}${TT('hours.tease_'+part(pk),{h:hr(pk)})}`})}
- o.push(...x.usual,...x.sit,...x.twin);
+ o.push(...tag('cut',x.usual),...x.sit,...x.twin);
  if(!few)o.push({m:0,r:2,k:'wist',st:'🌙🦉',h:`${PRE([t('night.pre'),'…',t(pn>=40?'night.ohno':'night.hm')])}<div class="kick rv">${h('night.kick')}</div><div class="hero rv">${pn}%</div><div class="seg rv"><div class="nar" style="width:${NP}%;background:var(--c1)">${E(hr(0)+'–'+hr(5))}</div><div class="nar" style="width:${EP}%;background:var(--c2)">${E(hr(5)+'–'+hr(9))}</div><div style="width:${100-pn}%;background:rgba(255,255,255,.18)">${h('night.rest')}</div></div><div class="phoneonly">${CHR([hr(0)+'–'+hr(5)+': '+NP+'%',hr(5)+'–'+hr(9)+': '+EP+'%'])}</div>${TT(pn>=40?'night.tease_high':pn>=15?'night.tease_mid':'night.tease_low',{},1)}`});
  o.push(...x.ch,...x.turf);
  if(U.word&&!few)o.push({m:2,st:'💬',mq:(U.word+' ').repeat(3),h:`${K('myword.kick')}<div class="hero sm">${E(U.word)}</div>${K('myword.times',{n:nf(U.wordn)})}${TT(U.wordshare>=20?'myword.tease_brand':'myword.tease_thing',{p:U.wordshare,w:U.word})}`});
  o.push(...x.words,...x.emoji,...x.mw,...x.said);
  const sh=U.wl[0]+U.wl[1];
- o.push({m:1,st:'📏',h:`${K('talk.kick')}${H('talk.yours')}${bars(U.wl,[am(U.wl)])}${AXL(WL())}${CH([t('talk.avg_user',{n:U.wpm})])}${TT(sh>=50?'talk.tease_short':'talk.tease_sentence',{p:sh})}`});
+ o.push({b:'talk',m:1,st:'📏',h:`${K('talk.kick')}${H('talk.yours')}${bars(U.wl,[am(U.wl)])}${AXL(WL())}${CH([t('talk.avg_user',{n:U.wpm})])}${TT(sh>=50?'talk.tease_short':'talk.tease_sentence',{p:sh})}`});
  o.push(...userBotSlides(),...x.climb);
  o.push(...presUserSlides());
  if(U.reacts>0)o.push({m:1,h:`${K('reacts.kick')}<div class="hero" data-n="${U.reacts}">0</div>${CH([t('reacts.share',{p:U.reactshare})])}${TT(U.reactshare>=15?'reacts.tease_big':'reacts.tease_small',{name:U.name})}`});
@@ -636,14 +677,14 @@ function userSlides(){
  if(R&&!few&&R.days<=180){const ok=R.ahead?1:0,v={name:R.name,me:nf(U.msgs),them:nf(R.msgs),hi:nf(Math.max(U.msgs,R.msgs)),lo:nf(Math.min(U.msgs,R.msgs)),gap:nf(R.gap),days:nf(R.days)};o.push({m:1,yes:t('rival.yes',v),no:t(R.ahead?'rival.no_you':'rival.no_them',v),h:`${K('quiz.kick')}${H('rival.quiz',v)}<div class="opts"><button class="opt" data-ok="${ok}">${A(U.avatar,U.name,40)}${h('ui.you')}</button><button class="opt" data-ok="${1-ok}">${A(R.avatar,R.name,40)}${E(R.name)}</button></div>${TT('rival.quiz_tease')}`});
   o.push({m:1,st:'🥊',h:`${K('rival.kick')}<h2>${E(U.name)} vs ${E(R.name)}</h2>${HB(U.name,U.msgs,Math.max(U.msgs,R.msgs),0)}${HB(R.name,R.msgs,Math.max(U.msgs,R.msgs),1)}${CH([t('rival.apart',v),t(R.ahead?'rival.they_need':'rival.you_need',v)])}${TT(R.ahead?'rival.tease_ahead':'rival.tease_behind',v)}`})}
  o.push(...x.start,...x.summon,...x.cast,...x.fame);
- o.push(...mateSlides());
- if(CARDS.length)o.push(deckSlide(U.me));
+ o.push(...tag('mate',mateSlides()));
+ if(CARDS.length)o.push(...tag('deck',[deckSlide(U.me)]));
  o.push(...partySlide());
  if(U.awards.length){o.push({m:1,st:'🏆',h:`${K('trophies.kick')}${U.awards.slice(0,5).map((a,k)=>TI(k,`<div class="aw"><span class="ic">${a.icon}</span><div><b style="font-size:clamp(15px,2.8vw,22px)">${h('award.'+a.key+'.title')}</b><small>${h('award.'+a.key+'.stat',{n:nf(a.v)})}</small></div></div>`)).join('')}${HINT()}${TT(U.awards.length>1?'trophies.many':'trophies.one',{n:U.awards.length},'late')}`});
   const a=U.awards[0];o.push({m:0,r:2,st:'🏅✨',h:`${PRE([t('award.pre')])}<div class="kick rv">${h('award.'+a.key+'.title')}</div><div class="bem rv">${a.icon}</div>${CHR([t('award.'+a.key+'.stat',{n:nf(a.v)})])}${TT('award.'+a.key+'.tease',{},1)}`})}
  const me=CARDS[U.me];
- o.push({m:1,h:`${K('final.kick')}<h2 style="font-size:clamp(30px,6vw,64px)">${E(persona(me.p))}</h2><div class="solo">${card(me,U.me,-1)}</div><button class="mini wide" data-save>${h('final.save')}</button><div class="note saved" aria-live="polite">${h('deck.hint')}</div>${TT('final.tease')}`});
- o.push(outroUser());
+ o.push({b:'card',m:1,h:`${K('final.kick')}<h2 style="font-size:clamp(30px,6vw,64px)">${E(persona(me.p))}</h2><div class="solo">${card(me,U.me,-1)}</div><button class="mini wide" data-save>${h('final.save')}</button><div class="note saved" aria-live="polite">${h('deck.hint')}</div>${TT('final.tease')}`});
+ o.push(...noiseUser(),outroUser());
  return o}
 
 /* ---- extra personal slides. Each entry is an array, empty when there is nothing to show */
@@ -764,6 +805,8 @@ function goNow(n){
   all.forEach((s,i)=>s.classList.toggle('on',i===cur));[...pbar.children].forEach((b,i)=>b.classList.toggle('d',i<=cur));
   reportProgress();
   tint();
+  paint(all[cur].dataset.sec);
+  if(all[cur].querySelector('.cine'))timers.push(setTimeout(()=>go(cur+1),14300)); // a tap skips ahead
   const s=all[cur],pre=s.querySelector('.pre');MX(()=>Mx.slide({tag:moodOf(s,cur,all.length),pre:!!pre,dir:cur>=old?1:-1,boot:false}));
   refit(s);const gcv=s.querySelector('canvas.globe');if(gcv&&S.globe)initGlobe(gcv,s);else globeRun++;
   const dk=s.querySelector('.deck');if(dk){dk.style.position='relative';centre(dk,dk.querySelector('[data-me]'))}
@@ -785,15 +828,61 @@ function next(){const s=stage.children[cur];if(!s||s.classList.contains('lock'))
   const t=[...s.querySelectorAll('.ti:not(.sh)')].sort((a,b)=>a.dataset.o-b.dataset.o)[0];
   if(t){t.classList.add('sh');const last=!s.querySelector('.ti:not(.sh)');MX(()=>Mx.item(s.querySelectorAll('.ti.sh').length,s.querySelectorAll('.ti').length,last,cur));if(last){s.classList.add('alldone');const l=s.querySelector('.tease.late');if(l)setTimeout(()=>type(l),600)}return}
   go(cur+1)}
+/* ---- combined flow: you first, then the Den in chapters ---- */
+const tag=(b,a)=>a.map(x=>({b,...x}));
+const lit=(h,o={})=>({m:2,st:'✨',h,...o});
+const chapter=(n,title,line)=>lit(`<div class="kick">Chapter ${n} of 5</div><h2>${E(title)}</h2><div class="tease" data-t="${E(line)}"></div>`);
+const who5=()=>{const w=S.wtop||[];if(w.length<5)return [];const p=Math.round(w.reduce((a,x)=>a+x.share,0));
+  return [{m:1,st:'👥',h:`<div class="kick">Five people wrote</div><div class="hero xs" data-n="${p}">0</div><div class="kick">% of all the words</div><div class="row2">${w.map(x=>A(x.avatar,x.name,48)).join('')}</div><div class="tease" data-t="The other ${nf(S.here-5)} of you wrote ${100-p}%."></div>`}]};
+const breadth=()=>{const over=n=>S.cards.filter(c=>c.m>=n).length;return lit(`<div class="kick">It took a crowd</div><div class="hero" data-n="${over(100)}">0</div><div class="kick">of you sent 100+ messages</div>${CH([nf(over(1000))+' sent over 1,000',nf(S.here)+' joined in'])}`)};
+const wall=()=>lit(`<div class="kick">The Den, ${S.year}</div><h2>All of you.</h2><div class="wall">${S.roll.map(x=>`<span${DATA.u&&x.name===U.name?' class="me"':''} title="${E(x.name)}">${A(x.avatar,x.name,30)}</span>`).join('')}</div>`);
+const zoomOut=()=>lit(`<div class="kick">That was you. Now…</div><div class="zoom">${S.roll.filter(x=>x.name!==U.name).slice(0,48).map((x,i)=>`<span style="--i:${i}">${A(x.avatar,x.name,30)}</span>`).join('')}<div class="zme">${A(U.avatar,U.name,96)}</div></div><h2>Zoom out.</h2>`,{st:'🔭✨'});
+const cinema=()=>({b:'cine',id:'start',m:0,r:2,h:`<div class="cine">${['In celebration of our year together…','The Den presents…',`Den Debrief ${S.year}!`,'Let’s look back on our year…'].map((x,i)=>`<p style="--i:${i}"${i===2?' class="big"':''}>${E(x)}</p>`).join('')}</div>`});
+const letter=()=>({m:0,st:'💌',h:`<div class="kick">From me to you</div><h2>A message from Aspen</h2><div class="letter" data-stay>${E(S.letter)}</div>`});
+/* every award row from the given slides, a few per slide so nothing gets tiny */
+function awardPages(slides){
+  const rows=slides.flatMap(x=>{const d=document.createElement('template');d.innerHTML=x.h;return [...d.content.querySelectorAll('.aw')].map(e=>e.outerHTML)});
+  const n=Math.ceil(rows.length/6),per=Math.ceil(rows.length/(n||1));
+  return Array.from({length:n},(_,p)=>({m:1,st:'🏅',h:`<div class="kick">The awards${n>1?`, part ${p+1}`:''}</div>${rows.slice(p*per,(p+1)*per).map((r,i)=>TI(i,r)).join('')}${HINT()}`}));
+}
+/* server slides by chapter. combined=true leaves out the parts the personal half already covers */
+function arrange(combined){
+  const all=serverSlides(),pick=ids=>ids.split(' ').flatMap(id=>all.filter(x=>x.b===id));
+  const chap=(n,title,line,body)=>body.length?[chapter(n,title,line),...body]:[];
+  return [
+    ...(combined?[]:[cinema(),...pick('intro')]),...pick('guess count novels receipts qtop'),...who5(),
+    ...chap(1,'When we talked','Loud days, quiet days, and what time it was.',pick('cal loud loudwhat silence hl arc week qhour awake clocks globe')),
+    ...chap(2,'What we said','Words, faces, and the messages that landed.',pick('talk words wom emoji remoji gifs noise fame fb fbg ed edt')),
+    ...chap(3,'Where we hung out','Channels, status dots and far too many games.',pick('where duos pres games')),
+    ...chap(4,'The people','Everyone who made it a year.',[...pick('cg crew'),breadth(),...pick('lvt den club race quiet')]),
+    ...chap(5,'Awards Ceremony','Trophies first. Then the envelopes.',[...pick('cabinet'),...awardPages(pick('aw1 aw2')),...pick('podium')]),
+    wall(),
+    ...(combined?[]:[...pick('deck'),letter(),...pick('bye')])
+  ];
+}
+function combined(){
+  const u=userSlides(),end=['card','mate','deck','bye','cut'];
+  const mine=u.filter(x=>!end.includes(x.b)),take=id=>u.filter(x=>x.b===id);
+  const bye=lit(`${A(S.icon,S.name,100)}<h2>That’s the Debrief</h2><div class="tease" data-t="See you next year, ${E(U.name)}."></div><button class="gbtn" data-jump="start">Watch it again</button>`);
+  const out=[cinema(),...mine.map(x=>({...x,sec:'u'})),zoomOut(),...arrange(true),...take('card'),...take('mate'),...take('deck'),letter(),bye];
+  return out.map(x=>({sec:'s',...x}));
+}
+const PAL={};
+const paint=sec=>(PAL[sec]||[]).forEach((c,i)=>document.documentElement.style.setProperty('--c'+(i+1),c));
+/* portrait calendar: one row per month */
+const monthCal=s=>s.querySelectorAll('.cal [data-day]').forEach(b=>{if(dateOf(+b.dataset.day).getDate()===1)b.style.setProperty('--first','1')});
+
 async function load(m){
   progressView=m==='server'?'server':'personal';
   document.querySelectorAll('.sw button').forEach(b=>b.classList.toggle('a',b.dataset.m===m));
   {const u=m!=='server'&&!!DATA.u,sc=$('#scope');sc.textContent=t(u?'ui.scope_user':'ui.scope_server');sc.classList.toggle('u',u)}
-  const o=m==='server'?S:U,fb=m==='server'?['#7c5cff','#ff5c9a','#ffb347']:['#4cc9f0','#7b6cff','#f72585'];
-  const P=(o.pal&&o.pal.length>=3)?o.pal:await pal(IMG(m==='server'?S.icon:U.avatar),fb);
-  P.forEach((c,i)=>document.documentElement.style.setProperty('--c'+(i+1),c));
+  const both=m!=='server'&&!!DATA.u;
+  for(const [k,o,img,fb] of [['s',S,S.icon,['#7c5cff','#ff5c9a','#ffb347']],...(both?[['u',U,U.avatar,['#4cc9f0','#7b6cff','#f72585']]]:[])])
+    PAL[k]=(o.pal&&o.pal.length>=3)?o.pal:await pal(IMG(img),fb);
+  paint(both?'u':'s');
+  if(both||!DATA.u)document.querySelector('.sw').style.display='none';
   animating=false;stage.innerHTML='';pbar.innerHTML='';
-  (m==='server'||!DATA.u?serverSlides():userSlides()).forEach(s=>{const e=document.createElement('section');e.className='s';if(s.id)e.dataset.id=s.id;e.dataset.m=s.m??1;if(s.k)e.dataset.k=s.k;e.dataset.r=s.r??2;e.dataset.yes=s.yes||'';e.dataset.no=s.no||'';e.innerHTML=(s.mq?`<div class="marq">${(s.mq+'  ').repeat(10)}</div>`:'')+(s.st?ST(s.st):'')+s.h;e.querySelectorAll('h2').forEach(h=>{if(!h.children.length)h.innerHTML=h.textContent.split(' ').map((w,i)=>`<b style="--d:${i}">${E(w)}</b>`).join(' ')});stage.append(e);pbar.append(document.createElement('i'))});
+  (both?combined():arrange(false)).forEach(s=>{const e=document.createElement('section');e.className='s';if(s.id)e.dataset.id=s.id;e.dataset.sec=s.sec||'s';e.dataset.m=s.m??1;if(s.k)e.dataset.k=s.k;e.dataset.r=s.r??2;e.dataset.yes=s.yes||'';e.dataset.no=s.no||'';e.innerHTML=(s.mq?`<div class="marq">${(s.mq+'  ').repeat(10)}</div>`:'')+(s.st?ST(s.st):'')+s.h;e.querySelectorAll('h2').forEach(h=>{if(!h.children.length)h.innerHTML=h.textContent.split(' ').map((w,i)=>`<b style="--d:${i}">${E(w)}</b>`).join(' ')});monthCal(e);stage.append(e);pbar.append(document.createElement('i'))});
   virtDecks();
   go(0);
 }
@@ -852,7 +941,7 @@ function spring(old,nb,dir,Hh){
   setTimeout(()=>{clean(old);clean(nb);animating=false},420)}
 addEventListener('touchstart',e=>{
   drag=null;if(!SW()||animating||e.touches.length!==1)return;
-  if(e.target.closest('canvas.globe,input,select,textarea,.sw,#mus,.pk-pop'))return;   // those keep their own drag
+  if(e.target.closest('canvas.globe,input,select,textarea,.letter,.sw,#mus,.pk-pop'))return;   // those keep their own drag
   const t=e.touches[0];drag={x:t.clientX,y:t.clientY,on:0,d:0,v:0,ly:t.clientY,lt:e.timeStamp,nb:null,ni:-1}},{passive:true});
 addEventListener('touchmove',e=>{
   if(!drag)return;if(e.touches.length!==1){release(true);return}
@@ -945,7 +1034,7 @@ if(!DATA.u||GUIDED)document.querySelector('.sw').style.display='none';else $('#s
 layoutBlobs();
 /* ---- straight in, no start screen. Sound starts as soon as the browser allows it: at once where it can,
    otherwise on the first tap, swipe or key. */
-load(DATA.mode==='user'&&DATA.u&&!GUIDED?'user':'server').then(()=>{if(!muted)music()});
+load(DATA.u?'user':'server').then(()=>{if(!muted)music()});
 ['pointerup','touchend','keydown'].forEach(ev=>addEventListener(ev,e=>{if(!muted&&!(e.target.closest&&e.target.closest('#mus')))music()},{capture:true,passive:true}));
 
 </script></body></html>

@@ -135,6 +135,8 @@ try:  # per-person timezones are optional: without den_tz.py everyone uses --tz
     from den_tz import TzResolver
 except ImportError:
     TzResolver = None
+import den_noises
+
 try:  # the globe slide is optional: without den_geo.py / den_geo.json it is left out
     from den_geo import build_globe
 except ImportError:
@@ -276,7 +278,7 @@ CREATE TABLE IF NOT EXISTS fame(
   id INTEGER PRIMARY KEY, channel_id INTEGER, author_id INTEGER, ts INTEGER, day TEXT,
   n INTEGER, text TEXT, kind TEXT, media_src TEXT, media TEXT);
 """
-PER_CHANNEL_TABLES = ["messages", "words", "emoji", "react_emoji", "domains", "mentions", "fame", "hwords", "gifwords"]
+PER_CHANNEL_TABLES = ["messages", "words", "emoji", "react_emoji", "domains", "mentions", "fame", "hwords", "gifwords", "noises"]
 
 
 def open_db(path):
@@ -285,6 +287,7 @@ def open_db(path):
         db.executescript(botlogs.SCHEMA)
     db.create_function("boring", 1, boring, deterministic=True)  # so word stats can skip filler already stored
     db.executescript(SCHEMA)
+    db.executescript(den_noises.SCHEMA)
     # columns added since the first version
     for table, col, kind in (("messages", "reply_msg", "INTEGER"), ("messages", "reply_uid", "INTEGER"),
                              ("channels", "extra_last", "INTEGER DEFAULT 0"),
@@ -410,6 +413,7 @@ class Batch:
         self.gifwords = Counter()  # keywords from GIF link slugs, by day
         self.hwords = Counter()  # like words, but by UTC hour so "which local day" can be worked out
         self.users = {}
+        self.noises = []
 
 
 def custom_emoji_url(eid, animated):
@@ -505,6 +509,8 @@ def ingest(m, b, guild, state, keep_text=True):
         b.words[(day, a.id, t)] += 1
         b.hwords[(hour, a.id, t)] += 1
 
+    b.noises += [(cid, day, m.id, a.id, ts, k, w, n) for (k, w), n in den_noises.find(text).items()]
+
     # reactions
     nreact = 0
     for r in m.reactions:
@@ -539,6 +545,7 @@ def ingest(m, b, guild, state, keep_text=True):
 
 
 def flush(db, b):
+    db.executemany("INSERT OR REPLACE INTO noises VALUES(?,?,?,?,?,?,?,?)", b.noises)
     db.executemany("INSERT OR REPLACE INTO messages VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", b.msgs)
     # aggregates carry channel_id; every message in a batch shares one channel
     cid = b.msgs[0][1] if b.msgs else None
@@ -1816,7 +1823,7 @@ def compute(db, args):
     for key, (uid, v) in winners.items():
         wins[uid].append(key)
     trophies = sorted(wins, key=lambda i: (len(wins[i]), P[i]["msgs"]))[-5:]
-    trophies = [dict(name=name_of(i), avatar=avatar_of(i), icons="".join(by_key[k][1] for k in wins[i][:4]),
+    trophies = [dict(name=name_of(i), avatar=avatar_of(i), icons="".join(by_key[k][1] for k in wins[i]),
                      n=len(wins[i])) for i in trophies]
 
     # ----- server dict
@@ -1978,6 +1985,7 @@ def compute(db, args):
         if ref:
             print(f"  {name_of(ref)}: {P[ref]['msgs']} messages on {len(P[ref]['days'])} days"
                   f"{' (under the message floor, so would not qualify)' if P[ref]['msgs'] < args.presence_min_msgs else ''}.")
+    print("STAGE: Loading presence data", flush=True)
     presence = load_presence(args, year, named, {str(uid): P[uid]["msgs"] for uid in ids},
                              {str(uid) for uid in all_ids}, eligible)
     if presence:
@@ -2031,13 +2039,16 @@ def compute(db, args):
                 perday=round(total / span) if span else 0),
         fame=fame,
         sig=[dict(name=name_of(u), avatar=avatar_of(u), word=sig[u][0], wordn=sig[u][1]) for u in ids[:3] if u in sig],
-        trophies=trophies, awards=shown, guess=slider(total),
+        trophies=trophies,
+        awards=[dict(key=k, icon=by_key[k][1], name=name_of(winners[k][0]), avatar=avatar_of(winners[k][0]), v=winners[k][1])
+                for k in SHOW_ORDER if k in winners], guess=slider(total),
         days=[daycount[day0 + i] for i in range(span)], monthwords=monthwords, silence=silence, duos=duos,
         cards=cards)
     S["ubase"] = ubase
     S["uw"] = [week_bins.get(i, 0) for i in range((max(week_bins, default=0) // 48 + 1) * 48)]
     S["tzn"] = args.tz
     S["localised"] = bool(resolver and resolver.by_user)
+    print("STAGE: Building the globe", flush=True)
     if resolver and resolver.by_user and build_globe and not args.no_globe:
         S["globe"] = build_globe(all_ids, resolver, args.globe_optout)
     if presence:
@@ -2045,11 +2056,38 @@ def compute(db, args):
     botx = {"server": {}, "users": {}}
     if botlogs and not args.no_botlogs:
         try:
+            print("STAGE: Reading bot data", flush=True)
             botx = botlogs.build(db, year, tz, present, name_of, avatar_of, chan_label_pub, welcome=ready)
         except Exception as e:  # noqa: BLE001
             print(f"Level, edit, join and fireboard slides skipped: {e!r}")
         S.update(botx["server"])
         print("Bot slides: " + (", ".join(k for k in ("lv", "ed", "cg", "fb") if k in S) or "none (no data yet)") + ".")
+    print("STAGE: Counting noises", flush=True)
+    nz, nzu = den_noises.build(db, start, end, present, name_of, avatar_of, sens_ids)
+    if nz:
+        S["nz"] = nz
+    else:
+        print("Noise slides skipped: nothing counted yet (run a full rescan).")
+    # trophy cabinet: every award, including levels and presence
+    cab = {}
+    level_icons = dict(climber="🧗", sprinter="🏃", xp="🔋")
+    for a in S["awards"] + S.get("lv", {}).get("awards", []) + S.get("pres", {}).get("awards", []):
+        if a.get("name"):
+            c = cab.setdefault(a["name"], dict(name=a["name"], avatar=a.get("avatar"), icons="", n=0))
+            c["icons"] += a.get("icon") or level_icons[a["key"]]
+            c["n"] += 1
+    S["trophies"] = sorted(cab.values(), key=lambda c: c["n"])
+
+    # group photo order: average of message rank and word rank
+    def ranks(key):
+        return {u: i for i, u in enumerate(sorted(all_ids, key=lambda u: -(P[u][key] if u in P else 0)))}
+    by_msgs, by_words = ranks("msgs"), ranks("wsum")
+    S["roll"] = [dict(name=name_of(u), avatar=avatar_of(u))
+                 for u in sorted(all_ids, key=lambda u: by_msgs[u] + by_words[u])]
+    words_total = sum(P[u]["wsum"] for u in ids) or 1
+    S["wtop"] = [dict(name=name_of(u), avatar=avatar_of(u), share=round(P[u]["wsum"] * 100 / words_total, 1))
+                 for u in sorted(ids, key=lambda u: -P[u]["wsum"])[:5]]
+
     for k in ("sec", "rmin", "umin"):  # these are shown as "every N seconds/minutes"
         S["rc"][k] = max(S["rc"][k], 1) if total else 0
 
@@ -2230,6 +2268,8 @@ def compute(db, args):
             if od.year == year:
                 d["mm"][od.month - 1] += c
         d.update({k: v for k, v in botx["users"].get(uid, {}).items()})
+        if nz:
+            d["nz"] = nzu.get(uid, dict(total=0, faces=0))
         d["mate"] = soulmate(uid)
         d["x"] = extras(uid)  # after soulmate(), so it can leave them out
         add_presence(d, uid)
@@ -2345,6 +2385,7 @@ def teaser_page(copy, lang, pal):
 
 
 def render(db, args):
+    print("STAGE: Building the pages", flush=True)
     if not TEMPLATE.exists():
         raise RuntimeError(f"Template not found: {TEMPLATE}")
     if not MUSIC.exists():
@@ -2358,8 +2399,12 @@ def render(db, args):
     copy = load_strings(args.lang, args.tone)
     if botlogs and not args.no_botlogs:
         botlogs.refresh_bot_state(db, int(meta_get(db, "guild") or args.guild or 0))
+    print("STAGE: Saving emoji", flush=True)
     fetch_emoji_assets(db, out)  # saves custom emoji images next to the pages (skips ones already saved)
+    print("STAGE: Counting stats", flush=True)
     S, U = compute(db, args)
+    note = HERE / "letter.txt"
+    S["letter"] = note.read_text(encoding="utf-8").strip() if note.exists() else "[Your letter goes here.]"
     title = f"{S['name']}: {S['title']} {S['year']}"
 
     def page(data):
@@ -2370,8 +2415,15 @@ def render(db, args):
         """The server data for one page. A personal page leaves its owner out of the duo list,
         which would otherwise give their soulmate away."""
         duos = [{k: v for k, v in d.items() if k != "ids"} for d in S["duos"] if owner not in d["ids"]]
-        return dict(S, duos=duos[:5])
+        seen, picked = set(), []  # each member appears in one pair only
+        for d in sorted(duos, key=lambda d: -(d["ab"] + d["ba"])):
+            names = {d["a"]["name"], d["b"]["name"]}
+            if not names & seen:
+                seen |= names
+                picked.append(d)
+        return dict(S, duos=picked[:5])
 
+    print("STAGE: Writing the pages", flush=True)
     (out / "index.html").write_text(page(dict(mode="server", s=server_part(), base="")), encoding="utf-8")
     (out / "teaser.html").write_text(teaser_page(copy, args.lang, S.get("pal")), encoding="utf-8")
     links = []

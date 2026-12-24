@@ -180,10 +180,12 @@ async def render_debrief(bot, *, render_only: bool = False, publish: bool = True
         args.db.parent.mkdir(parents=True, exist_ok=True)
 
         # Crawl uses Discord API (async) but the heavy render is offloaded to a thread.
+        print("STAGE: Reading messages", flush=True)
         ok = await run_for_guild(guild, args, offload_render=True, review_hook=review_hook)
         if ok is False:
             return {"ok": False, "reason": "cancelled"}
 
+        print("STAGE: Saving the page map", flush=True)
         page_count = await asyncio.to_thread(export_pages, args.out, args.db)
         result = {
             "ok": True,
@@ -195,6 +197,7 @@ async def render_debrief(bot, *, render_only: bool = False, publish: bool = True
         }
 
         if publish or deploy_site:
+            print("STAGE: Staging pages", flush=True)
             # Stage first so the store/pages map is updated even if Vercel deploy fails.
             try:
                 rec = await asyncio.to_thread(stage_to_store, args.out)
@@ -206,6 +209,7 @@ async def render_debrief(bot, *, render_only: bool = False, publish: bool = True
                 result["stage_error"] = str(e)
 
         if deploy_site:
+            print("STAGE: Deploying to Vercel", flush=True)
             # Full Vercel deploy so static pages go live.
             try:
                 result["deploy_output"] = await asyncio.to_thread(publish_vercel)

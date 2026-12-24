@@ -1307,6 +1307,220 @@ def create_app(
             abort(404)
         return send_file(target, max_age=0)
 
+    @app.get("/api/user-checkup")
+    def api_user_checkup():
+        guild_id = _selected_guild_id()
+        user_id = request.args.get("user_id", "").strip()
+        if not user_id.isdigit():
+            raise DashboardError("user_id is required.")
+        data_path = app.config["DATA_PATH"]
+        analytics_path = data_path / "analytics.db"
+        leveling_path = data_path / "leveling.db"
+        debrief_db_path = Path(os.getenv("DEN_DEBRIEF_DB", str(data_path / "den_debrief" / "den_debrief.db")))
+
+        async def get_member():
+            guild = await _get_guild(guild_id)
+            member = guild.get_member(int(user_id))
+            if member is None:
+                try:
+                    member = await guild.fetch_member(int(user_id))
+                except Exception:
+                    member = None
+            user = None
+            if member is None:
+                try:
+                    user = await _require_bot().fetch_user(int(user_id))
+                except Exception:
+                    user = None
+            target = member or user
+            roles = []
+            status = None
+            activities = []
+            joined_at = None
+            if member is not None:
+                roles = [{"id": str(r.id), "name": r.name, "color": str(r.color)} for r in reversed(member.roles) if r.name != "@everyone"]
+                status = str(getattr(member, "status", "")) or None
+                raw_acts = list(getattr(member, "activities", []) or [])
+                for a in raw_acts[:10]:
+                    activities.append({
+                        "type": str(getattr(a, "type", "")),
+                        "name": getattr(a, "name", None),
+                        "details": getattr(a, "details", None),
+                        "state": getattr(a, "state", None),
+                    })
+                joined_at = member.joined_at.isoformat() if member.joined_at else None
+            profile = {
+                "user_id": user_id,
+                "name": getattr(target, "name", None),
+                "display_name": getattr(member, "display_name", None) or getattr(target, "display_name", None) or getattr(target, "global_name", None),
+                "global_name": getattr(target, "global_name", None),
+                "avatar_url": str(target.display_avatar.url) if target and getattr(target, "display_avatar", None) else None,
+                "bot": bool(getattr(target, "bot", False)) if target else None,
+                "created_at": target.created_at.isoformat() if target and getattr(target, "created_at", None) else None,
+                "joined_at": joined_at,
+                "status": status,
+                "activities": activities,
+                "roles": roles,
+                "in_guild": member is not None,
+            }
+            return profile
+
+        profile = _run_discord(get_member())
+
+        result = {
+            "guild_id": guild_id,
+            "profile": profile,
+            "analytics": {"user": None, "top_channels": [], "status_changes": [], "recent_events": [], "games": []},
+            "leveling": None,
+            "moderation": {"warnings": [], "modlogs": []},
+            "debrief": {"timezone": None, "timezone_source": None, "page_available": False},
+            "notes": [],
+        }
+
+        analytics = _open_readonly(analytics_path)
+        if analytics is not None:
+            try:
+                row = analytics.execute(
+                    "SELECT user_id, message_count, last_active FROM users WHERE guild_id=? AND user_id=?",
+                    (guild_id, user_id),
+                ).fetchone()
+                if row:
+                    result["analytics"]["user"] = dict(row)
+                result["analytics"]["top_channels"] = _json_rows(analytics.execute(
+                    """SELECT channel_id, SUM(count) AS messages FROM channel_activity
+                       WHERE guild_id=? AND user_id=? GROUP BY channel_id ORDER BY messages DESC LIMIT 10""",
+                    (guild_id, user_id),
+                ).fetchall())
+                if analytics.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='status_changes'").fetchone():
+                    result["analytics"]["status_changes"] = _json_rows(analytics.execute(
+                        """SELECT timestamp, from_status, to_status FROM status_changes
+                           WHERE guild_id=? AND user_id=? ORDER BY timestamp DESC LIMIT 100""",
+                        (guild_id, user_id),
+                    ).fetchall())
+                if analytics.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='event_log'").fetchone():
+                    result["analytics"]["recent_events"] = _json_rows(analytics.execute(
+                        """SELECT event_id, event_type, occurred_at, actor_id, target_id, channel_id, payload_json
+                           FROM event_log
+                           WHERE guild_id=? AND (actor_id=? OR target_id=? OR payload_json LIKE ?)
+                           ORDER BY occurred_at DESC LIMIT 100""",
+                        (guild_id, user_id, user_id, f'%"user_id": {user_id}%'),
+                    ).fetchall())
+                result["analytics"]["games"] = _json_rows(analytics.execute(
+                    """SELECT game, SUM(count) AS plays FROM games WHERE guild_id=? AND user_id=?
+                       GROUP BY game ORDER BY plays DESC LIMIT 20""",
+                    (guild_id, user_id),
+                ).fetchall())
+            except sqlite3.OperationalError as exc:
+                result["notes"].append(f"Analytics unavailable: {exc}")
+            finally:
+                analytics.close()
+        else:
+            result["notes"].append("Analytics database not initialized.")
+
+        levels = _open_readonly(leveling_path)
+        if levels is not None:
+            try:
+                row = levels.execute(
+                    "SELECT user_id, level, xp FROM leveling WHERE guild_id=? AND user_id=?",
+                    (guild_id, user_id),
+                ).fetchone()
+                if row:
+                    d = dict(row)
+                    # rank
+                    rank = levels.execute(
+                        """SELECT COUNT(*)+1 FROM leveling WHERE guild_id=?
+                           AND (level > ? OR (level = ? AND xp > ?))""",
+                        (guild_id, d["level"], d["level"], d["xp"]),
+                    ).fetchone()[0]
+                    d["rank"] = rank
+                    result["leveling"] = d
+            except sqlite3.OperationalError as exc:
+                result["notes"].append(f"Leveling unavailable: {exc}")
+            finally:
+                levels.close()
+
+        # moderation warnings/modlogs
+        mod_path = data_path / "moderation.db"
+        mod = _open_readonly(mod_path)
+        if mod is not None:
+            try:
+                if mod.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='warnings'").fetchone():
+                    result["moderation"]["warnings"] = _json_rows(mod.execute(
+                        """SELECT * FROM warnings WHERE guild_id=? AND user_id=? ORDER BY rowid DESC LIMIT 50""",
+                        (guild_id, user_id),
+                    ).fetchall())
+                # modlogs table name may vary
+                for tname in ("modlogs", "modlog", "logs"):
+                    if mod.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (tname,)).fetchone():
+                        cols = [r[1] for r in mod.execute(f"PRAGMA table_info({tname})")]
+                        if "user_id" in cols:
+                            result["moderation"]["modlogs"] = _json_rows(mod.execute(
+                                f"""SELECT * FROM {tname} WHERE guild_id=? AND user_id=? ORDER BY rowid DESC LIMIT 50""",
+                                (guild_id, user_id),
+                            ).fetchall())
+                            break
+            except sqlite3.OperationalError as exc:
+                result["notes"].append(f"Moderation unavailable: {exc}")
+            finally:
+                mod.close()
+
+        # timezone / debrief
+        tz_file = Path(os.getenv("DEN_DEBRIEF_TZ_FILE", ""))
+        if not tz_file.is_file():
+            # common local path
+            cand = Path.home() / "den-debrief" / "den_timezones.csv"
+            tz_file = cand if cand.is_file() else tz_file
+        if tz_file.is_file():
+            try:
+                import csv
+                with tz_file.open(encoding="utf-8", newline="") as f:
+                    for row in csv.DictReader(f):
+                        if str(row.get("user_id") or row.get("id") or "").strip() == user_id:
+                            result["debrief"]["timezone"] = row.get("timezone") or row.get("tz") or None
+                            result["debrief"]["timezone_source"] = str(tz_file)
+                            break
+            except Exception:
+                pass
+        # debrief DB user presence
+        ddb = _open_readonly(debrief_db_path)
+        if ddb is not None:
+            try:
+                if ddb.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'").fetchone():
+                    row = ddb.execute("SELECT * FROM users WHERE id=? LIMIT 1", (user_id,)).fetchone()
+                    if row:
+                        result["debrief"]["db_user"] = dict(row)
+            except sqlite3.OperationalError:
+                pass
+            finally:
+                ddb.close()
+        # page availability
+        try:
+            folder = _debrief_dir()
+            pages = _debrief_pages(folder) if folder else {}
+            result["debrief"]["page_available"] = user_id in pages
+        except Exception:
+            pass
+
+        # resolve channel names
+        channel_ids = {str(r["channel_id"]) for r in result["analytics"]["top_channels"] if r.get("channel_id")}
+        channel_ids |= {str(r["channel_id"]) for r in result["analytics"]["recent_events"] if r.get("channel_id")}
+        if channel_ids:
+            _, channel_names = _resolve_names(guild_id, set(), channel_ids)
+            for r in result["analytics"]["top_channels"]:
+                r["channel_name"] = channel_names.get(str(r.get("channel_id")))
+            for r in result["analytics"]["recent_events"]:
+                r["channel_name"] = channel_names.get(str(r.get("channel_id")))
+
+        # compute last online from status changes
+        last_online = None
+        for sc in result["analytics"]["status_changes"]:
+            if sc.get("to_status") in ("online", "idle", "dnd"):
+                last_online = sc.get("timestamp")
+                break
+        result["analytics"]["last_online_seen"] = last_online
+
+        return jsonify(result)
+
     @app.get("/api/members")
     def api_members():
         guild_id = _selected_guild_id()
