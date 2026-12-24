@@ -95,6 +95,27 @@ def race_level(level, previous, jump):
     return level - jump, level, jump
 
 
+def clean_levelups(rows, current=None, look_ahead=5, margin=20):
+    """Drop temporary manual changes (set to 1 or 1000000, then put back) from one person's level-ups.
+    rows: [(ts, level)], oldest first. current: their level in the bot now, if known.
+    A change that is never undone (a real reset or grant) is kept."""
+    if current:
+        rows = [r for r in rows if r[1] <= current + margin]
+    out, i = [], 0
+    while i < len(rows):
+        if out and rows[i][1] != out[-1][1] + 1:
+            prev = out[-1][1]
+            back = next((j for j in range(i, min(i + look_ahead, len(rows))) if prev < rows[j][1] <= prev + 2), None)
+            if back is not None:
+                i = back
+            elif rows[i][1] == prev:  # announced twice
+                i += 1
+                continue
+        out.append(rows[i])
+        i += 1
+    return out
+
+
 def level_for_total(x):
     """The level someone would be at with x XP in total."""
     if x <= 0:
@@ -395,6 +416,8 @@ def build(db, year, tz, present, name_of, avatar_of, chan_label, welcome=True):
     for u, lvl, ts in db.execute("SELECT user_id, level, ts FROM levelups WHERE ts>=? AND ts<? ORDER BY ts", (start, end)):
         if u not in bad:
             ups[u].append((ts, lvl))
+    for u in ups:
+        ups[u] = clean_levelups(ups[u], state.get(u, (None, 0))[0])
     if state or ups:
         info = {}
         for u in set(state) | set(ups):
