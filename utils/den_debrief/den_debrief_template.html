@@ -505,6 +505,30 @@ function gameUserSlides(){const G=U.games;if(!G||!G.top||!G.top.length)return []
 
 function denAge(){const f=S.founded&&new Date(S.founded+'T12:00:00');if(!f||isNaN(f))return '';const to=new Date(Math.min(Date.now(),new Date(S.year,11,25,12)));let m=(to.getFullYear()-f.getFullYear())*12+to.getMonth()-f.getMonth()-(to.getDate()<f.getDate()?1:0);if(m<1)return '';
  const y=Math.floor(m/12),r=m%12,age=y&&r?t('intro.age_ym',{y,m:r}):y?t('intro.age_y',{y}):t('intro.age_m',{m:r});return t('intro.est',{date:day(S.founded,{day:'numeric',month:'long',year:'numeric'}),age})}
+/* ---- silly noise slides */
+const nzK=x=>`<div class="kick">${E(x)}</div>`,nzT=x=>`<div class="tease" data-t="${E(x)}"></div>`;
+const nzBars=b=>b.map(([l,n,p],j)=>HB(`${l} ${p}%`,n,b[0][1],j)).join('');
+const nzS=(h,st='🐾✨')=>({b:'noise',m:1,st,h});
+function noiseServer(){const N=S.nz;if(!N)return[];const o=[];
+ if(N.total){
+  const g=(N.board.find(x=>x[0]==='Woof')||[0,0])[1];
+  if(g>3)o.push({...nzS(`${nzK('Guess the Barks')}<h2>How many woofs this year?</h2><div class="opts">${[[Math.round(g*.4),0],[g,1],[Math.round(g*2.3),0]].sort((a,b)=>a[0]-b[0]).map(([n,k])=>`<button class="opt" data-ok="${k}">${nf(n)}</button>`).join('')}</div>${nzT('Trust your ears.')}`),yes:'Spot on. Suspiciously good ears.',no:`Not quite. It was ${nf(g)}.`});
+  o.push(nzS(`${nzK('The Den said woof')}<div class="hero" data-n="${N.total}">0</div><h2>silly noises</h2>${nzT('Woofs, meows, awoos and more. Very serious research.')}`,'🐶🐱'));
+  o.push(nzS(`${nzK('Which noise won?')}${nzBars(N.board.slice(0,7))}${nzT(N.board[0][0]+' takes the crown.')}`,'🏆'));
+ }
+ if(N.awoo)o.push(nzS(`${nzK('The longest awoo')}${A(N.awoo.avatar,N.awoo.name,100)}<h2>${E(N.awoo.name)}</h2><div style="overflow-wrap:anywhere;max-width:90%;font-weight:900;font-size:clamp(24px,7vw,56px)">${E(N.awoo.word)}</div>${nzT(N.awoo.len+' letters. Deep breaths.')}`,'🌕'));
+ if(N.chain>2)o.push(nzS(`${nzK('Chain reaction')}<div class="hero" data-n="${N.chain}">0</div><h2>noisy messages in a row</h2>${CH([N.chainppl+' people joined in'])}${nzT('Somebody started it. Nobody stopped it.')}`,'📣'));
+ if(N.awards.length)o.push(nzS(`${nzK('The noise awards')}${N.awards.map((a,i)=>TI(i,`<div class="aw"><span class="ic">${a.icon}</span>${A(a.avatar,a.name,44)}<div style="flex:1"><b>${E(a.title)}</b><small style="display:block">${E(a.name)}</small></div><small>${nf(a.v)}</small></div>`)).join('')}${HINT()}`,'🏅'));
+ if(N.faces)o.push(nzS(`${nzK('A small but important number')}<div class="hero" data-n="${N.faces}">0</div><h2>:3</h2>${nzT('And all its little cousins. x3, ;3, >:3…')}`,'✨'));
+ return o}
+function noiseUser(){const N=U.nz;if(!N)return[];const o=[];
+ if(N.total){
+  o.push(nzS(`${nzK('Your silly noises')}<div class="hero" data-n="${N.total}">0</div><h2>made by you</h2>${CH(['Go-to: '+N.word])}${nzT('Art, really.')}`));
+  o.push(nzS(`${nzK('Your noise mix')}${nzBars(N.board)}${CH(['Longest: '+(N.long.length>30?N.long.slice(0,30)+'…':N.long)])}${nzT('A signature sound: '+N.board[0][0]+'.')}`,'🎼'));
+ }else o.push(nzS(`${nzK('Your silly noises')}<h2>Not a single woof</h2>${nzT('Mysterious. Dignified. There’s always next year.')}`,'🤫'));
+ if(N.faces)o.push(nzS(`${nzK('Your :3 count')}<div class="hero" data-n="${N.faces}">0</div><h2>:3</h2>${nzT('Certified whimsy.')}`,'✨'));
+ return o}
+
 function serverSlides(){
  const tp=S.top||[],T1=tp[0],T2=tp[1],o=[],yr=S.year;
  const mon=S.months.map((v,i)=>[v,i]).filter(x=>x[0]!=null),trend=mon.length>1?mon[mon.length-1][0]/mon[0][0]:1;
@@ -552,6 +576,7 @@ function serverSlides(){
  o.push(...botSlides());
  if(S.quiet)o.push({b:'quiet',m:1,st:'🦗🪴',h:`${K('quiet.kick')}<div class="hero" data-n="${S.quiet}">0</div>${K('quiet.unit')}${TT('quiet.tease',{n:nf(S.quiet)})}`});
  if(CARDS.length)o.push(...tag('deck',[deckSlide(null)]));
+ o.push(...noiseServer());
  o.push({b:'bye',m:2,st:'🎉🔥✨',mq:t('outro.marquee',{year:+yr+1}),h:`${A(S.icon,S.name,100)}${H('outro.title')}${CH([t('outro.msgs',{n:nf(S.total)}),t('outro.chatters',{n:nf(S.chatters)}),t(S.silent?'outro.days':'outro.days_nosilent',{n:S.span}),t('outro.reacts',{n:nf(S.reactions)})])}${TT('outro.tease')}${GUIDED&&DATA.u?`<button class="gbtn" data-continue>${E(L['ui.continue']||'See your own Debrief →')}</button>`:''}`});
  return o}
 
@@ -659,7 +684,7 @@ function userSlides(){
   const a=U.awards[0];o.push({m:0,r:2,st:'🏅✨',h:`${PRE([t('award.pre')])}<div class="kick rv">${h('award.'+a.key+'.title')}</div><div class="bem rv">${a.icon}</div>${CHR([t('award.'+a.key+'.stat',{n:nf(a.v)})])}${TT('award.'+a.key+'.tease',{},1)}`})}
  const me=CARDS[U.me];
  o.push({b:'card',m:1,h:`${K('final.kick')}<h2 style="font-size:clamp(30px,6vw,64px)">${E(persona(me.p))}</h2><div class="solo">${card(me,U.me,-1)}</div><button class="mini wide" data-save>${h('final.save')}</button><div class="note saved" aria-live="polite">${h('deck.hint')}</div>${TT('final.tease')}`});
- o.push(outroUser());
+ o.push(...noiseUser(),outroUser());
  return o}
 
 /* ---- extra personal slides. Each entry is an array, empty when there is nothing to show */
@@ -827,7 +852,7 @@ function arrange(combined){
   return [
     ...(combined?[]:[cinema(),...pick('intro')]),...pick('guess count novels receipts qtop'),...who5(),
     ...chap(1,'When we talked','Loud days, quiet days, and what time it was.',pick('cal loud loudwhat silence hl arc week qhour awake clocks globe')),
-    ...chap(2,'What we said','Words, faces, and the messages that landed.',pick('talk words wom emoji remoji gifs fame fb fbg ed edt')),
+    ...chap(2,'What we said','Words, faces, and the messages that landed.',pick('talk words wom emoji remoji gifs noise fame fb fbg ed edt')),
     ...chap(3,'Where we hung out','Channels, status dots and far too many games.',pick('where duos pres games')),
     ...chap(4,'The people','Everyone who made it a year.',[...pick('cg crew'),breadth(),...pick('lvt den club race quiet')]),
     ...chap(5,'Awards Ceremony','Trophies first. Then the envelopes.',[...pick('cabinet'),...awardPages(pick('aw1 aw2')),...pick('podium')]),

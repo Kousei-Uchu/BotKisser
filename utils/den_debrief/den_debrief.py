@@ -135,6 +135,8 @@ try:  # per-person timezones are optional: without den_tz.py everyone uses --tz
     from den_tz import TzResolver
 except ImportError:
     TzResolver = None
+import den_noises
+
 try:  # the globe slide is optional: without den_geo.py / den_geo.json it is left out
     from den_geo import build_globe
 except ImportError:
@@ -276,7 +278,7 @@ CREATE TABLE IF NOT EXISTS fame(
   id INTEGER PRIMARY KEY, channel_id INTEGER, author_id INTEGER, ts INTEGER, day TEXT,
   n INTEGER, text TEXT, kind TEXT, media_src TEXT, media TEXT);
 """
-PER_CHANNEL_TABLES = ["messages", "words", "emoji", "react_emoji", "domains", "mentions", "fame", "hwords", "gifwords"]
+PER_CHANNEL_TABLES = ["messages", "words", "emoji", "react_emoji", "domains", "mentions", "fame", "hwords", "gifwords", "noises"]
 
 
 def open_db(path):
@@ -285,6 +287,7 @@ def open_db(path):
         db.executescript(botlogs.SCHEMA)
     db.create_function("boring", 1, boring, deterministic=True)  # so word stats can skip filler already stored
     db.executescript(SCHEMA)
+    db.executescript(den_noises.SCHEMA)
     # columns added since the first version
     for table, col, kind in (("messages", "reply_msg", "INTEGER"), ("messages", "reply_uid", "INTEGER"),
                              ("channels", "extra_last", "INTEGER DEFAULT 0"),
@@ -410,6 +413,7 @@ class Batch:
         self.gifwords = Counter()  # keywords from GIF link slugs, by day
         self.hwords = Counter()  # like words, but by UTC hour so "which local day" can be worked out
         self.users = {}
+        self.noises = []
 
 
 def custom_emoji_url(eid, animated):
@@ -505,6 +509,8 @@ def ingest(m, b, guild, state, keep_text=True):
         b.words[(day, a.id, t)] += 1
         b.hwords[(hour, a.id, t)] += 1
 
+    b.noises += [(cid, day, m.id, a.id, ts, k, w, n) for (k, w), n in den_noises.find(text).items()]
+
     # reactions
     nreact = 0
     for r in m.reactions:
@@ -539,6 +545,7 @@ def ingest(m, b, guild, state, keep_text=True):
 
 
 def flush(db, b):
+    db.executemany("INSERT OR REPLACE INTO noises VALUES(?,?,?,?,?,?,?,?)", b.noises)
     db.executemany("INSERT OR REPLACE INTO messages VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", b.msgs)
     # aggregates carry channel_id; every message in a batch shares one channel
     cid = b.msgs[0][1] if b.msgs else None
@@ -2052,6 +2059,11 @@ def compute(db, args):
             print(f"Level, edit, join and fireboard slides skipped: {e!r}")
         S.update(botx["server"])
         print("Bot slides: " + (", ".join(k for k in ("lv", "ed", "cg", "fb") if k in S) or "none (no data yet)") + ".")
+    nz, nzu = den_noises.build(db, start, end, present, name_of, avatar_of, sens_ids)
+    if nz:
+        S["nz"] = nz
+    else:
+        print("Noise slides skipped: nothing counted yet (run a full rescan).")
     # trophy cabinet: every award, including levels and presence
     cab = {}
     level_icons = dict(climber="🧗", sprinter="🏃", xp="🔋")
@@ -2252,6 +2264,8 @@ def compute(db, args):
             if od.year == year:
                 d["mm"][od.month - 1] += c
         d.update({k: v for k, v in botx["users"].get(uid, {}).items()})
+        if nz:
+            d["nz"] = nzu.get(uid, dict(total=0, faces=0))
         d["mate"] = soulmate(uid)
         d["x"] = extras(uid)  # after soulmate(), so it can leave them out
         add_presence(d, uid)
