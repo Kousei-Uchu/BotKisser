@@ -783,7 +783,7 @@ blobs.insertAdjacentHTML('beforeend','<b></b><b></b><s></s><em></em>'+'<q></q>'.
 let qi=0;
 function seen(kind,t,vel,note){const wait=(t-Mx.time()+(AC.outputLatency||0))*1000;
   setTimeout(()=>{if(muted||document.hidden||reduceMQ.matches)return;
-    const k=Math.max(.15,Math.min(1,vel)),fade=(el,o,ms)=>el.animate([{opacity:o},{opacity:0}],{duration:ms,easing:'ease-out'});
+    const k=.7*Math.max(.15,Math.min(1,vel)),fade=(el,o,ms)=>el.animate([{opacity:o},{opacity:0}],{duration:ms,easing:'ease-out'});
     if(kind==='kick'||kind==='drop')blobs.animate([{transform:`scale(${1+(kind==='drop'?.11:.06)*k})`},{transform:'scale(1)'}],{duration:260,easing:'ease-out'});
     if(kind==='snare'||kind==='drop')fade(blobs.querySelector('s'),(kind==='drop'?.55:.3)*k,240);
     if(kind==='bass')fade(blobs.querySelector('em'),.55*k,420);
