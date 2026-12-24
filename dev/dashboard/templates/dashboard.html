@@ -28,6 +28,7 @@
       <nav class="main-nav" aria-label="Main navigation">
         <button class="nav-link active" data-page="overview"><span class="nav-icon">⌂</span>Overview</button>
         <button class="nav-link" data-page="members"><span class="nav-icon">♙</span>Members<span id="member-nav-count" class="nav-count"></span></button>
+        <button class="nav-link" data-page="usercheckup"><span class="nav-icon">🩺</span>User checkup</button>
         <button class="nav-link" data-page="moderation"><span class="nav-icon">⚖</span>Moderation</button>
         <button class="nav-link" data-page="tickets"><span class="nav-icon">▤</span>Tickets<span id="ticket-nav-count" class="nav-count"></span></button>
         <button class="nav-link" data-page="stickies"><span class="nav-icon">📌</span>Sticky messages</button>
@@ -183,6 +184,35 @@
             <div class="detail-empty"><span class="detail-empty-icon">♙</span><h3>Pick a member</h3><p>Choose someone from the directory to view roles and actions.</p></div>
           </aside>
         </div>
+      </section>
+
+      <section id="page-usercheckup" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">SAFETY / WELLBEING CHECK</p><h2>User checkup</h2><p class="muted">Look up a member and review recent presence, status changes, messages/activity, timezone, and moderation history.</p></div>
+          <button class="button secondary" data-refresh="usercheckup" type="button">↻ Refresh</button>
+        </div>
+        <section class="panel">
+          <div class="panel-heading case-heading"><div><p class="eyebrow">SELECT MEMBER</p><h3>Member</h3><p class="muted">Pick from the server member list or enter a user ID.</p></div></div>
+          <div class="log-toolbar">
+            <label class="search-control"><span aria-hidden="true">⌕</span><input id="usercheckup-query" type="search" placeholder="Search member name or ID…"></label>
+            <label class="search-control"><span>ID</span><input id="usercheckup-id" type="text" placeholder="Discord user ID"></label>
+            <button id="usercheckup-load" class="button primary" type="button">Load checkup</button>
+          </div>
+          <div id="usercheckup-member-list" class="data-table-wrap" style="max-height:220px;overflow:auto;"></div>
+        </section>
+        <div id="usercheckup-result" class="cards-grid"></div>
+        <section class="panel">
+          <div class="panel-heading case-heading"><div><p class="eyebrow">STATUS CHANGES</p><h3>Presence / status history</h3><p class="muted">Recent status transitions (from analytics status_changes).</p></div></div>
+          <div id="usercheckup-status" class="data-table-wrap"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-heading case-heading"><div><p class="eyebrow">EVENTS</p><h3>Recent events involving this user</h3><p class="muted">Recent event log entries where this user is actor/target/payload match.</p></div></div>
+          <div id="usercheckup-events" class="data-table-wrap"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-heading case-heading"><div><p class="eyebrow">MODERATION</p><h3>Warnings / mod logs</h3><p class="muted">Moderation records for this user (if available).</p></div></div>
+          <div id="usercheckup-mod" class="data-table-wrap"></div>
+        </section>
       </section>
 
       <section id="page-analytics" class="page">
