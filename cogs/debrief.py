@@ -5,7 +5,7 @@ still opens the lobby. It only leaves a note in the shared "pending" store that 
 when it signs in, exactly like /play does.
 
 This cog also owns the in-process debrief renderer (runs on the Pi, no second bot): render on
-request and on a Sydney-time schedule (midnight nightly, last run 2026-12-25 23:59 Australia/Sydney).
+request and on a Sydney-time schedule (23:45 nightly by default, last run 2026-12-25 23:59 Australia/Sydney).
 """
 from __future__ import annotations
 
@@ -47,13 +47,13 @@ def _schedule_publish() -> bool:
 
 
 def _daily_time() -> dt_time:
-    raw = os.getenv("DEN_DEBRIEF_SCHEDULE_AT", "00:00").strip()
+    raw = os.getenv("DEN_DEBRIEF_SCHEDULE_AT", "23:45").strip()
     try:
         h, m = raw.split(":", 1)
         return dt_time(hour=int(h), minute=int(m), tzinfo=SYD)
     except Exception:
-        log.warning("Invalid DEN_DEBRIEF_SCHEDULE_AT=%r, using 00:00", raw)
-        return dt_time(hour=0, minute=0, tzinfo=SYD)
+        log.warning("Invalid DEN_DEBRIEF_SCHEDULE_AT=%r, using 23:45", raw)
+        return dt_time(hour=23, minute=45, tzinfo=SYD)
 
 
 def _last_scheduled_run() -> datetime:
