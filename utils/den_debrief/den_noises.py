@@ -26,6 +26,9 @@ FACE = re.compile(r"(?<![\w:<])>?[:;=xX]-?3+[cC]?(?![\w:])")
 JUNK = re.compile(r"```.*?```|`[^`]*`|https?://\S+|<a?:\w+:\d+>|<[@#][!&]?\d+>", re.S)
 
 
+HORSE = 863166412255920148  # inside joke: Astra is a horse
+
+
 def squash(w):
     """'woooooof' -> 'wooof', so every stretch of a word counts as one entry."""
     return re.sub(r"(.)\1{3,}", r"\1\1\1", w)
@@ -113,6 +116,8 @@ def build(db, start, end, present, name_of, avatar_of, skip=()):
         u = max(ids, key=score, default=None)
         if u is not None and score(u):
             awards.append(who(u, title=title, icon=icon, v=score(u)))
+    if present(HORSE):
+        awards.append(who(HORSE, title="Resident Horse", icon="🐴", v="neigh"))
     awoos = [(len(w), u, w) for (u, k), w in longest.items() if k == "awoo" and present(u)]
     top = max(awoos, default=None)
     server = dict(

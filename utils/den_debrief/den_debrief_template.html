@@ -511,8 +511,8 @@ const nzBars=b=>b.map(([l,n,p],j)=>HB(`${l} ${p}%`,n,b[0][1],j)).join('');
 const nzS=(h,st='🐾✨')=>({b:'noise',m:1,st,h});
 function noiseServer(){const N=S.nz;if(!N)return[];const o=[];
  if(N.total){
-  const g=(N.board.find(x=>x[0]==='Woof')||[0,0])[1];
-  if(g>3)o.push({...nzS(`${nzK('Guess the Barks')}<h2>How many woofs this year?</h2><div class="opts">${[[Math.round(g*.4),0],[g,1],[Math.round(g*2.3),0]].sort((a,b)=>a[0]-b[0]).map(([n,k])=>`<button class="opt" data-ok="${k}">${nf(n)}</button>`).join('')}</div>${nzT('Trust your ears.')}`),yes:'Spot on. Suspiciously good ears.',no:`Not quite. It was ${nf(g)}.`});
+  const g=N.total;
+  if(g>3)o.push({...nzS(`${nzK('Guess the Barks')}<h2>How many silly noises this year?</h2><div class="opts">${[[Math.round(g*.4),0],[g,1],[Math.round(g*2.3),0]].sort((a,b)=>a[0]-b[0]).map(([n,k])=>`<button class="opt" data-ok="${k}">${nf(n)}</button>`).join('')}</div>${nzT('Trust your ears.')}`),yes:'Spot on. Suspiciously good ears.',no:`Not quite. It was ${nf(g)}.`});
   o.push(nzS(`${nzK('The Den said woof')}<div class="hero" data-n="${N.total}">0</div><h2>silly noises</h2>${nzT('Woofs, meows, awoos and more. Very serious research.')}`,'🐶🐱'));
   o.push(nzS(`${nzK('Which noise won?')}${nzBars(N.board.slice(0,7))}${nzT(N.board[0][0]+' takes the crown.')}`,'🏆'));
  }
