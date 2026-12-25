@@ -111,7 +111,7 @@ def personal_link(user_id: str) -> tuple[str | None, str]:
     if not host:
         return None, "I don't know the site address right now. Please tell an admin."
     base = f"/debrief/{rec['base']}" if rec.get("base") else "/debrief"
-    return f"https://{host}{base}/u/{token}.html?guided", ""
+    return f"https://{host}{base}/u/{token}.html?guided&track=1", ""
 
 
 class Debrief(commands.Cog):
