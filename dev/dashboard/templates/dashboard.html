@@ -199,20 +199,14 @@
             <label class="search-control"><span>ID</span><input id="usercheckup-id" type="text" placeholder="Discord user ID"></label>
             <button id="usercheckup-load" class="button primary" type="button">Load checkup</button>
           </div>
-          <div id="usercheckup-member-list" class="data-table-wrap" style="max-height:220px;overflow:auto;"></div>
+          <div id="usercheckup-member-list" class="uc-picker"></div>
         </section>
-        <div id="usercheckup-result" class="cards-grid"></div>
+        <div id="usercheckup-result" class="uc-result"></div>
         <section class="panel">
-          <div class="panel-heading case-heading"><div><p class="eyebrow">STATUS CHANGES</p><h3>Presence / status history</h3><p class="muted">Recent status transitions (from analytics status_changes).</p></div></div>
+          <div class="uc-tabs"><button class="button secondary" type="button" data-uc-tab="usercheckup-status" aria-pressed="true">Status changes</button><button class="button secondary" type="button" data-uc-tab="usercheckup-events" aria-pressed="false">Events</button><button class="button secondary" type="button" data-uc-tab="usercheckup-mod" aria-pressed="false">Moderation</button></div>
           <div id="usercheckup-status" class="data-table-wrap"></div>
-        </section>
-        <section class="panel">
-          <div class="panel-heading case-heading"><div><p class="eyebrow">EVENTS</p><h3>Recent events involving this user</h3><p class="muted">Recent event log entries where this user is actor/target/payload match.</p></div></div>
-          <div id="usercheckup-events" class="data-table-wrap"></div>
-        </section>
-        <section class="panel">
-          <div class="panel-heading case-heading"><div><p class="eyebrow">MODERATION</p><h3>Warnings / mod logs</h3><p class="muted">Moderation records for this user (if available).</p></div></div>
-          <div id="usercheckup-mod" class="data-table-wrap"></div>
+          <div id="usercheckup-events" class="data-table-wrap" hidden></div>
+          <div id="usercheckup-mod" class="data-table-wrap" hidden></div>
         </section>
       </section>
 
@@ -508,19 +502,6 @@
         <section id="debrief-progress-metrics" class="metric-grid"></section>
         <section class="panel">
           <div class="panel-heading case-heading">
-            <div><p class="eyebrow">RENDER</p><h3>Render / deploy debrief</h3><p class="muted">Runs inside the bot (no Mac). Default crawl re-scans last 7 days.</p></div>
-          </div>
-          <div class="log-toolbar">
-            <label class="search-control compact-search"><span>Year</span><input id="debrief-render-year" type="number" placeholder="auto"></label>
-            <label class="search-control compact-search"><span>Rescan days</span><input id="debrief-render-rescan" type="number" min="0" placeholder="7"></label>
-            <label class="auto-refresh"><input id="debrief-render-only" type="checkbox"><span>Render only (no crawl)</span></label>
-            <label class="auto-refresh"><input id="debrief-render-deploy" type="checkbox" checked><span>Deploy</span></label>
-            <button id="debrief-render-run" class="button primary" type="button">Run render</button>
-          </div>
-          <div id="debrief-render-status" class="result-count"></div>
-        </section>
-        <section class="panel">
-          <div class="panel-heading case-heading">
             <div><p class="eyebrow">SLIDES REACHED</p><h3>Debrief progress</h3><p class="muted">Members appear after opening the debrief from Discord. Demo previews are excluded.</p></div>
             <label class="search-control compact-search"><span aria-hidden="true">⌕</span><input id="debrief-progress-search" type="search" placeholder="Search members…"></label>
           </div>
@@ -534,6 +515,19 @@
           </div>
           <div id="debrief-preview-count" class="result-count"></div>
           <div id="debrief-preview-table" class="data-table-wrap"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-heading case-heading">
+            <div><p class="eyebrow">RENDER</p><h3>Render / deploy debrief</h3><p class="muted">Runs inside the bot (no Mac). Default crawl re-scans last 7 days.</p></div>
+          </div>
+          <div class="log-toolbar">
+            <label class="search-control compact-search"><span>Year</span><input id="debrief-render-year" type="number" placeholder="auto"></label>
+            <label class="search-control compact-search"><span>Rescan days</span><input id="debrief-render-rescan" type="number" min="0" placeholder="7"></label>
+            <label class="auto-refresh"><input id="debrief-render-only" type="checkbox"><span>Render only (no crawl)</span></label>
+            <label class="auto-refresh"><input id="debrief-render-deploy" type="checkbox" checked><span>Deploy</span></label>
+            <button id="debrief-render-run" class="button primary" type="button">Run render</button>
+          </div>
+          <div id="debrief-render-status" class="result-count"></div>
         </section>
       </section>
 

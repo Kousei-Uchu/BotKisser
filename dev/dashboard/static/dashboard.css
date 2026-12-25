@@ -647,3 +647,27 @@ kbd { padding: 2px 5px; border: 1px solid color-mix(in srgb, var(--surface) 25%,
   input, select, textarea { font-size: 16px !important; }
   .server-select-wrap select { font-size: 16px; }
 }
+
+/* ---- member checkup ---- */
+.uc-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; max-height: 196px; overflow: auto; margin-top: 10px; }
+.uc-chip { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-soft); text-align: left; }
+.uc-chip:hover, .uc-chip[aria-pressed="true"], .uc-tabs [aria-pressed="true"] { border-color: var(--mint); }
+.uc-chip span:last-child { min-width: 0; } .uc-chip strong, .uc-chip small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .uc-chip small { color: var(--subtle); }
+.uc-result { display: grid; gap: 14px; }
+.uc-hero { display: flex; align-items: center; gap: 18px; border-top: 4px solid var(--mint); }
+.uc-hero > :first-child { width: 76px; height: 76px; flex: 0 0 76px; font-size: 24px; }
+.uc-hero h3 { margin: 0; font-size: 24px; } .uc-hero p { margin: 5px 0 9px; }
+.uc-hero .pill, .uc-about .pill { margin: 0 2px 4px 0; }
+.uc-status { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line-bright); vertical-align: middle; }
+.uc-status[data-status="online"] { color: #7ee2a0; } .uc-status[data-status="idle"] { color: var(--amber); } .uc-status[data-status="dnd"] { color: var(--rose); }
+.uc-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.uc-tile { display: grid; align-content: start; gap: 4px; padding: 13px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+.uc-tile small, .uc-tile span { color: var(--subtle); font-size: 11px; } .uc-tile strong { font-size: 17px; overflow-wrap: anywhere; }
+.uc-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); gap: 14px; }
+.uc-columns h3 { margin-top: 0; }
+.uc-bars { display: grid; gap: 11px; margin: 0; padding: 0; list-style: none; max-height: 300px; overflow: auto; }
+.uc-bars li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; } .uc-bars progress { grid-column: 1 / -1; width: 100%; height: 7px; accent-color: var(--mint); }
+.uc-about dt { color: var(--subtle); font-size: 11px; } .uc-about dd { margin: 3px 0 12px; }
+.uc-note { margin: 0; color: var(--amber); }
+.uc-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+@media (max-width: 680px) { .uc-hero { align-items: flex-start; gap: 12px; } .uc-hero > :first-child { width: 52px; height: 52px; flex-basis: 52px; } }

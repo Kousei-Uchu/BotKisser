@@ -79,7 +79,7 @@ def reload_check(b):
     if not s:
         raise web.HTTPUnauthorized(text="Reopen the Activity")
     cmd("EXPIRE", f"sess:{key}", 86400)
-    token = reload_token() if b.get("soft") else str(b.get("seen") or "")
+    token = (b.get("soft") and reload_token()) or str(b.get("seen") or "")  # an expired refresh must not reload anyone
     return web.json_response({"reload": token})
 
 def countdown(b):
