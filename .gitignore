@@ -7,6 +7,7 @@ __pycache__/
 bot.sh
 bot.pid
 winter/source.html
+config.json
 
 # Local/editor and runtime artifacts
 .DS_Store
@@ -21,4 +22,8 @@ dashboard-cert.pem
 
 # Python bytecode and local backups
 *.py[cod]
+*.bak**.backup*
+*.log.*
+*.backup*
 *.bak*
+
