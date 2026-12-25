@@ -24,7 +24,7 @@ from discord import app_commands as ac
 from discord.ext import commands
 
 from utils.arcade import winter
-from utils.arcade.store import Expiring, load, save
+from utils.arcade.store import Expiring, cmd, load
 
 log = logging.getLogger(__name__)
 SYD = ZoneInfo("Australia/Sydney")
@@ -246,7 +246,7 @@ class Debrief(commands.Cog):
     async def debrief_refresh(self, i: discord.Interaction):
         await i.response.defer(ephemeral=True, thinking=True)
         try:
-            await asyncio.to_thread(save, "debrief_reload", str(time.time_ns()))
+            await asyncio.to_thread(cmd, "SET", "arc:debrief_reload", str(time.time_ns()), "EX", 600)  # gone after 10 minutes
         except Exception as e:
             log.exception("Debrief refresh failed")
             await i.followup.send(f"Couldn't send the refresh: {e}", ephemeral=True)

@@ -749,13 +749,12 @@
     const rows = (Array.isArray(state.userCheckupMembers) ? state.userCheckupMembers : []).slice(0, 100);
     const el = document.getElementById("usercheckup-member-list");
     if (!rows.length) { el.innerHTML = renderEmpty("No members match."); return; }
-    el.innerHTML = `<table class="data-table"><thead><tr><th>Member</th><th>ID</th><th></th></tr></thead><tbody>${
-      rows.map((m) => `<tr>
-        <td>${memberAvatar(m.avatar_url, m.display_name || m.username || m.user_id)} <strong>${escapeHtml(m.display_name || m.username || "Unknown")}</strong> <span class="muted">${escapeHtml(m.username ? "@"+m.username : "")}</span></td>
-        <td><code>${escapeHtml(String(m.user_id))}</code></td>
-        <td><button class="button secondary small" data-usercheckup-pick="${escapeHtml(String(m.user_id))}" type="button">Check</button></td>
-      </tr>`).join("")
-    }</tbody></table>`;
+    el.innerHTML = rows.map((m) => {
+      const name = m.display_name || m.username || "Unknown";
+      const id = String(m.user_id);
+      return `<button class="uc-chip" type="button" data-usercheckup-pick="${escapeHtml(id)}" aria-pressed="${id === state.userCheckupId}">
+        ${memberAvatar({ display_name: name, avatar_url: m.avatar_url })}<span><strong>${escapeHtml(name)}</strong><small>${escapeHtml(m.username || id)}</small></span></button>`;
+    }).join("");
   }
 
   async function loadUserCheckupDetails(userId) {
@@ -793,46 +792,55 @@
     const u = a.user || {};
     const lvl = data.leveling;
     const tz = (data.debrief || {}).timezone;
-    const lastOnline = a.last_online_seen;
-    const roles = (p.roles || []).map((r) => `<span class="pill">${escapeHtml(r.name)}</span>`).join(" ") || '<span class="muted">None / not in guild</span>';
-    const acts = (p.activities || []).map((x) => escapeHtml([x.type, x.name, x.details, x.state].filter(Boolean).join(" · "))).join("<br>") || '<span class="muted">No visible activities</span>';
-    const topChannels = (a.top_channels || []).map((c) => `<tr><td>${escapeHtml(c.channel_name || c.channel_id || "")}</td><td><code>${escapeHtml(String(c.channel_id||""))}</code></td><td>${formatNumber(c.messages||0)}</td></tr>`).join("");
-    const games = (a.games || []).map((g) => `<span class="pill">${escapeHtml(g.game)} (${formatNumber(g.plays||0)})</span>`).join(" ") || '<span class="muted">No game data</span>';
-    const notes = (data.notes || []).map((n) => `<div class="muted">⚠ ${escapeHtml(n)}</div>`).join("");
-    const dp = (data.debrief || {}).progress;
-    const fmtProg = (label, v) => {
-      if (!v) return `<div class="metric-card"><p class="eyebrow">${escapeHtml(label)}</p><h3>No data</h3><p class="muted">No progress recorded</p></div>`;
-      return `<div class="metric-card"><p class="eyebrow">${escapeHtml(label)}</p><h3>${formatNumber(v.slide)} / ${formatNumber(v.total)} (${v.progress_percent}%)</h3><p class="muted">${v.completed ? "Completed" : "In progress"}</p></div>`;
-    };
-    const nFinal = (data.debrief || {}).n_final_message_access;
-    const nFinalLabel = nFinal === true ? "Yes" : (nFinal === false ? "No" : "Unknown");
+    const channels = a.top_channels || [];
+    const most = Math.max(1, ...channels.map((c) => Number(c.message_count ?? c.messages ?? c.count) || 0));
+    const channelRows = channels.map((c) => {
+      const n = Number(c.message_count ?? c.messages ?? c.count) || 0;
+      return `<li><span>${escapeHtml(c.channel_name || String(c.channel_id || ""))}</span><strong>${formatNumber(n)}</strong><progress max="${most}" value="${n}"></progress></li>`;
+    }).join("");
+    const pills = (items) => items.map((t) => `<span class="pill">${escapeHtml(t)}</span>`).join(" ");
+    const roles = pills((p.roles || []).map((r) => r.name)) || '<span class="muted">No roles / not in server</span>';
+    const games = pills((a.games || []).map((g) => `${g.game} (${formatNumber(g.plays || 0)})`)) || '<span class="muted">No game data</span>';
+    const acts = (p.activities || []).map((x) => escapeHtml([x.type, x.name, x.details, x.state].filter(Boolean).join(" · "))).join("<br>") || "None visible";
+    const notes = (data.notes || []).map((n) => `<p class="uc-note">⚠ ${escapeHtml(n)}</p>`).join("");
+    const debrief = data.debrief || {};
+    const dp = debrief.progress || {};
+    const date = (v, none) => (v ? formatDate(v, { year: "numeric" }) : none);
+    const tile = (label, value, foot) => `<div class="uc-tile"><small>${escapeHtml(label)}</small><strong>${escapeHtml(value)}</strong><span>${escapeHtml(foot || "")}</span></div>`;
+    const bar = (label, v) => `<li><span>${label}</span><strong>${v ? `${formatNumber(v.slide)} / ${formatNumber(v.total)}` : "No data"}</strong><progress max="100" value="${v ? Number(v.progress_percent) || 0 : 0}"></progress></li>`;
+    const name = p.display_name || p.name || String(p.user_id || "Unknown");
+    const status = String(p.status || "unknown").toLowerCase();
+    const warnCount = ((data.moderation || {}).warnings || []).length;
+    const nFinal = debrief.n_final_message_access;
 
     box.innerHTML = `
-      <section class="panel">
-        <div class="panel-heading case-heading"><div><p class="eyebrow">PROFILE</p><h3>${memberAvatar(p.avatar_url, p.display_name || p.name || p.user_id)} ${escapeHtml(p.display_name || p.name || "Unknown user")}</h3>
-        <p class="muted">@${escapeHtml(p.name || "")} · ID <code>${escapeHtml(String(p.user_id||""))}</code> ${p.bot ? '· <span class="pill">BOT</span>' : ''} ${p.in_guild === false ? '· <span class="pill">Not in guild cache</span>' : ''}</p></div></div>
-        <div class="cards-grid">
-          <div class="metric-card"><p class="eyebrow">DISCORD STATUS</p><h3>${escapeHtml(p.status || "unknown/unavailable")}</h3><p class="muted">Current cached presence status</p></div>
-          <div class="metric-card"><p class="eyebrow">LAST ONLINE SEEN</p><h3>${escapeHtml(lastOnline ? formatDate(lastOnline, {year:'numeric'}) : 'No status record')}</h3><p class="muted">Latest online/idle/dnd status change</p></div>
-          <div class="metric-card"><p class="eyebrow">LAST ACTIVE (MESSAGES)</p><h3>${escapeHtml(u.last_active ? formatDate(u.last_active, {year:'numeric'}) : 'No message record')}</h3><p class="muted">From analytics users.last_active</p></div>
-          <div class="metric-card"><p class="eyebrow">MESSAGES COUNTED</p><h3>${formatNumber(u.message_count || 0)}</h3><p class="muted">Analytics message_count</p></div>
-          <div class="metric-card"><p class="eyebrow">TIMEZONE</p><h3>${escapeHtml(tz || "Unknown")}</h3><p class="muted">${escapeHtml((data.debrief||{}).timezone_source || "No debrief timezone source found")}</p></div>
-          <div class="metric-card"><p class="eyebrow">LEVELING</p><h3>${lvl ? `Lv ${formatNumber(lvl.level)} (${formatNumber(lvl.xp)} XP)` : "No leveling row"}</h3><p class="muted">${lvl ? `Rank #${formatNumber(lvl.rank)}` : ""}</p></div>
-          ${fmtProg("DEBRIEF SERVER PROGRESS", dp && dp.server)}
-          ${fmtProg("DEBRIEF PERSONAL PROGRESS", dp && dp.personal)}
-          ${fmtProg("DEBRIEF COMBINED PROGRESS", dp && dp.combined)}
-          <div class="metric-card"><p class="eyebrow">N'S FINAL MESSAGE</p><h3>${escapeHtml(nFinalLabel)}</h3><p class="muted">Access flag</p></div>
+      <section class="panel uc-hero">
+        ${memberAvatar({ display_name: name, avatar_url: p.avatar_url })}
+        <div>
+          <h3>${escapeHtml(name)} <span class="uc-status" data-status="${escapeHtml(status)}">${escapeHtml(status)}</span></h3>
+          <p class="muted">@${escapeHtml(p.name || "")} · <code>${escapeHtml(String(p.user_id || ""))}</code>${p.bot ? " · BOT" : ""}${p.in_guild === false ? " · Not in this server" : ""}</p>
+          <div>${roles}</div>
         </div>
-        <div style="margin-top:10px;"><p class="eyebrow">ROLES</p><div>${roles}</div></div>
-        <div style="margin-top:10px;"><p class="eyebrow">ACTIVITIES</p><div class="muted">${acts}</div></div>
-        <div style="margin-top:10px;"><p class="eyebrow">ACCOUNT DATES</p><div class="muted">Created: ${escapeHtml(p.created_at ? formatDate(p.created_at,{year:'numeric'}) : 'unknown')} · Joined: ${escapeHtml(p.joined_at ? formatDate(p.joined_at,{year:'numeric'}) : 'unknown')}</div></div>
-        <div style="margin-top:10px;"><p class="eyebrow">GAMES (ANALYTICS)</p><div>${games}</div></div>
-        ${notes}
       </section>
-      <section class="panel">
-        <div class="panel-heading case-heading"><div><p class="eyebrow">TOP CHANNELS</p><h3>Where they talk most</h3></div></div>
-        <div class="data-table-wrap">${topChannels ? `<table class="data-table"><thead><tr><th>Channel</th><th>ID</th><th>Messages</th></tr></thead><tbody>${topChannels}</tbody></table>` : renderEmpty("No channel activity data.")}</div>
-      </section>`;
+      ${notes}
+      <div class="uc-tiles">
+        ${tile("Last online", date(a.last_online_seen, "No record"), "From status history")}
+        ${tile("Last message", date(u.last_active, "No record"), "From analytics")}
+        ${tile("Messages", formatNumber(u.message_count || 0), "Counted by analytics")}
+        ${tile("Level", lvl ? formatNumber(lvl.level) : "None", lvl ? `${formatNumber(lvl.xp)} XP` : "No leveling row")}
+        ${tile("Timezone", tz || "Unknown", debrief.timezone_source)}
+        ${tile("Warnings", formatNumber(warnCount), "See Moderation tab")}
+      </div>
+      <div class="uc-columns">
+        <section class="panel"><h3>Where they talk</h3><ul class="uc-bars">${channelRows || '<li class="muted">No channel data</li>'}</ul></section>
+        <section class="panel"><h3>Den Debrief</h3><ul class="uc-bars">${bar("Server story", dp.server)}${bar("Personal story", dp.personal)}${bar("Combined", dp.combined)}</ul>
+          <p class="muted">N’s final message: ${nFinal === true ? "Yes" : nFinal === false ? "No" : "Unknown"}</p></section>
+        <section class="panel"><h3>About</h3><dl class="uc-about">
+          <dt>Activity now</dt><dd>${acts}</dd>
+          <dt>Account created</dt><dd>${escapeHtml(date(p.created_at, "Unknown"))}</dd>
+          <dt>Joined server</dt><dd>${escapeHtml(date(p.joined_at, "Unknown"))}</dd>
+          <dt>Games</dt><dd>${games}</dd></dl></section>
+      </div>`;
 
     const statusRows = (a.status_changes || []).slice(0, 100);
     statusEl.innerHTML = statusRows.length ? `<table class="data-table"><thead><tr><th>Time</th><th>From</th><th>To</th></tr></thead><tbody>${
@@ -2051,6 +2059,15 @@
     renderCommandPermissions();
   });
 
+  document.querySelectorAll("[data-uc-tab]").forEach((tab) => tab.addEventListener("click", () => {
+    document.querySelectorAll("[data-uc-tab]").forEach((other) => {
+      other.setAttribute("aria-pressed", String(other === tab));
+      document.getElementById(other.dataset.ucTab).hidden = other !== tab;
+    });
+  }));
+  document.getElementById("usercheckup-id").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") document.getElementById("usercheckup-load").click();
+  });
   document.getElementById("usercheckup-load").addEventListener("click", () => {
     const id = document.getElementById("usercheckup-id").value.trim();
     if (!id) return showToast("Enter a user ID.", "error");

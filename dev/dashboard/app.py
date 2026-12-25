@@ -1105,7 +1105,7 @@ def create_app(
                     if (
                         isinstance(slide, bool) or not isinstance(slide, int)
                         or isinstance(total, bool) or not isinstance(total, int)
-                        or not 1 <= slide <= total <= 1000
+                        or not (0 <= slide <= total <= 1000 and total)
                     ):
                         raise ValueError("A debrief page progress record has invalid slide counts.")
                     page_progress[view] = {
@@ -1537,7 +1537,7 @@ def create_app(
                 rp = rec.get(view)
                 if isinstance(rp, dict):
                     slide, total = rp.get("slide"), rp.get("total")
-                    if isinstance(slide, int) and isinstance(total, int) and 1 <= slide <= total <= 1000:
+                    if isinstance(slide, int) and isinstance(total, int) and 0 <= slide <= total <= 1000 and total:
                         progress[view] = {
                             "slide": slide, "total": total,
                             "completed": slide >= total,
