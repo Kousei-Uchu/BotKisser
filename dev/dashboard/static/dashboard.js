@@ -750,10 +750,10 @@
     const el = document.getElementById("usercheckup-member-list");
     if (!rows.length) { el.innerHTML = renderEmpty("No members match."); return; }
     el.innerHTML = rows.map((m) => {
-      const name = m.display_name || m.username || "Unknown";
-      const id = String(m.user_id);
+      const name = m.display_name || m.username || m.name || "Unknown";
+      const id = String(m.user_id || m.id || "");
       return `<button class="uc-chip" type="button" data-usercheckup-pick="${escapeHtml(id)}" aria-pressed="${id === state.userCheckupId}">
-        ${memberAvatar({ display_name: name, avatar_url: m.avatar_url })}<span><strong>${escapeHtml(name)}</strong><small>${escapeHtml(m.username || id)}</small></span></button>`;
+        ${memberAvatar({ display_name: name, avatar_url: m.avatar_url })}<span><strong>${escapeHtml(name)}</strong><small>${escapeHtml(m.username || m.name || id)}</small></span></button>`;
     }).join("");
   }
 

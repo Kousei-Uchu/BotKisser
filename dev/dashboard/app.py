@@ -1485,18 +1485,24 @@ def create_app(
                 mod.close()
 
         # timezone / debrief
-        tz_file = Path(os.getenv("DEN_DEBRIEF_TZ_FILE", ""))
-        if not tz_file.is_file():
-            # common local path
-            cand = Path.home() / "den-debrief" / "den_timezones.csv"
-            tz_file = cand if cand.is_file() else tz_file
-        if tz_file.is_file():
+        tz_candidates = []
+        env_tz = os.getenv("DEN_DEBRIEF_TZ_FILE", "").strip()
+        if env_tz:
+            tz_candidates.append(Path(env_tz))
+        tz_candidates += [
+            Path.home() / "den-debrief" / "den_timezones.csv",
+            data_path / "den_debrief" / "private" / "den_timezones.csv",
+            data_path / "den_debrief" / "den_timezones.csv",
+            ROOT / "utils" / "den_debrief" / "den_timezones.csv",
+        ]
+        tz_file = next((p for p in tz_candidates if p and p.is_file()), None)
+        if tz_file is not None:
             try:
                 import csv
                 with tz_file.open(encoding="utf-8", newline="") as f:
                     for row in csv.DictReader(f):
                         if str(row.get("user_id") or row.get("id") or "").strip() == user_id:
-                            result["debrief"]["timezone"] = row.get("timezone") or row.get("tz") or None
+                            result["debrief"]["timezone"] = row.get("timezone") or row.get("tz") or row.get("tz_name") or None
                             result["debrief"]["timezone_source"] = str(tz_file)
                             break
             except Exception:
