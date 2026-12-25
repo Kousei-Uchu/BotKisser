@@ -1074,6 +1074,20 @@ def create_app(
             debrief = redis_load("debrief")
             pages = debrief.get("pages", {}) if isinstance(debrief, dict) else {}
             pages = pages if isinstance(pages, dict) else {}
+            final_ids = set()
+            for key in (f"debrief:final:{year}", "debrief:final", "debrief:n_final", "debrief:final_message"):
+                try:
+                    vals = redis_command("SMEMBERS", key) or []
+                    if isinstance(vals, list):
+                        final_ids.update(str(v) for v in vals)
+                except Exception:
+                    pass
+            if not final_ids and isinstance(debrief, dict):
+                for k in ("final_message_ids", "n_final_ids", "final_ids", "n_final_message_ids"):
+                    ids = debrief.get(k) or []
+                    if isinstance(ids, list):
+                        final_ids.update(str(v) for v in ids)
+
             records = []
             for member_id, raw_record in zip(member_ids, raw_records):
                 record = json.loads(raw_record) if raw_record else {}
@@ -1105,7 +1119,10 @@ def create_app(
                     "member_name": str(stored_names.get(member_id) or f"User {member_id}"),
                     "server": page_progress["server"],
                     "personal": page_progress["personal"],
+                    "kind": "full" if page_progress["personal"] or (member_id in pages and not page_progress["server"]) else "server",
+                    "story": page_progress["personal"] or page_progress["server"],
                     "personal_available": member_id in pages,
+                    "n_final_message_access": member_id in final_ids,
                     "updated_at": record.get("updated_at"),
                 })
         except (KeyError, OSError, TypeError, ValueError) as exc:
@@ -1117,13 +1134,16 @@ def create_app(
             record["member_name"] = profile.get("member_name") or record["member_name"]
             record["avatar_url"] = profile.get("avatar_url")
         records.sort(key=lambda item: (
-            -(item["server"]["progress_percent"] if item["server"] else 0),
-            -(item["personal"]["progress_percent"] if item["personal"] else 0),
+            -(item["story"]["progress_percent"] if item["story"] else 0),
             item["member_name"].casefold(),
         ))
         server_totals = [item["server"]["total"] for item in records if item["server"]]
         personal_totals = [item["personal"]["total"] for item in records if item["personal"]]
+        done = [item for item in records if item["story"] and item["story"]["completed"]]
         return jsonify({
+            "completed": len(done),
+            "full_completed": sum(item["kind"] == "full" for item in done),
+            "full_participants": sum(item["kind"] == "full" for item in records),
             "year": year,
             "members": records,
             "participants": len(records),
@@ -1499,7 +1519,76 @@ def create_app(
             pages = _debrief_pages(folder) if folder else {}
             result["debrief"]["page_available"] = user_id in pages
         except Exception:
-            pass
+            pages = {}
+
+        # debrief progress (server + personal) + N's final message access
+        try:
+            from utils.arcade.store import cmd as redis_command
+            from utils.arcade.store import load as redis_load
+            years = redis_command("SMEMBERS", "debrief:years") or []
+            valid_years = [int(y) for y in years if str(y).isdigit() and 2020 <= int(y) <= 2100]
+            year = max(valid_years, default=datetime.now().year)
+            raw_record = redis_command("GET", f"debrief:p:{year}:{user_id}")
+            rec = json.loads(raw_record) if raw_record else {}
+            if not isinstance(rec, dict):
+                rec = {}
+            progress = {}
+            for view in ("server", "personal"):
+                rp = rec.get(view)
+                if isinstance(rp, dict):
+                    slide, total = rp.get("slide"), rp.get("total")
+                    if isinstance(slide, int) and isinstance(total, int) and 1 <= slide <= total <= 1000:
+                        progress[view] = {
+                            "slide": slide, "total": total,
+                            "completed": slide >= total,
+                            "progress_percent": round(slide / total * 100),
+                        }
+                    else:
+                        progress[view] = None
+                else:
+                    progress[view] = None
+            combined = None
+            personal = progress.get("personal")
+            server = progress.get("server")
+            if personal and server:
+                combined = {
+                    "slide": personal["slide"] + server["slide"],
+                    "total": personal["total"] + server["total"],
+                    "completed": personal["completed"] and server["completed"],
+                    "progress_percent": round((personal["slide"] + server["slide"]) / (personal["total"] + server["total"]) * 100),
+                }
+            elif personal or server:
+                combined = personal or server
+            result["debrief"]["progress"] = {
+                "year": year,
+                "server": server,
+                "personal": personal,
+                "combined": combined,
+                "updated_at": rec.get("updated_at"),
+            }
+
+            final_access = False
+            for key in (f"debrief:final:{year}", "debrief:final", "debrief:n_final", "debrief:final_message"):
+                try:
+                    val = redis_command("SISMEMBER", key, user_id)
+                except Exception:
+                    val = None
+                if val:
+                    final_access = True
+                    break
+            if not final_access:
+                drec = redis_load("debrief")
+                if isinstance(drec, dict):
+                    for k in ("final_message_ids", "n_final_ids", "final_ids", "n_final_message_ids"):
+                        ids = drec.get(k) or []
+                        if isinstance(ids, list) and str(user_id) in {str(x) for x in ids}:
+                            final_access = True
+                            break
+            result["debrief"]["n_final_message_access"] = final_access
+        except Exception as exc:
+            result["debrief"]["progress"] = None
+            result["debrief"]["n_final_message_access"] = None
+            result["notes"].append(f"Debrief progress unavailable: {exc}")
 
         # resolve channel names
         channel_ids = {str(r["channel_id"]) for r in result["analytics"]["top_channels"] if r.get("channel_id")}

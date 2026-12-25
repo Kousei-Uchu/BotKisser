@@ -10,9 +10,11 @@ request and on a Sydney-time schedule (23:45 nightly by default, last run 2026-1
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import logging
 import os
+import time
 from datetime import datetime, time as dt_time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -21,7 +23,8 @@ import discord
 from discord import app_commands as ac
 from discord.ext import commands
 
-from utils.arcade.store import Expiring, load
+from utils.arcade import winter
+from utils.arcade.store import Expiring, load, save
 
 log = logging.getLogger(__name__)
 SYD = ZoneInfo("Australia/Sydney")
@@ -83,6 +86,34 @@ def tester_ids() -> set[str]:
         return set()
 
 
+def personal_link(user_id: str) -> tuple[str | None, str]:
+    """(url, "") for this member, or (None, why not). Same gates as the activity: release time, then Hearthwild."""
+    rec = load("debrief")
+    pages = rec.get("pages")
+    if pages is None:
+        return None, "There's nothing to send yet."
+    raw = rec.get("release")
+    if raw:
+        release = datetime.fromisoformat(raw)
+        if release.tzinfo is None:
+            release = release.replace(tzinfo=SYD)
+        if datetime.now(SYD) < release:
+            return None, f"Not yet. Come back <t:{int(release.timestamp())}:R>."
+    if winter.gate_on(rec) and not winter.is_done(user_id):
+        return None, "Finish Hearthwild first: run /debrief, then ask me again."
+    token = pages.get(user_id)
+    if not token:
+        return None, "You don't have a personal page in the last render. /debrief still shows the server story."
+    try:
+        host = Path("data/arcade_host.txt").read_text(encoding="utf-8").strip()
+    except OSError:
+        host = ""
+    if not host:
+        return None, "I don't know the site address right now. Please tell an admin."
+    base = f"/debrief/{rec['base']}" if rec.get("base") else "/debrief"
+    return f"https://{host}{base}/u/{token}.html?guided", ""
+
+
 class Debrief(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -127,6 +158,55 @@ class Debrief(commands.Cog):
             self.pending[str(i.user.id)] = ("debrief", "debug" if debug else "debrief")
         await i.response.launch_activity()
 
+    @ac.command(name="debrieflink", description="DM yourself a link to your page ✨")
+    @ac.guild_only()
+    async def debrieflink(self, i: discord.Interaction):
+        await i.response.defer(ephemeral=True, thinking=True)  # the store is remote: answer Discord first
+        url, problem = await asyncio.to_thread(personal_link, str(i.user.id))
+        if not url:
+            await i.followup.send(problem, ephemeral=True)
+            return
+        try:
+            await i.user.send(f"Here's your Den Debrief: <{url}>\nThis link is just for you. "
+                              "Anyone who has it can open your page.")
+        except discord.Forbidden:
+            await i.followup.send("I couldn't DM you. Turn on direct messages for this server, then try again.",
+                                  ephemeral=True)
+            return
+        await i.followup.send("Sent! Check your DMs.", ephemeral=True)
+
+    @ac.command(name="debriefposter", description="DM yourself your Den Debrief poster 🖼️")
+    @ac.guild_only()
+    @ac.checks.cooldown(1, 60)
+    async def debriefposter(self, i: discord.Interaction):
+        await i.response.defer(ephemeral=True, thinking=True)  # rendering takes a while
+        url, problem = await asyncio.to_thread(personal_link, str(i.user.id))
+        if not url:
+            await i.followup.send(problem, ephemeral=True)
+            return
+        try:
+            from utils.den_debrief import poster  # imported here so a missing Playwright can't stop the cog loading
+            png = await poster.render(url.split("?")[0])
+        except Exception:
+            log.exception("Poster render failed")
+            await i.followup.send("I couldn't make your poster. Please tell an admin.", ephemeral=True)
+            return
+        try:
+            await i.user.send("Here's your Den Debrief poster ✨",
+                              file=discord.File(io.BytesIO(png), filename="den-debrief.png"))
+        except discord.Forbidden:
+            await i.followup.send("I couldn't DM you. Turn on direct messages for this server, then try again.",
+                                  ephemeral=True)
+            return
+        await i.followup.send("Sent! Check your DMs.", ephemeral=True)
+
+    @debriefposter.error
+    async def debriefposter_error(self, i: discord.Interaction, error: ac.AppCommandError):
+        if isinstance(error, ac.CommandOnCooldown):
+            await i.response.send_message(f"Try again in {error.retry_after:.0f} seconds.", ephemeral=True)
+        else:
+            log.error("debriefposter failed", exc_info=error)
+
     @ac.command(name="debriefpost", description="Post a 12 Days launch button in this channel")
     @ac.guild_only()
     @ac.default_permissions(administrator=True)
@@ -158,6 +238,21 @@ class Debrief(commands.Cog):
             )
             return
         await i.response.send_message(f"Posted the 12 Days launch button in {channel.mention}.", ephemeral=True)
+
+    @ac.command(name="debrief_refresh", description="Force-reload every open debrief window (admin only)")
+    @ac.guild_only()
+    @ac.default_permissions(administrator=True)
+    @ac.checks.has_permissions(administrator=True)
+    async def debrief_refresh(self, i: discord.Interaction):
+        await i.response.defer(ephemeral=True, thinking=True)
+        try:
+            await asyncio.to_thread(save, "debrief_reload", str(time.time_ns()))
+        except Exception as e:
+            log.exception("Debrief refresh failed")
+            await i.followup.send(f"Couldn't send the refresh: {e}", ephemeral=True)
+            return
+        await i.followup.send("Refresh sent. Open debrief windows will reload within about 40 seconds.",
+                              ephemeral=True)
 
     @ac.command(name="debrief_render", description="Render the Den Debrief now (admin only)")
     @ac.describe(publish="Stage the result for the activity store (default: yes)",

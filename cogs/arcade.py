@@ -86,7 +86,26 @@ let dframe=null;
 addEventListener("message",async e=>{if(!dframe||e.source!==dframe.contentWindow||e.origin!==location.origin)return;
  try{if(e.data==="countdown?")dframe.contentWindow.postMessage(await api("debrief",{go:"countdown"}),location.origin);
   else if(e.data&&e.data.winter)await debrief(e.data.winter)}catch{}});
+let watching=false,lastGo;
+function watchReload(){
+ if(watching)return;watching=true;
+ const check=async()=>{
+  try{const d=await api("debrief/reload",{seen:window.RELOAD,soft:1});
+   if(d.reload!==window.RELOAD){await new Promise(r=>setTimeout(r,Math.random()*5000));await debrief(lastGo);window.RELOAD=d.reload}}catch{}
+  setTimeout(check,30000)};
+ setTimeout(check,30000)}
+let begun=false;
+const begin=()=>new Promise(done=>{
+ const b=el("button","Click to begin 🎵",{onclick:()=>{
+  const C=window.AudioContext||window.webkitAudioContext;
+  if(C){const a=window.denAC=new C();a.resume();const s=a.createBufferSource();s.buffer=a.createBuffer(1,1,22050);s.connect(a.destination);s.start()}
+  begun=true;done()}});
+ b.style.cssText="flex:1;width:100%;border-radius:0;font-size:22px";
+ document.body.replaceChildren(b)});
 async function debrief(go){
+ watchReload();
+ lastGo=go;
+ if(!begun)await begin();
  mus.pause();  // the debrief and Hearthwild bring their own music
  const r=await api("debrief",go?{go}:{}),src=r.winter?r.url+"?s="+encodeURIComponent(window.SESS):r.url;
  dframe=el("iframe","",{src,allow:"autoplay"});
@@ -96,7 +115,7 @@ async function start(){
  const {code}=await sdk.commands.authorize({client_id:id,response_type:"code",prompt:"none",scope:["identify","guilds"]});
  const s=await post("/api/login",{code,guild:sdk.guildId,channel:sdk.channelId});
  await sdk.commands.authenticate({access_token:s.access_token});
- window.SESS=s.session;window.api=(action,body={})=>post("/api/"+action,{...body,session:s.session});
+ window.SESS=s.session;window.RELOAD=s.reload||"";window.api=(action,body={})=>post("/api/"+action,{...body,session:s.session});
  if(s.game==="debrief")return debrief();
  if(!s.game)return lobby();
  const {games}=await api("lobby");await open(games.find(g=>g.slug==s.game),s.mode)}

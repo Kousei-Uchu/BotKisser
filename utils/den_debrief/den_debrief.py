@@ -1985,7 +1985,6 @@ def compute(db, args):
         if ref:
             print(f"  {name_of(ref)}: {P[ref]['msgs']} messages on {len(P[ref]['days'])} days"
                   f"{' (under the message floor, so would not qualify)' if P[ref]['msgs'] < args.presence_min_msgs else ''}.")
-    print("STAGE: Loading presence data", flush=True)
     presence = load_presence(args, year, named, {str(uid): P[uid]["msgs"] for uid in ids},
                              {str(uid) for uid in all_ids}, eligible)
     if presence:
@@ -2048,7 +2047,6 @@ def compute(db, args):
     S["uw"] = [week_bins.get(i, 0) for i in range((max(week_bins, default=0) // 48 + 1) * 48)]
     S["tzn"] = args.tz
     S["localised"] = bool(resolver and resolver.by_user)
-    print("STAGE: Building the globe", flush=True)
     if resolver and resolver.by_user and build_globe and not args.no_globe:
         S["globe"] = build_globe(all_ids, resolver, args.globe_optout)
     if presence:
@@ -2056,13 +2054,11 @@ def compute(db, args):
     botx = {"server": {}, "users": {}}
     if botlogs and not args.no_botlogs:
         try:
-            print("STAGE: Reading bot data", flush=True)
             botx = botlogs.build(db, year, tz, present, name_of, avatar_of, chan_label_pub, welcome=ready)
         except Exception as e:  # noqa: BLE001
             print(f"Level, edit, join and fireboard slides skipped: {e!r}")
         S.update(botx["server"])
         print("Bot slides: " + (", ".join(k for k in ("lv", "ed", "cg", "fb") if k in S) or "none (no data yet)") + ".")
-    print("STAGE: Counting noises", flush=True)
     nz, nzu = den_noises.build(db, start, end, present, name_of, avatar_of, sens_ids)
     if nz:
         S["nz"] = nz
@@ -2195,7 +2191,7 @@ def compute(db, args):
                 a = i
             best = max(best, (i - a + 1, ts[i] - ts[a], ts[a]))
         if best[0] >= 5:
-            x["sit"] = dict(n=best[0], mins=max(1, best[1] // 60),
+            x["sit"] = dict(n=best[0], mins=max(1, best[1] // 60), ts=int(best[2]),
                             date=datetime.fromtimestamp(best[2], tz_of(uid)).date().isoformat())
         if p["msgs"] >= 50:
             twin = max(((sum(map(min, clock24[uid], clock24[o])), -i, o) for i, o in enumerate(ids)
@@ -2385,7 +2381,6 @@ def teaser_page(copy, lang, pal):
 
 
 def render(db, args):
-    print("STAGE: Building the pages", flush=True)
     if not TEMPLATE.exists():
         raise RuntimeError(f"Template not found: {TEMPLATE}")
     if not MUSIC.exists():
@@ -2399,9 +2394,7 @@ def render(db, args):
     copy = load_strings(args.lang, args.tone)
     if botlogs and not args.no_botlogs:
         botlogs.refresh_bot_state(db, int(meta_get(db, "guild") or args.guild or 0))
-    print("STAGE: Saving emoji", flush=True)
     fetch_emoji_assets(db, out)  # saves custom emoji images next to the pages (skips ones already saved)
-    print("STAGE: Counting stats", flush=True)
     S, U = compute(db, args)
     note = HERE / "letter.txt"
     S["letter"] = note.read_text(encoding="utf-8").strip() if note.exists() else "[Your letter goes here.]"
@@ -2423,7 +2416,6 @@ def render(db, args):
                 picked.append(d)
         return dict(S, duos=picked[:5])
 
-    print("STAGE: Writing the pages", flush=True)
     (out / "index.html").write_text(page(dict(mode="server", s=server_part(), base="")), encoding="utf-8")
     (out / "teaser.html").write_text(teaser_page(copy, args.lang, S.get("pal")), encoding="utf-8")
     links = []

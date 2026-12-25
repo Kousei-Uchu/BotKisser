@@ -94,9 +94,12 @@ function wander(boot){
  // three times further apart than before. The engine's drift mode (set below the music) fades each change in and
  // out and leaves out its crashes, fills and breaks, which would otherwise come round at this pace.
  moodTimer=setTimeout(wander,AC.state==='running'?27000+Math.random()*12000:500)}
+const HOST=()=>{try{return parent!==window&&parent.denAC||null}catch(e){return null}};
 function music(){
  if(muted)return;
- if(!AC){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;AC=new C();Mx.init(AC,AC.destination);Mx.start();
+ if(!AC){const C=window.AudioContext||window.webkitAudioContext,host=HOST();if(!C&&!host)return;AC=host||new C();let out=AC.destination;
+  if(host){out=AC.createGain();out.connect(AC.destination);addEventListener('pagehide',()=>{AC.onstatechange=null;out.disconnect()})}
+  Mx.init(AC,out);Mx.start();
   AC.onstatechange=()=>{$('#tap').classList.toggle('off',AC.state==='running');if(AC.state==='running'&&!mood){wander(true)}};wander(true)}
  AC.resume().then(()=>$('#tap').classList.add('off'),()=>{})}
 const icon=()=>{$('#mus').textContent=muted?'🔇':'🎵';$('#tap').style.display=muted?'none':''};
