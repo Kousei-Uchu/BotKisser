@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("DISCORD_APP_ID", "1")
-os.environ.setdefault("CLIENT_SECRET", "test-progress-signing-secret")
+os.environ.setdefault("CLIENT_SECRET", "test-secret")
 sys.path.insert(0, str(ROOT / "tests"))
 import test_winter as tw                      # reuses the fake store
 cm = types.ModuleType("utils.config_manager")  # on Vercel the config manager is a stub too (see deploy.py)
@@ -34,17 +34,17 @@ def test_winter_state_indexes_real_members_but_not_demo_sessions():
     call("POST", "/api/winter/state", {"session": "dbg"})
     assert fake.sets["ws:members"] == {"1"}
 
-def run_route(method, path, body=None, headers=None):
+def run_route(method, path, body=None):
     previous = Path.cwd()
     winter.cmd = W.cmd = fake
     os.chdir(site)
     try:
-        return asyncio.run(W.route(method, path, body or {}, headers or {}))
+        return asyncio.run(W.route(method, path, body or {}))
     finally:
         os.chdir(previous)
 
-def call(method, path, body=None, headers=None):
-    try: return json.loads(run_route(method, path, body, headers).text)
+def call(method, path, body=None):
+    try: return json.loads(run_route(method, path, body).text)
     except web.HTTPException as e: return e.status
 
 def test_member_who_has_not_finished_goes_to_hearthwild_never_the_countdown():
@@ -64,32 +64,29 @@ def test_demo_session_sees_hearthwild_then_may_continue():
 def test_only_an_allowed_tester_can_preview_the_debrief():
     preview = run_route("POST", "/api/debrief", {"session": "dbg", "go": "debrief"})
     assert "url" in json.loads(preview.text) and "track=1" not in json.loads(preview.text)["url"]
-    assert preview.cookies[W.PROGRESS_COOKIE]["max-age"] == "0"
+    assert not preview.cookies
     assert "release" not in call("POST", "/api/debrief", {"session": "dbg", "go": "debrief"})
     for s in ("s1", "dbg_other"):
         r = call("POST", "/api/debrief", {"session": s, "go": "debrief"}); assert r["winter"] and r["url"] == "/winter"
 
-def test_real_debrief_progress_is_signed_persistent_and_monotonic():
+def test_real_debrief_progress_is_tokened_persistent_and_monotonic():
     old = dict(REC)
     REC.update(winter=False, release="", pages={"1": "member-page"})
     try:
         opened = run_route("POST", "/api/debrief", {"session": "s1"})
         response = json.loads(opened.text)
-        assert response["url"].endswith("?guided&track=1")
-        set_cookie = opened.cookies[W.PROGRESS_COOKIE]
-        assert set_cookie["httponly"] and set_cookie["secure"]
-        cookie = f"{W.PROGRESS_COOKIE}={set_cookie.value}"
-        headers = {"Cookie": cookie}
+        url = response["url"]
+        assert url.endswith("/u/member-page.html?guided") and not opened.cookies
 
         assert call("POST", "/api/debrief/progress", {
-            "year": 2026, "view": "server", "slide": 4, "total": 58,
-        }, headers) == {"ok": True}
+            "page": "member-page", "year": 2026, "view": "server", "slide": 4, "total": 58,
+        }) == {"ok": True}
         assert call("POST", "/api/debrief/progress", {
-            "year": 2026, "view": "server", "slide": 2, "total": 58,
-        }, headers) == {"ok": True}
+            "page": "member-page", "year": 2026, "view": "server", "slide": 2, "total": 58,
+        }) == {"ok": True}
         assert call("POST", "/api/debrief/progress", {
-            "year": 2026, "view": "personal", "slide": 3, "total": 29,
-        }, headers) == {"ok": True}
+            "page": "member-page", "year": 2026, "view": "personal", "slide": 3, "total": 29,
+        }) == {"ok": True}
         record = json.loads(fake.kv["debrief:p:2026:1"])
         assert record["server"]["slide"] == 4 and not record["server"]["completed"]
         assert record["personal"]["slide"] == 3 and not record["personal"]["completed"]
@@ -101,26 +98,12 @@ def test_real_debrief_progress_is_signed_persistent_and_monotonic():
 
 def test_debrief_progress_rejects_missing_or_invalid_identity_and_inputs():
     old = dict(REC)
+    REC["pages"] = {"1": "member-page"}
     try:
-        assert call("POST", "/api/debrief/progress", {
-            "year": 2026, "view": "server", "slide": 1, "total": 58,
-        }) == 401
-        REC["pages"] = {"1": "member-page"}
-        headers = {"Cookie": f"{W.PROGRESS_COOKIE}={W.progress_cookie('1', True)[:-1]}x"}
-        assert call("POST", "/api/debrief/progress", {
-            "year": 2026, "view": "server", "slide": 1, "total": 58,
-        }, headers) == 401
-        headers = {"Cookie": f"{W.PROGRESS_COOKIE}={W.progress_cookie('1')}"}
-        assert call("POST", "/api/debrief/progress", {
-            "year": 2026, "view": "personal", "slide": 1, "total": 29,
-        }, headers) == 403
-        headers = {"Cookie": f"{W.PROGRESS_COOKIE}={W.progress_cookie('1', True)}"}
-        assert call("POST", "/api/debrief/progress", {
-            "year": 2026, "view": "personal", "slide": 1, "total": 29,
-        }, headers) == {"ok": True}
-        assert call("POST", "/api/debrief/progress", {
-            "year": 2026, "view": "server", "slide": 59, "total": 58,
-        }, headers) == 400
+        page = {"page": "member-page", "year": 2026, "view": "server", "slide": 1, "total": 58}
+        for bad in (None, "", "made-up", 5):
+            assert call("POST", "/api/debrief/progress", {**page, "page": bad}) == 401
+        assert call("POST", "/api/debrief/progress", {**page, "slide": 59}) == 400
     finally:
         REC.clear()
         REC.update(old)

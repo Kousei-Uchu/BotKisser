@@ -729,8 +729,9 @@
     // load members list for picker (reuse members API)
     try {
       const q = (document.getElementById("usercheckup-query")?.value || "").trim();
-      const members = await api(`/api/members?${guildQuery()}&q=${encodeURIComponent(q)}`);
-      state.userCheckupMembers = members || [];
+      const data = await api(`/api/members?${guildQuery()}&q=${encodeURIComponent(q)}`);
+      const members = Array.isArray(data) ? data : (Array.isArray(data?.members) ? data.members : (Array.isArray(data?.items) ? data.items : []));
+      state.userCheckupMembers = members;
       renderUserCheckupMembers();
     } catch (e) {
       document.getElementById("usercheckup-member-list").innerHTML = renderEmpty("Could not load members: " + escapeHtml(e.message || String(e)));
@@ -745,7 +746,7 @@
   }
 
   function renderUserCheckupMembers() {
-    const rows = (state.userCheckupMembers || []).slice(0, 100);
+    const rows = (Array.isArray(state.userCheckupMembers) ? state.userCheckupMembers : []).slice(0, 100);
     const el = document.getElementById("usercheckup-member-list");
     if (!rows.length) { el.innerHTML = renderEmpty("No members match."); return; }
     el.innerHTML = `<table class="data-table"><thead><tr><th>Member</th><th>ID</th><th></th></tr></thead><tbody>${
@@ -798,6 +799,13 @@
     const topChannels = (a.top_channels || []).map((c) => `<tr><td>${escapeHtml(c.channel_name || c.channel_id || "")}</td><td><code>${escapeHtml(String(c.channel_id||""))}</code></td><td>${formatNumber(c.messages||0)}</td></tr>`).join("");
     const games = (a.games || []).map((g) => `<span class="pill">${escapeHtml(g.game)} (${formatNumber(g.plays||0)})</span>`).join(" ") || '<span class="muted">No game data</span>';
     const notes = (data.notes || []).map((n) => `<div class="muted">⚠ ${escapeHtml(n)}</div>`).join("");
+    const dp = (data.debrief || {}).progress;
+    const fmtProg = (label, v) => {
+      if (!v) return `<div class="metric-card"><p class="eyebrow">${escapeHtml(label)}</p><h3>No data</h3><p class="muted">No progress recorded</p></div>`;
+      return `<div class="metric-card"><p class="eyebrow">${escapeHtml(label)}</p><h3>${formatNumber(v.slide)} / ${formatNumber(v.total)} (${v.progress_percent}%)</h3><p class="muted">${v.completed ? "Completed" : "In progress"}</p></div>`;
+    };
+    const nFinal = (data.debrief || {}).n_final_message_access;
+    const nFinalLabel = nFinal === true ? "Yes" : (nFinal === false ? "No" : "Unknown");
 
     box.innerHTML = `
       <section class="panel">
@@ -810,6 +818,10 @@
           <div class="metric-card"><p class="eyebrow">MESSAGES COUNTED</p><h3>${formatNumber(u.message_count || 0)}</h3><p class="muted">Analytics message_count</p></div>
           <div class="metric-card"><p class="eyebrow">TIMEZONE</p><h3>${escapeHtml(tz || "Unknown")}</h3><p class="muted">${escapeHtml((data.debrief||{}).timezone_source || "No debrief timezone source found")}</p></div>
           <div class="metric-card"><p class="eyebrow">LEVELING</p><h3>${lvl ? `Lv ${formatNumber(lvl.level)} (${formatNumber(lvl.xp)} XP)` : "No leveling row"}</h3><p class="muted">${lvl ? `Rank #${formatNumber(lvl.rank)}` : ""}</p></div>
+          ${fmtProg("DEBRIEF SERVER PROGRESS", dp && dp.server)}
+          ${fmtProg("DEBRIEF PERSONAL PROGRESS", dp && dp.personal)}
+          ${fmtProg("DEBRIEF COMBINED PROGRESS", dp && dp.combined)}
+          <div class="metric-card"><p class="eyebrow">N'S FINAL MESSAGE</p><h3>${escapeHtml(nFinalLabel)}</h3><p class="muted">Access flag</p></div>
         </div>
         <div style="margin-top:10px;"><p class="eyebrow">ROLES</p><div>${roles}</div></div>
         <div style="margin-top:10px;"><p class="eyebrow">ACTIVITIES</p><div class="muted">${acts}</div></div>
@@ -1130,8 +1142,8 @@
     state.debriefMembers = response.members;
     document.getElementById("debrief-progress-metrics").innerHTML = metricCards([
       { label: "Participants", value: formatNumber(response.participants), foot: `Opened the ${response.year} debrief`, icon: "♙" },
-      { label: "Server stories complete", value: `${formatNumber(response.server_completed)} / ${formatNumber(response.participants)}`, foot: `${formatNumber(response.server_total)} slides`, icon: "✦" },
-      { label: "Personal stories complete", value: `${formatNumber(response.personal_completed)} / ${formatNumber(response.personal_available)}`, foot: `${formatNumber(response.personal_total)} slides`, icon: "▤" },
+      { label: "Stories finished", value: `${formatNumber(response.completed)} / ${formatNumber(response.participants)}`, foot: "Reached the last slide", icon: "✦" },
+      { label: "Full stories finished", value: `${formatNumber(response.full_completed)} / ${formatNumber(response.full_participants)}`, foot: "Personal and Den slides in one story", icon: "▤" },
     ]);
     renderDebriefProgress();
     try {
@@ -1179,22 +1191,33 @@
     ));
     document.getElementById("debrief-progress-count").textContent =
       `${formatNumber(members.length)} of ${formatNumber(state.debriefMembers.length)} participants`;
-    const progressCell = (progress, available = true) => {
-      if (!available) return '<span class="muted">No personal page</span>';
-      if (!progress) return '<span class="muted">Not started</span>';
+    const progressCell = (progress, unavailableLabel) => {
+      if (!progress) return `<span class="muted">${escapeHtml(unavailableLabel || "Not started")}</span>`;
       return `<progress class="debrief-progress-bar" max="100" value="${progress.progress_percent}">${progress.progress_percent}%</progress>
         <strong>${formatNumber(progress.slide)} / ${formatNumber(progress.total)}</strong>
         <small>${progress.completed ? "Complete" : `${progress.progress_percent}%`}</small>`;
     };
+    const combinedProgress = (member) => {
+      const s = member.server;
+      const p = member.personal;
+      if (s && p) {
+        const slide = s.slide + p.slide;
+        const total = s.total + p.total;
+        return { slide, total, progress_percent: Math.round((slide / total) * 100), completed: s.completed && p.completed };
+      }
+      return p || s || null;
+    };
     const container = document.getElementById("debrief-progress-table");
     container.innerHTML = members.length ? `
       <table class="data-table">
-        <thead><tr><th>Member</th><th>Server story</th><th>Personal story</th><th>Last active</th></tr></thead>
+        <thead><tr><th>Member</th><th>Server</th><th>Personal</th><th>Combined</th><th>N's final message</th><th>Last active</th></tr></thead>
         <tbody>${members.map((member) => `
           <tr>
             <td><span class="table-member">${memberAvatar({ display_name: member.member_name, avatar_url: member.avatar_url })}<span>${escapeHtml(member.member_name)}</span></span></td>
-            <td>${progressCell(member.server)}</td>
-            <td>${progressCell(member.personal, member.personal_available)}</td>
+            <td>${progressCell(member.server, "Not started")}</td>
+            <td>${progressCell(member.personal, member.personal_available === false ? "No personal page" : "Not started")}</td>
+            <td>${progressCell(combinedProgress(member), "Not started")}</td>
+            <td>${member.n_final_message_access === true ? "✅ Yes" : (member.n_final_message_access === false ? "No" : "—")}</td>
             <td>${member.updated_at ? new Date(Number(member.updated_at) * 1000).toLocaleString() : "—"}</td>
           </tr>
         `).join("")}</tbody>

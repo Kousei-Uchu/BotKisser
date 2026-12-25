@@ -345,6 +345,9 @@ class DashboardTestCase(unittest.TestCase):
             self.assertEqual(data["members"][1]["member_name"], "Stored Name")
             self.assertEqual(data["members"][1]["server"]["progress_percent"], 12)
             self.assertEqual(data["members"][1]["personal"]["slide"], 4)
+            self.assertEqual([m["kind"] for m in data["members"]], ["server", "full"])
+            self.assertEqual(data["members"][1]["story"]["slide"], 4)
+            self.assertEqual((data["completed"], data["full_completed"], data["full_participants"]), (1, 0, 1))
             self.assertEqual(self.client.get("/api/debrief/progress?guild_id=67890").status_code, 404)
 
     def test_debrief_preview_serves_synced_pages_in_a_sandbox_behind_a_signed_link(self):
