@@ -130,6 +130,8 @@ class StartQNAButton(discord.ui.Button):
             await interaction.response.send_message("I can't DM you. Open your DMs and try again.", ephemeral=True)
 
 class QNACog(commands.Cog):
+    interview_grp = app_commands.Group(name="interview", description="Intro interviews", guild_only=True, default_permissions=discord.Permissions(manage_channels=True))
+
     def __init__(self, bot):
         self.bot = bot
         self.TARGET_CHANNEL_ID = 1071601578181664910
@@ -277,7 +279,7 @@ class QNACog(commands.Cog):
 
         await self.bot.process_commands(message)
 
-    @app_commands.command(name="post_qna_button", description="Post a Q&A start button in this channel.")
+    @interview_grp.command(name="post-button", description="Post a Q&A start button in this channel.")
     async def post_qna_button(self, interaction: Interaction):
         await interaction.channel.send(
             "Press the button below to start the intro process to gain access to The Den.",
@@ -285,7 +287,7 @@ class QNACog(commands.Cog):
         )
         await interaction.response.send_message("Sent", ephemeral=True)
 
-    @app_commands.command(name="interview_close", description="Close interview channel.")
+    @interview_grp.command(name="close", description="Close interview channel.")
     async def interview_close(self, interaction: Interaction):
         if not interaction.channel.name.startswith("interview-"):
             await interaction.response.send_message("Use this command inside an interview channel.", ephemeral=True)

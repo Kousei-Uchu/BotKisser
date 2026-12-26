@@ -21,6 +21,8 @@ import discord
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, session, url_for
 from werkzeug.serving import make_server
 
+from dev.dashboard import discord_permissions
+
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_GUILD_ID = "1071601574616498248"
@@ -319,7 +321,7 @@ def create_app(
 
     @app.before_request
     def require_authentication():
-        if request.endpoint in {"static", "login", "debrief_preview_file"}:  # the preview files check their own signed link
+        if request.endpoint in {"static", "login", "debrief_preview_file", "oauth_callback"}:  # the preview files check their own signed link
             return None
         password = app.config["DASHBOARD_PASSWORD"]
         if not password and not app.config["DASHBOARD_TAILSCALE_ONLY"]:
@@ -336,6 +338,10 @@ def create_app(
             if not expected or not supplied or not hmac.compare_digest(expected, supplied):
                 abort(403)
         return None
+
+    discord_permissions.register(app, lambda c: _run_discord(c), lambda: _require_bot(),
+                                 lambda payload=None: _selected_guild_id(payload), DashboardError,
+                                 lambda *a: _audit(*a))
 
     @app.errorhandler(DashboardError)
     def handle_dashboard_error(error: DashboardError):
@@ -750,96 +756,6 @@ def create_app(
             return commands_list
 
         return jsonify(_run_discord(list_commands()))
-
-    @app.get("/api/command-permissions")
-    def api_command_permissions():
-        from utils.command_permissions import LEVELS, get_command_level
-        config = _read_json(app.config["CONFIG_PATH"])
-        async def list_commands():
-            bot_instance = _require_bot()
-            commands_list = []
-            for command in bot_instance.tree.walk_commands():
-                parts = []
-                parent = command
-                while parent is not None:
-                    parts.insert(0, parent.name)
-                    parent = getattr(parent, "parent", None)
-                name = " ".join(parts)
-                binding = getattr(command, "binding", None)
-                cog = getattr(command, "cog", None)
-                subsystem = type(binding or cog).__name__ if binding or cog else "Bot"
-                description = getattr(command, "description", None) or "No description provided."
-                commands_list.append({
-                    "name": name,
-                    "description": str(description),
-                    "subsystem": subsystem,
-                    "level": get_command_level(name, config),
-                })
-            commands_list.sort(key=lambda item: (item["subsystem"].casefold(), item["name"].casefold()))
-            return commands_list
-        perms = config.get("permissions", {})
-        return jsonify({
-            "levels": LEVELS,
-            "commands": _run_discord(list_commands()),
-            "mappings": {
-                "aspen_user_ids": perms.get("aspen_user_ids", ["887499302744772688"]),
-                "admin_role_ids": perms.get("admin_role_ids", []),
-                "mod_role_ids": perms.get("mod_role_ids", []),
-                "helper_role_ids": perms.get("helper_role_ids", []),
-            },
-        })
-
-    @app.put("/api/command-permissions")
-    def api_command_permissions_update():
-        from utils.command_permissions import LEVELS, DEFAULT_LEVEL
-        payload = request.get_json(silent=True)
-        if not isinstance(payload, dict):
-            raise DashboardError("Expected a JSON object.")
-        config = _read_json(app.config["CONFIG_PATH"])
-        changed = []
-        if "mappings" in payload:
-            mappings = payload["mappings"]
-            if not isinstance(mappings, dict):
-                raise DashboardError("mappings must be an object.")
-            perms = config.setdefault("permissions", {})
-            for key in ("aspen_user_ids", "admin_role_ids", "mod_role_ids", "helper_role_ids"):
-                if key in mappings:
-                    val = mappings[key]
-                    if not isinstance(val, list):
-                        raise DashboardError(f"{key} must be a list.")
-                    perms[key] = [str(v).strip() for v in val if str(v).strip()]
-                    changed.append(f"mapping:{key}")
-        if "levels" in payload:
-            levels = payload["levels"]
-            if not isinstance(levels, dict):
-                raise DashboardError("levels must be an object mapping command name to level.")
-            cmd_perms = config.setdefault("command_permissions", {})
-            for name, level in levels.items():
-                if not isinstance(name, str) or not name.strip():
-                    raise DashboardError("Command name must be a non-empty string.")
-                if level not in LEVELS:
-                    raise DashboardError(f"Invalid level for '{name}'.")
-                name = name.strip()
-                if level == DEFAULT_LEVEL:
-                    cmd_perms.pop(name, None)
-                else:
-                    cmd_perms[name] = level
-                changed.append(name)
-        if not changed:
-            raise DashboardError("No permission changes provided.")
-        config_path = app.config["CONFIG_PATH"]
-        config_path.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        # reload bot config manager if present
-        bot = app.config.get("BOT")
-        if bot is not None:
-            cm = getattr(bot, "config_manager", None)
-            if cm is not None and hasattr(cm, "load_config"):
-                try:
-                    bot.config = cm.load_config()
-                except Exception:
-                    pass
-        _audit("command_permissions.update", f"changed={len(changed)}")
-        return jsonify({"ok": True, "changed": len(changed)})
 
     @app.get("/api/guilds")
     def api_guilds():

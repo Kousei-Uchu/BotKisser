@@ -1,4 +1,4 @@
-"""The /debrief_render review:true walkthrough: the same lists as `den_debrief.py --review`, in Discord.
+"""The /debrief-admin render review:true walkthrough: the same lists as `den_debrief.py --review`, in Discord.
 
 Each list is a paged multi-select. Ticked = sensitive (channels) / not allowed for that stat (words).
 Pages of 25 keep every list inside Discord's limits; ticks are kept as you flip between pages.

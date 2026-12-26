@@ -77,8 +77,6 @@ class ReactionRoles(commands.Cog):
 
     def _check_role(self, interaction, role):
         guild = interaction.guild
-        if not interaction.user.guild_permissions.manage_roles:
-            return "You need the Manage Roles permission to do this."
         if role.is_default() or role.managed:
             return "That role can't be given out by hand (@everyone, bot and integration roles)."
         if role.position >= guild.me.top_role.position:
@@ -119,8 +117,6 @@ class ReactionRoles(commands.Cog):
     @reactionrole.command(name="remove", description="Stop an emoji on a message giving its role")
     @app_commands.describe(message="Message link (or message ID, if it's in this channel)", emoji="The emoji to unbind")
     async def remove(self, interaction: discord.Interaction, message: str, emoji: str):
-        if not interaction.user.guild_permissions.manage_roles:
-            return await interaction.response.send_message("You need the Manage Roles permission to do this.", ephemeral=True)
         await interaction.response.defer(ephemeral=True)
         target, problem = await self._find_message(interaction, message)
         if problem:
@@ -137,8 +133,6 @@ class ReactionRoles(commands.Cog):
 
     @reactionrole.command(name="list", description="Show this server's reaction roles")
     async def list_(self, interaction: discord.Interaction):
-        if not interaction.user.guild_permissions.manage_roles:
-            return await interaction.response.send_message("You need the Manage Roles permission to do this.", ephemeral=True)
         rows = self.db.for_guild(interaction.guild.id)
         if not rows:
             return await interaction.response.send_message("No reaction roles yet. Set one up with `/reactionrole add`.", ephemeral=True)

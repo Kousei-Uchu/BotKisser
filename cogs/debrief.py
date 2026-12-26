@@ -115,6 +115,8 @@ def personal_link(user_id: str) -> tuple[str | None, str]:
 
 
 class Debrief(commands.Cog):
+    admin_grp = ac.Group(name="debrief-admin", description="Den Debrief admin tools", guild_only=True, default_permissions=discord.Permissions(administrator=True))
+
     def __init__(self, bot):
         self.bot = bot
         self.pending = Expiring("pending", 900)  # same Redis keys as the arcade cog uses
@@ -207,10 +209,7 @@ class Debrief(commands.Cog):
         else:
             log.error("debriefposter failed", exc_info=error)
 
-    @ac.command(name="debriefpost", description="Post a 12 Days launch button in this channel")
-    @ac.guild_only()
-    @ac.default_permissions(administrator=True)
-    @ac.checks.has_permissions(administrator=True)
+    @admin_grp.command(name="post", description="Post a 12 Days launch button in this channel")
     async def debriefpost(self, i: discord.Interaction):
         channel = i.channel
         if channel is None:
@@ -239,10 +238,7 @@ class Debrief(commands.Cog):
             return
         await i.response.send_message(f"Posted the 12 Days launch button in {channel.mention}.", ephemeral=True)
 
-    @ac.command(name="debrief_refresh", description="Force-reload every open debrief window (admin only)")
-    @ac.guild_only()
-    @ac.default_permissions(administrator=True)
-    @ac.checks.has_permissions(administrator=True)
+    @admin_grp.command(name="refresh", description="Force-reload every open debrief window (admin only)")
     async def debrief_refresh(self, i: discord.Interaction):
         await i.response.defer(ephemeral=True, thinking=True)
         try:
@@ -254,7 +250,7 @@ class Debrief(commands.Cog):
         await i.followup.send("Refresh sent. Open debrief windows will reload within about 40 seconds.",
                               ephemeral=True)
 
-    @ac.command(name="debrief_render", description="Render the Den Debrief now (admin only)")
+    @admin_grp.command(name="render", description="Render the Den Debrief now (admin only)")
     @ac.describe(publish="Stage the result for the activity store (default: yes)",
                  deploy_site="Also run a full Vercel deploy so static pages go live (default: yes)",
                  render_only="Rebuild pages from the DB only; no Discord crawl (default: no)",
@@ -264,13 +260,12 @@ class Debrief(commands.Cog):
                  help="Show usage help instead of rendering")
     @ac.guild_only()
     @ac.default_permissions(administrator=True)
-    @ac.checks.has_permissions(administrator=True)
     async def debrief_render(self, i: discord.Interaction, publish: bool = True, deploy_site: bool = True,
                              render_only: bool = False, year: int | None = None, rescan_days: int | None = None,
                              review: bool = False, help: bool = False):
         if help:
             msg = (
-                "**/debrief_render guide**\n"
+                "**/debrief-admin render guide**\n"
                 "• Default (no args): crawl new messages + re-scan last 7 days, render, stage, deploy.\n"
                 "• `render_only:true` — rebuild pages from existing DB only (no Discord crawl).\n"
                 "• `rescan_days:366` — full-year re-scan (use a big number to re-read the whole year).\n"
@@ -281,10 +276,10 @@ class Debrief(commands.Cog):
                 "• `review:true` — before rendering, walk through the sensitive-channel list and the words each stat "
                 "would show (DMs); tick any that must not be used. Choices are saved for every later render.\n"
                 "Examples:\n"
-                "• Fresh full-year crawl+render: `/debrief_render rescan_days:366`\n"
-                "• Re-scan last 7 days (default) + render: `/debrief_render`\n"
-                "• Re-render only (no crawl): `/debrief_render render_only:true`\n"
-                "• Re-render after reviewing words/channels: `/debrief_render render_only:true review:true`"
+                "• Fresh full-year crawl+render: `/debrief-admin render rescan_days:366`\n"
+                "• Re-scan last 7 days (default) + render: `/debrief-admin render`\n"
+                "• Re-render only (no crawl): `/debrief-admin render render_only:true`\n"
+                "• Re-render after reviewing words/channels: `/debrief-admin render render_only:true review:true`"
             )
             await i.response.send_message(msg, ephemeral=True)
             return

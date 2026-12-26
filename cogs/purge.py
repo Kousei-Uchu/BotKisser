@@ -41,7 +41,7 @@ async def delete_messages_safe(channel: discord.TextChannel, messages: List[disc
 
 class PurgeGroup(app_commands.Group):
     def __init__(self):
-        super().__init__(name="purge", description="Message purge commands")
+        super().__init__(name="purge", description="Message purge commands", guild_only=True, default_permissions=discord.Permissions(manage_messages=True))
 
     @app_commands.command(name="after", description="Delete all messages after the given message ID or link")
     @app_commands.describe(message_id_or_link="Message ID or link to delete after")

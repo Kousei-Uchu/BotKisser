@@ -48,6 +48,13 @@ def parse_time(time_str: str) -> int:
 # --------------------------------------------------------------------------- #
 
 class Moderation(commands.Cog):
+    voice_grp = app_commands.Group(name="voice", description="Voice moderation", guild_only=True, default_permissions=discord.Permissions(deafen_members=True))
+    crisis_grp = app_commands.Group(name="crisis", description="Crisis channel", guild_only=True, default_permissions=discord.Permissions(moderate_members=True))
+    note_grp = app_commands.Group(name="note", description="Staff notes about members", guild_only=True, default_permissions=discord.Permissions(moderate_members=True))
+    warnings_grp = app_commands.Group(name="warnings", description="Member warnings", guild_only=True, default_permissions=discord.Permissions(moderate_members=True))
+    case_grp = app_commands.Group(name="case", description="Moderation cases and history", guild_only=True, default_permissions=discord.Permissions(moderate_members=True))
+    channel_grp = app_commands.Group(name="channel", description="Lock and unlock channels", guild_only=True, default_permissions=discord.Permissions(manage_channels=True))
+
     def __init__(self, bot):
         self.bot = bot
 
@@ -60,40 +67,6 @@ class Moderation(commands.Cog):
         self.config = self.config_manager.load_config().get('moderation', {})
 
         # ── command permission matrix ─────────────────────────────────────── #
-        self.command_configs = {
-            'deafen':      {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['deafen_members']},
-            'undeafen':    {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['deafen_members']},
-            'kick':        {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['kick_members']},
-            'ban':         {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['ban_members']},
-            'unban':       {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['ban_members']},
-            'softban':     {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['ban_members']},
-            'mute':        {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['manage_roles']},
-            'unmute':      {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['manage_roles']},
-            'members':     {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-            'rolepersist': {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['manage_roles']},
-            'temprole':    {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['manage_roles']},
-            'warn':        {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['kick_members']},
-            'warnings':    {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-            'delwarn':     {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['kick_members']},
-            'note':        {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['kick_members']},
-            'notes':       {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-            'editnote':    {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['kick_members']},
-            'delnote':     {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['kick_members']},
-            'clearnotes':  {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['kick_members']},
-            'modlogs':     {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-            'case':        {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-            'moderations': {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-            'lock':        {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['manage_channels']},
-            'unlock':      {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['manage_channels']},
-            'lockdown':    {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['manage_channels']},
-            'ignored':     {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-            'reason':      {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['kick_members']},
-            'modstats':    {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-            'duration':    {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['kick_members']},
-            'clean':       {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['manage_messages']},
-            'fireboard':   {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-        }
-        self._update_configs()
 
         # ── background task ───────────────────────────────────────────────── #
         self._timed_loop.start()
@@ -102,25 +75,7 @@ class Moderation(commands.Cog):
     #  Config helpers                                                          #
     # ---------------------------------------------------------------------- #
 
-    def _update_configs(self):
-        if 'commands' in self.config:
-            for cmd, cfg in self.config['commands'].items():
-                if cmd in self.command_configs:
-                    self.command_configs[cmd].update(cfg)
 
-    async def check_command_permissions(self, interaction: discord.Interaction, command_name: str) -> bool:
-        cfg = self.command_configs.get(command_name, {})
-        if not cfg.get('enabled', True):
-            return False
-        req = cfg.get('required_roles', [])
-        if req and '@everyone' not in req:
-            user_roles = [str(r.id) for r in interaction.user.roles]
-            if not any(rid in user_roles for rid in req):
-                return False
-        for p in cfg.get('permissions', []):
-            if not getattr(interaction.user.guild_permissions, p, False):
-                return False
-        return True
 
     async def can_moderate_member(self, interaction: discord.Interaction, member: discord.Member) -> bool:
         """Role-hierarchy check; allows self-moderation and ignores the muted role."""
@@ -262,11 +217,11 @@ class Moderation(commands.Cog):
     #  COMMANDS                                                                #
     # ====================================================================== #
 
+    @app_commands.default_permissions(manage_messages=True)
+    @app_commands.guild_only()
     @app_commands.command(name="clean", description="Clean up the bot's responses")
     @app_commands.describe(amount="Number of messages to clean (default 10)")
     async def clean(self, interaction: discord.Interaction, amount: int = 10):
-        if not await self.check_command_permissions(interaction, 'clean'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         await interaction.response.defer(ephemeral=True)
 
@@ -283,45 +238,41 @@ class Moderation(commands.Cog):
         await asyncio.sleep(5)
         await msg.delete()
 
-    @app_commands.command(name="deafen", description="Deafen a member in voice channel")
+    @voice_grp.command(name="deafen", description="Deafen a member in voice channel")
     @app_commands.describe(member="Member to deafen")
     async def deafen(self, interaction: discord.Interaction, member: discord.Member):
-        if not await self.check_command_permissions(interaction, 'deafen'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
         await member.edit(deafen=True)
         await interaction.response.send_message(f"🔇 Deafened {member.mention}")
 
-    @app_commands.command(name="undeafen", description="Undeafen a member in voice channel")
+    @voice_grp.command(name="undeafen", description="Undeafen a member in voice channel")
     @app_commands.describe(member="Member to undeafen")
     async def undeafen(self, interaction: discord.Interaction, member: discord.Member):
-        if not await self.check_command_permissions(interaction, 'undeafen'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
         if not await self.can_moderate_member(interaction, member):
             return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.")
         await member.edit(deafen=False)
         await interaction.response.send_message(f"🔊 Undeafened {member.mention}")
 
-    @app_commands.command(name="crisis", description="Put a member in the Crisis Channel")
+    @crisis_grp.command(name="start", description="Put a member in the Crisis Channel")
     @app_commands.describe(member="Member in crisis")
     async def crisis(self, interaction: discord.Interaction, member: discord.Member):
         role = interaction.guild.get_role(1329393692657582141)
         await member.add_roles(role)
         await interaction.response.send_message(f"{member.mention} has been locked to crisis channel")
 
-    @app_commands.command(name="crisis_end", description="Allow a member to move from Crisis Channel")
+    @crisis_grp.command(name="end", description="Allow a member to move from Crisis Channel")
     @app_commands.describe(member="Member to remove from crisis")
     async def crisis_end(self, interaction: discord.Interaction, member: discord.Member):
         role = interaction.guild.get_role(1329393692657582141)
         await member.remove_roles(role)
         await interaction.response.send_message(f"{member.mention} has been unlocked from crisis channel")
 
+    @app_commands.default_permissions(kick_members=True)
+    @app_commands.guild_only()
     @app_commands.command(name="kick", description="Kick a member from the server")
     @app_commands.describe(member="Member to kick", reason="Reason for kick")
     async def kick(self, interaction: discord.Interaction,
                    member: discord.Member,
                    reason: str = "No reason provided"):
-        if not await self.check_command_permissions(interaction, 'kick'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
         if not await self.can_moderate_member(interaction, member):
             return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.")
 
@@ -334,14 +285,14 @@ class Moderation(commands.Cog):
         await interaction.response.send_message(f"👢 Kicked {member.mention}")
         await self.log(interaction, "Kick", member, reason)
 
+    @app_commands.default_permissions(ban_members=True)
+    @app_commands.guild_only()
     @app_commands.command(name="ban", description="Ban a member from the server")
     @app_commands.describe(member="Member to ban", duration="Duration (e.g. 1d, 2h)", reason="Reason for ban")
     async def ban(self, interaction: discord.Interaction,
                   member: discord.Member,
                   duration: str = None,
                   reason: str = "No reason provided"):
-        if not await self.check_command_permissions(interaction, 'ban'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
         if not await self.can_moderate_member(interaction, member):
             return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.")
 
@@ -374,13 +325,13 @@ class Moderation(commands.Cog):
                 user_id=member.id,
             )
 
+    @app_commands.default_permissions(ban_members=True)
+    @app_commands.guild_only()
     @app_commands.command(name="unban", description="Unban a user from the server")
     @app_commands.describe(user_id="ID of user to unban", reason="Reason for unban")
     async def unban(self, interaction: discord.Interaction,
                     user_id: str,
                     reason: str = "No reason provided"):
-        if not await self.check_command_permissions(interaction, 'unban'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         try:
             uid = int(user_id)
@@ -395,13 +346,13 @@ class Moderation(commands.Cog):
         except discord.NotFound:
             await interaction.response.send_message("❌ User is not banned.", ephemeral=True)
 
+    @app_commands.default_permissions(ban_members=True)
+    @app_commands.guild_only()
     @app_commands.command(name="softban", description="Softban a member (kick with message deletion)")
     @app_commands.describe(member="Member to softban", reason="Reason for softban")
     async def softban(self, interaction: discord.Interaction,
                       member: discord.Member,
                       reason: str = "No reason provided"):
-        if not await self.check_command_permissions(interaction, 'softban'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
         if not await self.can_moderate_member(interaction, member):
             return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.")
 
@@ -410,11 +361,11 @@ class Moderation(commands.Cog):
         await interaction.response.send_message(f"🛑 Softbanned {member.mention}")
         await self.log(interaction, "Softban", member, reason)
 
+    @app_commands.default_permissions(manage_roles=True)
+    @app_commands.guild_only()
     @app_commands.command(name="members", description="List members in specified roles")
     @app_commands.describe(roles="Roles to check (mention or ID)")
     async def members(self, interaction: discord.Interaction, roles: str):
-        if not await self.check_command_permissions(interaction, 'members'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         role_objects = []
         for part in roles.split():
@@ -449,6 +400,8 @@ class Moderation(commands.Cog):
         ]
         await interaction.response.send_message("\n".join(parts), ephemeral=True)
 
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.guild_only()
     @app_commands.command(name="announce", description="Send an announcement with markdown formatting.")
     async def announce(self, interaction: discord.Interaction,
                        content: str,
@@ -458,20 +411,22 @@ class Moderation(commands.Cog):
         await channel.send(content)
         await interaction.response.send_message(f"Announcement sent in {channel.mention}!", ephemeral=True)
 
+    @app_commands.default_permissions(manage_roles=True)
+    @app_commands.guild_only()
     @app_commands.command(name="temprole", description="Assign a temporary role")
     @app_commands.describe(member="Member", role="Role to assign", duration="Duration (e.g. 1h, 2d)")
     async def temprole(self, interaction: discord.Interaction,
                        member: discord.Member,
                        role: discord.Role,
                        duration: str):
-        if not await self.check_command_permissions(interaction, 'temprole'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         try:
             end = datetime.datetime.utcnow().timestamp() + parse_time(duration)
         except ValueError:
             return await interaction.response.send_message("❌ Invalid duration format.", ephemeral=True)
 
+        if role >= interaction.user.top_role and interaction.user.id != interaction.guild.owner_id:
+            return await interaction.response.send_message("❌ That role is not below your highest role.", ephemeral=True)
         self.db.add_timed_action(
             guild_id=interaction.guild.id,
             action_type='temprole',
@@ -482,14 +437,14 @@ class Moderation(commands.Cog):
         await member.add_roles(role)
         await interaction.response.send_message(f"🎭 {role.name} → {member.mention} for {duration}")
 
+    @app_commands.default_permissions(moderate_members=True)
+    @app_commands.guild_only()
     @app_commands.command(name="mute", description="Mute a member")
     @app_commands.describe(member="Member to mute", duration="Duration (e.g. 1h, 2d)", reason="Reason")
     async def mute(self, interaction: discord.Interaction,
                    member: discord.Member,
                    duration: str = None,
                    reason: str = "No reason provided"):
-        if not await self.check_command_permissions(interaction, 'mute'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
         if not await self.can_moderate_member(interaction, member):
             return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.")
 
@@ -527,13 +482,13 @@ class Moderation(commands.Cog):
                 user_id=member.id,
             )
 
+    @app_commands.default_permissions(moderate_members=True)
+    @app_commands.guild_only()
     @app_commands.command(name="unmute", description="Unmute a member")
     @app_commands.describe(member="Member to unmute", reason="Reason")
     async def unmute(self, interaction: discord.Interaction,
                      member: discord.Member,
                      reason: str = "No reason provided"):
-        if not await self.check_command_permissions(interaction, 'unmute'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
         if not await self.can_moderate_member(interaction, member):
             return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.")
 
@@ -551,13 +506,13 @@ class Moderation(commands.Cog):
         await interaction.response.send_message(f"🔊 Unmuted {member.mention}")
         await self.log(interaction, "Unmute", member, reason)
 
+    @app_commands.default_permissions(moderate_members=True)
+    @app_commands.guild_only()
     @app_commands.command(name="warn", description="Warn a member")
     @app_commands.describe(member="Member to warn", reason="Reason")
     async def warn(self, interaction: discord.Interaction,
                    member: discord.Member,
                    reason: str = "No reason provided"):
-        if not await self.check_command_permissions(interaction, 'warn'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
         if not await self.can_moderate_member(interaction, member):
             return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.")
 
@@ -576,11 +531,9 @@ class Moderation(commands.Cog):
         await interaction.response.send_message(f"⚠️ Warned {member.mention}")
         await self.log(interaction, "Warn", member, reason)
 
-    @app_commands.command(name="warnings", description="View warnings for a member")
+    @warnings_grp.command(name="list", description="View warnings for a member")
     @app_commands.describe(member="Member to view warnings for")
     async def warnings(self, interaction: discord.Interaction, member: discord.Member):
-        if not await self.check_command_permissions(interaction, 'warnings'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         warns = self.db.get_warnings(str(interaction.guild.id), str(member.id))
         if not warns:
@@ -596,13 +549,11 @@ class Moderation(commands.Cog):
             )
         await interaction.response.send_message(embed=embed)
 
-    @app_commands.command(name="delwarn", description="Delete a warning from a member")
+    @warnings_grp.command(name="delete", description="Delete a warning from a member")
     @app_commands.describe(member="Member", index="Warning number to delete")
     async def delwarn(self, interaction: discord.Interaction,
                       member: discord.Member,
                       index: int):
-        if not await self.check_command_permissions(interaction, 'delwarn'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
         if not await self.can_moderate_member(interaction, member):
             return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.")
 
@@ -612,11 +563,9 @@ class Moderation(commands.Cog):
         else:
             await interaction.response.send_message("❌ Warning not found.", ephemeral=True)
 
-    @app_commands.command(name="note", description="Add a note about a member")
+    @note_grp.command(name="add", description="Add a note about a member")
     @app_commands.describe(member="Member", text="Note content")
     async def note(self, interaction: discord.Interaction, member: discord.Member, text: str):
-        if not await self.check_command_permissions(interaction, 'note'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         self.db.add_note(
             guild_id=str(interaction.guild.id),
@@ -626,11 +575,9 @@ class Moderation(commands.Cog):
         )
         await interaction.response.send_message(f"📝 Note added for {member.mention}")
 
-    @app_commands.command(name="notes", description="View notes for a member")
+    @note_grp.command(name="list", description="View notes for a member")
     @app_commands.describe(member="Member")
     async def notes(self, interaction: discord.Interaction, member: discord.Member):
-        if not await self.check_command_permissions(interaction, 'notes'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         ns = self.db.get_notes(str(interaction.guild.id), str(member.id))
         if not ns:
@@ -646,14 +593,12 @@ class Moderation(commands.Cog):
             )
         await interaction.response.send_message(embed=embed)
 
-    @app_commands.command(name="editnote", description="Edit a note about a member")
+    @note_grp.command(name="edit", description="Edit a note about a member")
     @app_commands.describe(member="Member", index="Note number", text="New content")
     async def editnote(self, interaction: discord.Interaction,
                        member: discord.Member,
                        index: int,
                        text: str):
-        if not await self.check_command_permissions(interaction, 'editnote'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         ok = self.db.edit_note(str(interaction.guild.id), str(member.id), index, text)
         if ok:
@@ -661,13 +606,11 @@ class Moderation(commands.Cog):
         else:
             await interaction.response.send_message("❌ Note not found.", ephemeral=True)
 
-    @app_commands.command(name="delnote", description="Delete a note about a member")
+    @note_grp.command(name="delete", description="Delete a note about a member")
     @app_commands.describe(member="Member", index="Note number")
     async def delnote(self, interaction: discord.Interaction,
                       member: discord.Member,
                       index: int):
-        if not await self.check_command_permissions(interaction, 'delnote'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         ok = self.db.delete_note(str(interaction.guild.id), str(member.id), index)
         if ok:
@@ -675,22 +618,18 @@ class Moderation(commands.Cog):
         else:
             await interaction.response.send_message("❌ Note not found.", ephemeral=True)
 
-    @app_commands.command(name="clearnotes", description="Delete all notes for a member")
+    @note_grp.command(name="clear", description="Delete all notes for a member")
     @app_commands.describe(member="Member")
     async def clearnotes(self, interaction: discord.Interaction, member: discord.Member):
-        if not await self.check_command_permissions(interaction, 'clearnotes'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         self.db.clear_notes(str(interaction.guild.id), str(member.id))
         await interaction.response.send_message(f"🗑️ Cleared all notes for {member.mention}")
 
-    @app_commands.command(name="modlogs", description="View moderation logs for a member")
+    @case_grp.command(name="history", description="View moderation logs for a member")
     @app_commands.describe(member="Member", page="Page number (default 1)")
     async def modlogs(self, interaction: discord.Interaction,
                       member: discord.Member,
                       page: int = 1):
-        if not await self.check_command_permissions(interaction, 'modlogs'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         logs = self.db.get_modlogs_for_user(str(interaction.guild.id), member.id, page)
         embed = discord.Embed(title=f"Modlogs for {member}", color=discord.Color.blue())
@@ -702,11 +641,9 @@ class Moderation(commands.Cog):
             )
         await interaction.response.send_message(embed=embed)
 
-    @app_commands.command(name="case", description="View details of a specific case")
+    @case_grp.command(name="view", description="View details of a specific case")
     @app_commands.describe(case_id="Case ID")
     async def case(self, interaction: discord.Interaction, case_id: int):
-        if not await self.check_command_permissions(interaction, 'case'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         l = self.db.get_case(str(interaction.guild.id), case_id)
         if not l:
@@ -734,10 +671,10 @@ class Moderation(commands.Cog):
 
         await interaction.response.send_message(embed=embed)
 
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.guild_only()
     @app_commands.command(name="ignored", description="List ignored users, roles, and channels")
     async def ignored(self, interaction: discord.Interaction):
-        if not await self.check_command_permissions(interaction, 'ignored'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         ig = self.config.get('ignored', {})
         embed = discord.Embed(title="Ignored Entities", color=discord.Color.dark_grey())
@@ -746,11 +683,9 @@ class Moderation(commands.Cog):
         embed.add_field(name="Channels", value="\n".join([f"<#{c}>"  for c in ig.get('channels', [])]) or "None", inline=True)
         await interaction.response.send_message(embed=embed)
 
-    @app_commands.command(name="reason", description="Update reason for a mod log case")
+    @case_grp.command(name="reason", description="Update reason for a mod log case")
     @app_commands.describe(case_id="Case ID", reason="New reason")
     async def reason(self, interaction: discord.Interaction, case_id: int, reason: str):
-        if not await self.check_command_permissions(interaction, 'reason'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         ok = self.db.update_case_reason(str(interaction.guild.id), case_id, reason)
         if ok:
@@ -758,13 +693,11 @@ class Moderation(commands.Cog):
         else:
             await interaction.response.send_message("❌ Case not found.", ephemeral=True)
 
-    @app_commands.command(name="lock", description="Lock a text channel")
+    @channel_grp.command(name="lock", description="Lock a text channel")
     async def lock(self, interaction: discord.Interaction,
                    channel: discord.TextChannel = None,
                    duration: str = None,
                    message: str = None):
-        if not await self.check_command_permissions(interaction, 'lock'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         ch            = channel or interaction.channel
         everyone_perm = ch.permissions_for(interaction.guild.default_role)
@@ -801,12 +734,10 @@ class Moderation(commands.Cog):
                 channel_id=ch.id,
             )
 
-    @app_commands.command(name="unlock", description="Unlock a previously locked channel")
+    @channel_grp.command(name="unlock", description="Unlock a previously locked channel")
     async def unlock(self, interaction: discord.Interaction,
                      channel: discord.TextChannel = None,
                      message: str = None):
-        if not await self.check_command_permissions(interaction, 'unlock'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         ch = channel or interaction.channel
 
@@ -824,12 +755,10 @@ class Moderation(commands.Cog):
 
         await interaction.response.send_message(f"🔓 Unlocked {ch.mention}")
 
-    lockdown = app_commands.Group(name="lockdown", description="Server lockdown controls")
+    lockdown = app_commands.Group(name="lockdown", description="Server lockdown controls", guild_only=True, default_permissions=discord.Permissions(manage_channels=True))
 
     @lockdown.command(name="start", description="Lock all text channels (except excluded)")
     async def lockdown_start(self, interaction: discord.Interaction, message: str = None):
-        if not await self.check_command_permissions(interaction, 'lockdown'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         excluded_ch  = set(self.config.get("lockdown_channels_exclude", []))
         excluded_cat = set(self.config.get("lockdown_categories_exclude", []))
@@ -854,8 +783,6 @@ class Moderation(commands.Cog):
 
     @lockdown.command(name="end", description="End server lockdown and unlock affected channels")
     async def lockdown_end(self, interaction: discord.Interaction, message: str = None):
-        if not await self.check_command_permissions(interaction, 'lockdown'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         locked_ids = self.db.get_locked_channels(str(interaction.guild.id))
         unlocked   = 0
@@ -874,13 +801,11 @@ class Moderation(commands.Cog):
         self.db.clear_locked_channels(str(interaction.guild.id))
         await interaction.response.send_message(f"🔓 Lockdown ended. Unlocked {unlocked} channels.")
 
-    @app_commands.command(name="moderations", description="View active moderations for a member")
+    @case_grp.command(name="active", description="View active moderations for a member")
     @app_commands.describe(member="Member to check", page="Page (default 1)")
     async def moderations(self, interaction: discord.Interaction,
                           member: discord.Member,
                           page: int = 1):
-        if not await self.check_command_permissions(interaction, 'moderations'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         all_actions = self.sql.fetchall(
             "SELECT * FROM timed_actions WHERE guild_id = ? AND user_id = ? ORDER BY end_ts",
@@ -900,11 +825,9 @@ class Moderation(commands.Cog):
 
         await interaction.response.send_message(embed=embed)
 
-    @app_commands.command(name="modstats", description="View moderation statistics for a moderator")
+    @case_grp.command(name="stats", description="View moderation statistics for a moderator")
     @app_commands.describe(member="Moderator to view stats for")
     async def modstats(self, interaction: discord.Interaction, member: discord.Member):
-        if not await self.check_command_permissions(interaction, 'modstats'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         rows = self.db.get_modstats(str(interaction.guild.id), member.id)
         if not rows:
@@ -919,11 +842,9 @@ class Moderation(commands.Cog):
         embed.set_footer(text=f"Total actions: {total}")
         await interaction.response.send_message(embed=embed)
 
-    @app_commands.command(name="duration", description="Change duration of a timed moderation")
+    @case_grp.command(name="duration", description="Change duration of a timed moderation")
     @app_commands.describe(case_id="Case ID", limit="New duration (e.g. 1h, 2d)")
     async def duration(self, interaction: discord.Interaction, case_id: int, limit: str):
-        if not await self.check_command_permissions(interaction, 'duration'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         ok = self.db.update_case_duration(str(interaction.guild.id), case_id, limit)
         if not ok:
@@ -945,8 +866,6 @@ class Moderation(commands.Cog):
     @app_commands.command(name="fireboard", description="View fireboard stats for a message")
     @app_commands.describe(link="Message link to check")
     async def fireboard(self, interaction: discord.Interaction, link: str):
-        if not await self.check_command_permissions(interaction, 'fireboard'):
-            return await interaction.response.send_message("❌ No permission.", ephemeral=True)
 
         try:
             parts      = link.split('/')
