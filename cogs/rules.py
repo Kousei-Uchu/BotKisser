@@ -782,12 +782,13 @@ async def _maybe_send_dm(user: discord.abc.User, *, embed: discord.Embed, view: 
             return False
 
     @app_commands.command(name="report", description="Report an issue to staff privately.")
-    @app_commands.describe(type="Optional report type to preselect", details="Optional short summary")
-    @app_commands.choices(type=[app_commands.Choice(name=label, value=value) for label, value in REPORT_TYPES])
-    async def report(self, interaction: discord.Interaction, type: app_commands.Choice[str] | None = None, details: str | None = None):
+    @app_commands.describe(report_type="Optional report type to preselect", details="Optional short summary")
+    @app_commands.rename(report_type="type")
+    @app_commands.choices(report_type=[app_commands.Choice(name=label, value=value) for label, value in REPORT_TYPES])
+    async def report(self, interaction: discord.Interaction, report_type: app_commands.Choice[str] | None = None, details: str | None = None):
         # If type provided, open modal directly in DM-like ephemeral flow; otherwise send DM embed flow.
-        if type is not None:
-            modal = ReportModal(self, type.name)
+        if report_type is not None:
+            modal = ReportModal(self, report_type.name)
             if details:
                 modal.details.default = details[:1500]
             return await interaction.response.send_modal(modal)
