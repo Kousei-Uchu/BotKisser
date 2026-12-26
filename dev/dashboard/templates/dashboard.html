@@ -440,7 +440,7 @@
         </div>
         <section class="panel command-panel">
           <div class="panel-heading case-heading">
-            <div><h3>Command permissions</h3><p class="muted">Choose the lowest role that can use each command or group. Administrators can always use everything.</p></div>
+            <div><h3>Command permissions</h3><p class="muted">Choose the lowest role that can use each command. Unset commands get the top role. Discord applies one setting to a command and all its subcommands.</p></div>
             <a id="discord-connect" class="button primary" href="/oauth/connect" hidden>Connect Discord</a>
           </div>
           <p id="discord-perm-status" class="form-feedback" role="status"></p>
@@ -464,6 +464,24 @@
           <p id="ladder-status" class="form-feedback" role="status"></p>
           <ol id="ladder-list" class="ladder-list"></ol>
           <select id="ladder-add" class="filter-select" aria-label="Add a role to the hierarchy"></select>
+          <p class="muted">Roles that can use every restricted command. Press Save hierarchy to keep changes.</p>
+          <div id="always-list"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-heading case-heading">
+            <div><h3>Export and import</h3><p class="muted">Delete anything you don't want to change from the file, or untick a section, for a partial import.</p></div>
+            <a id="export-link" class="button secondary" href="/api/permissions/export">Export .json</a>
+          </div>
+          <input id="import-file" type="file" accept=".json,application/json" aria-label="Permissions file">
+          <div class="permission-actions">
+            <label class="auto-refresh"><input type="checkbox" data-import-section="hierarchy" checked><span>Hierarchy</span></label>
+            <label class="auto-refresh"><input type="checkbox" data-import-section="commands" checked><span>Commands</span></label>
+            <label class="auto-refresh"><input type="checkbox" data-import-section="roles"><span>Role permissions</span></label>
+            <button id="import-preview" class="button secondary" type="button">Preview</button>
+            <button id="import-apply" class="button primary" type="button" disabled>Apply</button>
+          </div>
+          <p id="import-status" class="form-feedback" role="status"></p>
+          <ul id="import-plan"></ul>
         </section>
       </section>
 

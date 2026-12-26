@@ -20,6 +20,9 @@ from utils.config_manager import ConfigManager
 #  Utility                                                                      #
 # --------------------------------------------------------------------------- #
 
+MAX_TIMEOUT = 28 * 24 * 60 * 60
+
+
 def parse_time(time_str: str) -> int:
     """Parse a time string like 1d, 2h, 30m into seconds."""
     if not time_str:
@@ -100,6 +103,18 @@ class Moderation(commands.Cog):
     #  Background loop – timed actions                                        #
     # ---------------------------------------------------------------------- #
 
+    async def _remove_legacy_mute(self, member):
+        """Members muted before timeouts may still hold the old muted role."""
+        role_id = self.config.get('mute_role')
+        role = member.guild.get_role(int(role_id)) if role_id else None
+        if role and role in member.roles:
+            await member.remove_roles(role)
+
+    def _clear_mute_actions(self, guild_id, user_id):
+        for action in self.db.get_expired_actions(float("inf")):
+            if action["type"] == "mute" and action["guild_id"] == guild_id and action["user_id"] == user_id:
+                self.db.delete_timed_action(action["id"])
+
     @tasks.loop(seconds=30)
     async def _timed_loop(self):
         now = datetime.datetime.utcnow().timestamp()
@@ -120,14 +135,13 @@ class Moderation(commands.Cog):
 
                 elif action_type == 'mute' and user_id:
                     member = guild.get_member(user_id)
-                    role   = guild.get_role(int(self.config['mute_role']))
-                    if member and role:
-                        await member.remove_roles(role)
+                    if member:
+                        await self._remove_legacy_mute(member)
                         try:
                             await member.send(
                                 self.config['unmute_message'].format(reason='Time expired')
                             )
-                        except discord.Forbidden:
+                        except (discord.Forbidden, KeyError):
                             pass
 
                 elif action_type == 'temprole' and user_id:
@@ -448,25 +462,23 @@ class Moderation(commands.Cog):
         if not await self.can_moderate_member(interaction, member):
             return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.")
 
-        mute_role_id = self.config.get('mute_role')
-        role = interaction.guild.get_role(mute_role_id)
-        if not role:
-            return await interaction.response.send_message("❌ Mute role not configured.", ephemeral=True)
+        try:
+            seconds = parse_time(duration) if duration else MAX_TIMEOUT
+        except ValueError:
+            seconds = 0
+        if not 0 < seconds <= MAX_TIMEOUT:
+            return await interaction.response.send_message("❌ Use a duration like 30m, 2h or 7d, up to 28d.", ephemeral=True)
+        duration = duration or "28d"
+        end_ts = datetime.datetime.utcnow().timestamp() + seconds
 
-        # Validate duration BEFORE applying the mute
-        end_ts = None
-        if duration:
-            try:
-                end_ts = datetime.datetime.utcnow().timestamp() + parse_time(duration)
-            except ValueError:
-                return await interaction.response.send_message(
-                    "❌ Invalid duration format. Use like 1h, 30m, 2d", ephemeral=True
-                )
-
-        await member.add_roles(role)
+        try:
+            await member.timeout(datetime.timedelta(seconds=seconds), reason=reason)
+        except discord.Forbidden:
+            return await interaction.response.send_message("❌ I can't time that member out. Check my role position and Timeout Members permission; administrators can't be timed out.", ephemeral=True)
+        self._clear_mute_actions(interaction.guild.id, member.id)
         try:
             await member.send(
-                self.config['mute_message'].format(duration=duration or "indefinitely", reason=reason)
+                self.config['mute_message'].format(duration=duration, reason=reason)
             )
         except (discord.Forbidden, KeyError):
             pass
@@ -492,12 +504,13 @@ class Moderation(commands.Cog):
         if not await self.can_moderate_member(interaction, member):
             return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.")
 
-        mute_role_id = self.config.get('mute_role')
-        role = interaction.guild.get_role(mute_role_id)
-        if not role:
-            return await interaction.response.send_message("❌ Mute role not configured.", ephemeral=True)
+        try:
+            await member.timeout(None, reason=reason)
+            await self._remove_legacy_mute(member)
+        except discord.Forbidden:
+            return await interaction.response.send_message("❌ I don't have permission to unmute that member.", ephemeral=True)
+        self._clear_mute_actions(interaction.guild.id, member.id)
 
-        await member.remove_roles(role)
         try:
             await member.send(self.config['unmute_message'].format(reason=reason))
         except (discord.Forbidden, KeyError):
@@ -845,6 +858,20 @@ class Moderation(commands.Cog):
     @case_grp.command(name="duration", description="Change duration of a timed moderation")
     @app_commands.describe(case_id="Case ID", limit="New duration (e.g. 1h, 2d)")
     async def duration(self, interaction: discord.Interaction, case_id: int, limit: str):
+
+        case = self.db.get_case(str(interaction.guild.id), case_id)
+        if case and case["action"].lower() == "mute":
+            try:
+                seconds = parse_time(limit)
+            except ValueError:
+                seconds = 0
+            member = interaction.guild.get_member(int(case["user_id"]))
+            if not 0 < seconds <= MAX_TIMEOUT or member is None:
+                return await interaction.response.send_message("❌ The member must still be here, and the duration 28d or less.", ephemeral=True)
+            try:
+                await member.timeout(datetime.timedelta(seconds=seconds))
+            except discord.Forbidden:
+                return await interaction.response.send_message("❌ I can't change that member's timeout.", ephemeral=True)
 
         ok = self.db.update_case_duration(str(interaction.guild.id), case_id, limit)
         if not ok:
