@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Botkisser Command Builder</title>
+  <style>
+    :root{
+      --bg:#0e1412; --bg2:#121a17; --panel:#18211e; --panel2:#1d2925; --panel3:#141c19;
+      --line:#2d3f38; --line2:#3c544a; --text:#eef5f1; --muted:#9aa9a2; --soft:#c9d7d0;
+      --mint:#8fd7a5; --mint-bg:rgba(143,215,165,.10); --amber:#f0c36d; --amber-bg:rgba(240,195,109,.10);
+      --rose:#f08a8a; --rose-bg:rgba(240,138,138,.10); --blue:#91c9f2; --blue-bg:rgba(145,201,242,.10);
+      --violet:#beaaf2; --radius:16px; --shadow:0 10px 28px rgba(0,0,0,.22);
+      --sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{margin:0;font-family:var(--sans);color:var(--text);background:radial-gradient(1200px 500px at top right, rgba(143,215,165,.08), transparent), linear-gradient(180deg,#0c1210,#121816);}
+    button,input,select,textarea{font:inherit;color:inherit}
+    button{cursor:pointer}
+    input[type="text"],input[type="number"],select,textarea{
+      width:100%; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:#101815; color:var(--text);
+    }
+    input:focus,select:focus,textarea:focus{outline:2px solid rgba(143,215,165,.25); border-color:#5f8a76}
+    textarea{min-height:88px;resize:vertical;line-height:1.5}
+    .app{display:grid;grid-template-columns:290px 340px minmax(0,1fr);min-height:100vh}
+    .sidebar,.mid{border-right:1px solid var(--line);background:rgba(14,20,18,.72);min-width:0}
+    .pane-head{padding:20px 18px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(14,20,18,.92);backdrop-filter:blur(10px);z-index:3}
+    .eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mint);margin-bottom:6px;font-weight:700}
+    .pane-head h1,.pane-head h2{margin:0;font-size:24px;line-height:1.15}
+    .pane-head h2{font-size:22px}
+    .pane-head p{margin:8px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+    .btn{border:1px solid var(--line);background:var(--panel2);padding:10px 13px;border-radius:10px;color:var(--text);transition:.15s ease}
+    .btn:hover{border-color:var(--line2);transform:translateY(-1px)}
+    .btn.primary{background:var(--mint-bg);border-color:rgba(143,215,165,.35)}
+    .btn.danger{background:var(--rose-bg);border-color:rgba(240,138,138,.28);color:#ffdcdc}
+    .btn.small{padding:7px 10px;font-size:12px;border-radius:8px}
+    .btn.ghost{background:transparent}
+    .list{padding:14px;display:grid;gap:10px}
+    .item{padding:13px 14px;border:1px solid var(--line);background:var(--panel);border-radius:14px;text-align:left;display:grid;gap:5px}
+    .item:hover{border-color:#496457}
+    .item.active{border-color:rgba(143,215,165,.55);box-shadow:inset 0 0 0 1px rgba(143,215,165,.2);background:#1a2722}
+    .item .name{font-weight:650;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .item .meta{font-size:12px;color:var(--muted);line-height:1.45}
+    .pill{font-size:10px;padding:3px 8px;border-radius:999px;background:#24322c;color:var(--muted);border:1px solid var(--line);white-space:nowrap}
+    .pill.mint{color:var(--mint);background:var(--mint-bg);border-color:rgba(143,215,165,.2)}
+    .main{min-width:0}
+    .content{padding:20px;display:grid;gap:18px;max-width:1500px}
+    .section{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+    .section-head{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:14px;align-items:flex-start;flex-wrap:wrap;background:linear-gradient(180deg, rgba(255,255,255,.02), transparent)}
+    .section-title{display:flex;gap:12px;align-items:flex-start}
+    .step{width:30px;height:30px;border-radius:9px;background:var(--mint-bg);color:var(--mint);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:0 0 30px;border:1px solid rgba(143,215,165,.18)}
+    .section-head h3{margin:0;font-size:18px}
+    .section-head p{margin:5px 0 0;color:var(--muted);font-size:13px;line-height:1.55;max-width:900px}
+    .section-body{padding:18px;display:grid;gap:16px}
+    .subsection{border:1px solid var(--line);background:var(--panel3);border-radius:14px;padding:14px;display:grid;gap:12px}
+    .subsection h4{margin:0;font-size:14px}
+    .subsection p{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.5}
+    .grid{display:grid;gap:14px}
+    .grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .field{display:grid;gap:7px;min-width:0}
+    .field label,.field-label{font-size:13px;font-weight:600;color:#e7efea}
+    .help{font-size:12px;color:var(--muted);line-height:1.5;margin-top:-2px}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .spaced{justify-content:space-between}
+    .divider{height:1px;background:var(--line);margin:2px 0}
+    .toggle{display:inline-flex;align-items:center;gap:9px;color:var(--soft);font-size:13px}
+    .toggle input{width:17px;height:17px}
+    .arg-card,.flow-card,.embed-field-card,.button-card{border:1px solid var(--line);background:var(--panel2);border-radius:14px;padding:16px;display:grid;gap:14px}
+    .card-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+    .card-top .title{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .card-top .title strong{font-size:15px}
+    .badge{font-size:11px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:#16201d;color:var(--muted)}
+    .badge.req{color:var(--amber);background:var(--amber-bg);border-color:rgba(240,195,109,.2)}
+    .badge.opt{color:var(--blue);background:var(--blue-bg);border-color:rgba(145,201,242,.2)}
+    .badge.condition{color:var(--amber);background:var(--amber-bg);border-color:rgba(240,195,109,.2)}
+    .badge.action{color:var(--mint);background:var(--mint-bg);border-color:rgba(143,215,165,.2)}
+    .empty{padding:26px;border:1px dashed #456055;border-radius:14px;color:var(--muted);text-align:center;background:rgba(0,0,0,.08);line-height:1.6}
+    .flow-canvas{min-height:120px;padding:16px;border:1px dashed #4a6658;border-radius:14px;background:#101816;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
+    .node{min-width:190px;max-width:290px;padding:12px 13px;border-radius:14px;border:1px solid var(--line);background:#182320}
+    .node.condition{border-color:rgba(240,195,109,.35);background:#241f17}
+    .node.action{border-color:rgba(143,215,165,.35);background:#16231d}
+    .node .kind{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+    .node .title{font-weight:700;margin-top:5px;font-size:14px}
+    .node .desc{font-size:12px;color:var(--muted);margin-top:7px;white-space:pre-wrap;line-height:1.5}
+    .arrow{color:#7f968c;align-self:center;font-size:22px;padding:0 4px}
+    .preview-wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+    .embed-preview{border:1px solid var(--line);border-left:5px solid var(--mint);background:#141b18;border-radius:12px;padding:16px;min-height:120px}
+    .embed-preview .et{font-weight:800;margin-bottom:8px;font-size:16px}
+    .embed-preview .ed{color:#dce8e2;white-space:pre-wrap;font-size:14px;line-height:1.55}
+    .embed-preview .ef{margin-top:12px;color:var(--muted);font-size:12px;white-space:pre-wrap}
+    .embed-preview .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+    .embed-preview .field-name{font-size:12px;font-weight:700;margin-bottom:4px}
+    .embed-preview .field-value{font-size:12px;color:#d6e2da;white-space:pre-wrap;line-height:1.45}
+    .button-preview{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+    .discord-btn{padding:8px 12px;border-radius:8px;border:1px solid #3f4a58;background:#3a4450;color:#fff;font-size:13px;font-weight:600}
+    .discord-btn.primary{background:#5865f2;border-color:#5865f2}
+    .discord-btn.success{background:#3ba55d;border-color:#3ba55d}
+    .discord-btn.danger{background:#d83c3e;border-color:#d83c3e}
+    .discord-btn.secondary{background:#4e5058;border-color:#4e5058}
+    .discord-btn.link{background:#4e5058;border-color:#4e5058}
+    .placeholders{display:flex;flex-wrap:wrap;gap:8px}
+    .ph{font-family:var(--mono);font-size:12px;padding:7px 9px;border-radius:8px;background:#111816;border:1px solid var(--line);color:#cfe6d8}
+    .ph:hover{border-color:#5d8572}
+    .export{width:100%;min-height:220px;font-family:var(--mono);font-size:12px;line-height:1.55}
+    .note-box{padding:12px 14px;border-radius:12px;background:rgba(143,215,165,.06);border:1px solid rgba(143,215,165,.16);color:#d7e7dd;font-size:13px;line-height:1.55}
+    .inline-warn{color:#f2cf93;font-size:12px}
+    @media (max-width:1300px){.app{grid-template-columns:270px 1fr}.mid{grid-column:2}.main{grid-column:1/-1;border-top:1px solid var(--line)}.preview-wrap{grid-template-columns:1fr}}
+    @media (max-width:900px){.app{grid-template-columns:1fr}.sidebar,.mid{border-right:0;border-bottom:1px solid var(--line)}.grid.two,.grid.three{grid-template-columns:1fr}.preview-wrap{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="pane-head">
+        <div class="eyebrow">Step A</div>
+        <h2>Command groups</h2>
+        <p>Groups keep related commands together, like Moderation, Tickets, or Utility.</p>
+        <div class="toolbar">
+          <button class="btn primary small" id="addGroup">+ Add group</button>
+          <button class="btn small" id="exportBtn">Export all (JSON)</button>
+          <button class="btn small" id="importBtn">Import JSON</button>
+        </div>
+      </div>
+      <div class="list" id="groupList"></div>
+    </aside>
+
+    <section class="mid">
+      <div class="pane-head">
+        <div class="eyebrow">Step B</div>
+        <h2 id="groupTitle">No group selected</h2>
+        <p id="groupSubtitle">Select or create a group to see its commands.</p>
+        <div class="toolbar">
+          <button class="btn primary small" id="addCommand">+ Add command</button>
+          <button class="btn small danger" id="deleteGroup">Delete group</button>
+        </div>
+      </div>
+      <div class="list" id="commandList"></div>
+    </section>
+
+    <main class="main">
+      <div class="pane-head">
+        <div class="eyebrow">Command builder</div>
+        <h1 id="commandTitle">Design a command</h1>
+        <p>Build a clear spec for each command: who can use it, what inputs it takes, what checks happen, and what the bot replies with (including embeds/buttons).</p>
+      </div>
+      <div class="content" id="editor"></div>
+    </main>
+  </div>
+  <input type="file" id="importFile" accept="application/json" style="display:none">
+
+<script>
+(() => {
+  const STORAGE_KEY = "botkisser-command-builder-v2";
+  const ARG_TYPES = [
+    ["string","Text"],["integer","Whole number"],["number","Decimal number"],["boolean","True/False"],
+    ["user","User"],["member","Server member"],["role","Role"],["channel","Channel"],["text_channel","Text channel"],
+    ["attachment","File attachment"],["duration","Duration / time length"],["choice","Preset choice"],["mentionable","User or role"]
+  ];
+  const FLOW_NODE_TYPES = [
+    ["condition_role","Check: member has a role"],
+    ["condition_permission","Check: member has a permission"],
+    ["condition_argument","Check: argument / value"],
+    ["condition_custom","Check: custom condition"],
+    ["action_embed","Send embed message"],
+    ["action_message","Send text message"],
+    ["action_buttons","Show buttons"],
+    ["action_mod","Take moderation action"],
+    ["action_role","Add or remove role"],
+    ["action_log","Log / audit action"],
+    ["action_custom","Custom action"]
+  ];
+  const BUTTON_STYLES = [["primary","Primary (blurple)"],["secondary","Secondary (gray)"],["success","Success (green)"],["danger","Danger (red)"],["link","Link button"]];
+  const BUTTON_ACTIONS = [["none","No action / placeholder"],["open_url","Open link"],["run_command","Run command/action"],["confirm","Confirm action"],["cancel","Cancel / close"],["open_modal","Open form/modal"],["assign_role","Assign role"],["remove_role","Remove role"],["custom","Custom action"]];
+  const PLACEHOLDERS = ["{user}","{user.id}","{user.mention}","{user.name}","{target}","{target.id}","{target.mention}","{moderator}","{moderator.id}","{moderator.mention}","{guild.name}","{guild.id}","{channel}","{channel.id}","{channel.mention}","{reason}","{duration}","{case_id}","{rule}","{severity}","{arg.name}","{option.name}"];
+
+  const uid = () => "id-" + Math.random().toString(36).slice(2,10);
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+  const slugish = (v) => String(v||"").trim().toLowerCase().replace(/\s+/g,"-").replace(/[^a-z0-9_-]/g,"").slice(0,48);
+
+  function defaultEmbed() {
+    return { enabled:true, title:"", description:"", color:"#8fd7a5", footerText:"", fields:[], buttons:[] };
+  }
+  function defaultState() {
+    const groupId = uid(), cmdId = uid();
+    return {
+      groups: [{
+        id: groupId, name: "moderation", description: "Moderation and safety commands.", notes: "",
+        commands: [{
+          id: cmdId, name: "warn", description: "Warn a member and record a case.", notes: "Example command. Edit or delete.", enabled: true,
+          arguments: [
+            { id: uid(), name:"member", type:"member", optional:false, example:"@member", description:"The member who will receive the warning.", notes:"" },
+            { id: uid(), name:"reason", type:"string", optional:false, example:"Reason for warning", description:"Why this action is being taken.", notes:"Shown in logs/modlog." },
+            { id: uid(), name:"rule", type:"string", optional:true, example:"Rule 2", description:"Which server rule this relates to.", notes:"Optional but useful for rule tracking." }
+          ],
+          flow: [
+            { id: uid(), type:"condition_role", label:"Check staff permission", value:"Actor has Moderator role OR has Manage Messages permission", onTrue:"Continue to next step", onFalse:"Show permission error", notes:"Prevents normal members from using the command." },
+            { id: uid(), type:"action_mod", label:"Record the warning", value:"Action: Warn target. Save reason and rule. Create modlog case.", onTrue:"", onFalse:"", notes:"Also DM the member if configured." },
+            { id: uid(), type:"action_embed", label:"Send confirmation embed", value:"Use the command's response embed below.", onTrue:"", onFalse:"", notes:"", embedUse:"command" }
+          ],
+          responseEmbed: {
+            enabled:true, title:"Warning issued", description:"{target.mention} has been warned.\n\n**Reason:** {reason}", color:"#f0c36d", footerText:"Case #{case_id}",
+            fields:[{id:uid(), name:"Rule", value:"{rule}", inline:true},{id:uid(), name:"Moderator", value:"{moderator.mention}", inline:true}],
+            buttons:[{id:uid(), label:"View case", style:"secondary", actionType:"run_command", actionValue:"/case {case_id}", notes:"Example button"}]
+          }
+        }]
+      }],
+      selectedGroupId: groupId,
+      selectedCommandId: cmdId
+    };
+  }
+
+  function normalizeEmbed(e) {
+    const d = defaultEmbed(); e = e && typeof e === "object" ? e : {};
+    d.enabled = e.enabled !== false;
+    d.title = String(e.title||""); d.description = String(e.description||""); d.color = String(e.color||"#8fd7a5"); d.footerText = String(e.footerText||e.footer||"");
+    d.fields = Array.isArray(e.fields) ? e.fields.map(f=>({id:f.id||uid(), name:String(f.name||""), value:String(f.value||""), inline:!!f.inline})) : [];
+    d.buttons = Array.isArray(e.buttons) ? e.buttons.map(b=>({id:b.id||uid(), label:String(b.label||"Button"), style:String(b.style||"secondary"), actionType:String(b.actionType||"none"), actionValue:String(b.actionValue||""), notes:String(b.notes||"")})) : [];
+    return d;
+  }
+  function normalizeState(s) {
+    if (!s || !Array.isArray(s.groups)) return defaultState();
+    for (const g of s.groups) {
+      g.commands = Array.isArray(g.commands) ? g.commands : [];
+      for (const c of g.commands) {
+        c.arguments = Array.isArray(c.arguments) ? c.arguments : [];
+        c.flow = Array.isArray(c.flow) ? c.flow : [];
+        c.responseEmbed = normalizeEmbed(c.responseEmbed || c.embed);
+        for (const n of c.flow) { if (!n.id) n.id = uid(); if (n.type === "action_embed" && !n.embedUse) n.embedUse = "command"; if (n.inlineEmbed) n.inlineEmbed = normalizeEmbed(n.inlineEmbed); }
+      }
+    }
+    return s;
+  }
+  function load() { try { const raw = localStorage.getItem(STORAGE_KEY); return raw ? normalizeState(JSON.parse(raw)) : defaultState(); } catch { return defaultState(); } }
+  let state = load();
+  const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+  function selectedGroup() { return state.groups.find(g=>g.id===state.selectedGroupId) || null; }
+  function selectedCommand() { const g=selectedGroup(); return g?.commands.find(c=>c.id===state.selectedCommandId) || null; }
+  function selectGroup(id) { state.selectedGroupId=id; const g=selectedGroup(); state.selectedCommandId=g?.commands[0]?.id||null; save(); render(); }
+  function selectCommand(id) { state.selectedCommandId=id; save(); render(); }
+
+  function renderGroups() {
+    const el = $("groupList"); el.innerHTML = "";
+    for (const g of state.groups) {
+      const b = document.createElement("button");
+      b.className = "item" + (g.id===state.selectedGroupId ? " active":"");
+      b.innerHTML = `<div class="name">${esc(g.name||"Unnamed group")} <span class="pill">${g.commands.length} command${g.commands.length===1?"":"s"}</span></div><div class="meta">${esc(g.description||"No description yet.")}</div>`;
+      b.onclick = () => selectGroup(g.id); el.appendChild(b);
+    }
+    if (!state.groups.length) el.innerHTML = `<div class="empty">No command groups yet. Add one to get started.</div>`;
+  }
+  function renderCommands() {
+    const g = selectedGroup();
+    $("groupTitle").textContent = g ? (g.name || "Unnamed group") : "No group selected";
+    $("groupSubtitle").textContent = g ? (g.description || "No group description yet.") : "Select or create a group to see its commands.";
+    const el = $("commandList"); el.innerHTML = "";
+    if (!g) { el.innerHTML = `<div class="empty">Create a group first.</div>`; return; }
+    for (const c of g.commands) {
+      const req = c.arguments.filter(a=>!a.optional).length, opt = c.arguments.filter(a=>a.optional).length;
+      const b = document.createElement("button");
+      b.className = "item" + (c.id===state.selectedCommandId ? " active":"");
+      b.innerHTML = `<div class="name">/${esc(g.name||"group")} ${esc(c.name||"command")} ${c.enabled?"":'<span class="pill">Disabled</span>'}</div>
+        <div class="meta">${esc(c.description||"No description yet.")}</div>
+        <div class="meta">${req} required input${req===1?"":"s"} · ${opt} optional input${opt===1?"":"s"} · ${(c.flow||[]).length} flow step${(c.flow||[]).length===1?"":"s"}</div>`;
+      b.onclick = () => selectCommand(c.id); el.appendChild(b);
+    }
+    if (!g.commands.length) el.innerHTML = `<div class="empty">No commands in this group yet.</div>`;
+  }
+
+  function argTypeLabel(v){ return (ARG_TYPES.find(t=>t[0]===v)||["","Text"])[1]; }
+  function nodeTypeLabel(v){ return (FLOW_NODE_TYPES.find(t=>t[0]===v)||["","Step"])[1]; }
+
+  function renderArgEditor(a, i) {
+    const typeOpts = ARG_TYPES.map(([v,l])=>`<option value="${v}" ${a.type===v?"selected":""}>${esc(l)}</option>`).join("");
+    return `<div class="arg-card" data-arg-id="${a.id}">
+      <div class="card-top">
+        <div class="title"><strong>Input ${i+1}: ${esc(a.name||"Unnamed input")}</strong><span class="badge ${a.optional?"opt":"req"}">${a.optional?"Optional":"Required"}</span></div>
+        <div class="row">
+          <label class="toggle"><input type="checkbox" data-arg="optional" ${a.optional?"checked":""}> Make this input optional</label>
+          <button class="btn small danger" type="button" data-arg-remove="${a.id}">Remove input</button>
+        </div>
+      </div>
+      <div class="grid three">
+        <div class="field"><div class="field-label">Input name (internal)</div><div class="help">Short name used in the command (letters/numbers/dashes).</div><input type="text" data-arg="name" value="${esc(a.name||"")}" placeholder="e.g. member"></div>
+        <div class="field"><div class="field-label">What kind of value is this?</div><div class="help">Choose the input type the user must provide.</div><select data-arg="type">${typeOpts}</select></div>
+        <div class="field"><div class="field-label">Example / placeholder</div><div class="help">Shown as guidance for what to enter.</div><input type="text" data-arg="placeholder" value="${esc(a.example||a.placeholder||"")}" placeholder="e.g. @member"></div>
+      </div>
+      <div class="grid two">
+        <div class="field"><div class="field-label">What is this input for?</div><div class="help">Plain-language description for staff/developers.</div><input type="text" data-arg="description" value="${esc(a.description||"")}" placeholder="Explain what this input means"></div>
+        <div class="field"><div class="field-label">Extra notes (optional)</div><div class="help">Validation rules, edge cases, or implementation notes.</div><input type="text" data-arg="notes" value="${esc(a.notes||"")}" placeholder="Any extra notes"></div>
+      </div>
+    </div>`;
+  }
+
+  function renderButtonEditor(btn, index, scope) {
+    const styleOpts = BUTTON_STYLES.map(([v,l])=>`<option value="${v}" ${btn.style===v?"selected":""}>${esc(l)}</option>`).join("");
+    const actionOpts = BUTTON_ACTIONS.map(([v,l])=>`<option value="${v}" ${btn.actionType===v?"selected":""}>${esc(l)}</option>`).join("");
+    return `<div class="button-card" data-btn-scope="${scope}" data-btn-id="${btn.id}">
+      <div class="card-top">
+        <div class="title"><strong>Button ${index+1}: ${esc(btn.label||"Button")}</strong><span class="badge">${esc((BUTTON_STYLES.find(s=>s[0]===btn.style)||["",""])[1]||"Button")}</span></div>
+        <button class="btn small danger" type="button" data-btn-remove="${btn.id}" data-btn-scope="${scope}">Remove button</button>
+      </div>
+      <div class="grid three">
+        <div class="field"><div class="field-label">Button label (what users see)</div><input type="text" data-btn="label" value="${esc(btn.label||"")}" placeholder="e.g. Confirm"></div>
+        <div class="field"><div class="field-label">Button style</div><select data-btn="style">${styleOpts}</select></div>
+        <div class="field"><div class="field-label">What should this button do?</div><select data-btn="actionType">${actionOpts}</select></div>
+      </div>
+      <div class="grid two">
+        <div class="field"><div class="field-label">Action value / link / command</div><div class="help">For links, paste URL. For actions, describe command/role/action details.</div><input type="text" data-btn="actionValue" value="${esc(btn.actionValue||"")}" placeholder="https://... or action details"></div>
+        <div class="field"><div class="field-label">Notes (optional)</div><input type="text" data-btn="notes" value="${esc(btn.notes||"")}" placeholder="Any extra behavior notes"></div>
+      </div>
+    </div>`;
+  }
+
+  function renderEmbedEditor(embed, scopeLabel, idPrefix) {
+    const fields = (embed.fields||[]).map((f,i)=>`
+      <div class="embed-field-card" data-field-id="${f.id}" data-field-scope="${idPrefix}">
+        <div class="card-top">
+          <div class="title"><strong>Embed field ${i+1}</strong><span class="badge">${f.inline ? "Shown side-by-side" : "Full width"}</span></div>
+          <button class="btn small danger" type="button" data-field-remove="${f.id}" data-field-scope="${idPrefix}">Remove field</button>
+        </div>
+        <div class="grid two">
+          <div class="field"><div class="field-label">Field name/title</div><input type="text" data-ef="name" value="${esc(f.name||"")}" placeholder="e.g. Reason"></div>
+          <div class="field"><div class="field-label">Field value/content</div><input type="text" data-ef="value" value="${esc(f.value||"")}" placeholder="e.g. {reason}"></div>
+        </div>
+        <label class="toggle"><input type="checkbox" data-ef="inline" ${f.inline?"checked":""}> Show this field side-by-side (inline)</label>
+      </div>`).join("");
+
+    const buttons = (embed.buttons||[]).map((b,i)=>renderButtonEditor(b,i,idPrefix)).join("");
+
+    return `<div class="subsection">
+      <div class="row spaced">
+        <div><h4>${esc(scopeLabel)}</h4><p>Set the embed content and any buttons shown with it.</p></div>
+      </div>
+      <div class="grid two">
+        <div class="field"><div class="field-label">Embed title</div><input type="text" data-embed="${idPrefix}-title" value="${esc(embed.title||"")}" placeholder="e.g. Action completed"></div>
+        <div class="field"><div class="field-label">Accent color (hex)</div><input type="text" data-embed="${idPrefix}-color" value="${esc(embed.color||"#8fd7a5")}" placeholder="#8fd7a5"></div>
+      </div>
+      <div class="field"><div class="field-label">Embed message / description</div><div class="help">Main text. You can use placeholders like {target.mention} or {reason}.</div><textarea data-embed="${idPrefix}-description" placeholder="Write the embed message...">${esc(embed.description||"")}</textarea></div>
+      <div class="field"><div class="field-label">Footer text (small text at bottom)</div><input type="text" data-embed="${idPrefix}-footer" value="${esc(embed.footerText||"")}" placeholder="e.g. Case #{case_id}"></div>
+      <div class="divider"></div>
+      <div class="row spaced"><div><h4>Embed fields</h4><p>Small labeled blocks inside the embed (optional).</p></div><button class="btn small" type="button" data-add-field="${idPrefix}">+ Add embed field</button></div>
+      <div class="grid" id="${idPrefix}-fields">${fields || `<div class="empty">No embed fields yet. Add one for things like Reason, Rule, Moderator, etc.</div>`}</div>
+      <div class="divider"></div>
+      <div class="row spaced"><div><h4>Buttons shown with this embed</h4><p>Buttons users can click (confirm, link, role, custom action, etc.).</p></div><button class="btn small" type="button" data-add-button="${idPrefix}">+ Add button</button></div>
+      <div class="grid" id="${idPrefix}-buttons">${buttons || `<div class="empty">No buttons yet. Add one if this message should be interactive.</div>`}</div>
+    </div>`;
+  }
+
+  function renderEmbedPreview(embed) {
+    const color = esc(embed.color||"#8fd7a5");
+    const fields = (embed.fields||[]).length ? `<div class="fields">${embed.fields.map(f=>`<div><div class="field-name">${esc(f.name||"Field name")}</div><div class="field-value">${esc(f.value||"Field value")}</div></div>`).join("")}</div>` : "";
+    const buttons = (embed.buttons||[]).length ? `<div class="button-preview">${embed.buttons.map(b=>`<span class="discord-btn ${esc(b.style||"secondary")}">${esc(b.label||"Button")}</span>`).join("")}</div>` : "";
+    return `<div class="embed-preview" style="border-left-color:${color}">
+      <div class="et">${esc(embed.title||"Embed title")}</div>
+      <div class="ed">${esc(embed.description||"Embed message will appear here.")}</div>
+      ${fields}
+      <div class="ef">${esc(embed.footerText||"")}</div>
+      ${buttons}
+    </div>`;
+  }
+
+  function renderFlowNode(n, i, command) {
+    const opts = FLOW_NODE_TYPES.map(([v,l])=>`<option value="${v}" ${n.type===v?"selected":""}>${esc(l)}</option>`).join("");
+    const isCondition = String(n.type).startsWith("condition");
+    const isEmbed = n.type === "action_embed";
+    const badgeClass = isCondition ? "condition" : "action";
+    const badgeText = isCondition ? "Condition / check" : "Action / response";
+    let extra = "";
+    if (isEmbed) {
+      n.inlineEmbed = normalizeEmbed(n.inlineEmbed);
+      const useCommand = (n.embedUse || "command") === "command";
+      extra = `<div class="subsection" style="margin-top:4px;">
+        <div class="row spaced"><div><h4>Embed for this step</h4><p>Use the command's main response embed, or define a custom embed just for this step.</p></div></div>
+        <div class="grid two">
+          <div class="field"><div class="field-label">Which embed should this step send?</div>
+            <select data-flow="embedUse">
+              <option value="command" ${useCommand?"selected":""}>Use the command's main response embed</option>
+              <option value="inline" ${!useCommand?"selected":""}>Use a custom embed for this step</option>
+            </select>
+          </div>
+          <div class="field"><div class="field-label">Quick note</div><div class="help">Custom embeds are useful when a command has different messages for success/error/confirmation.</div></div>
+        </div>
+        ${useCommand ? `<div class="note-box">This step will send the main embed configured in the "Response embed & buttons" section below.</div>` : renderEmbedEditor(n.inlineEmbed, "Custom embed for this step", `node-${n.id}`)}
+      </div>`;
+    }
+    return `<div class="flow-card" data-flow-id="${n.id}">
+      <div class="card-top">
+        <div class="title"><strong>Step ${i+1}: ${esc(n.label||nodeTypeLabel(n.type))}</strong><span class="badge ${badgeClass}">${badgeText}</span></div>
+        <div class="row">
+          <button class="btn small" type="button" data-flow-up="${n.id}">Move up</button>
+          <button class="btn small" type="button" data-flow-down="${n.id}">Move down</button>
+          <button class="btn small danger" type="button" data-flow-remove="${n.id}">Remove step</button>
+        </div>
+      </div>
+      <div class="grid two">
+        <div class="field"><div class="field-label">Step type</div><div class="help">Choose what this step does in the command flow.</div><select data-flow="type">${opts}</select></div>
+        <div class="field"><div class="field-label">Step name (friendly label)</div><div class="help">A short name so the flow is easy to read.</div><input type="text" data-flow="label" value="${esc(n.label||"")}" placeholder="e.g. Check staff role"></div>
+      </div>
+      <div class="grid two">
+        <div class="field"><div class="field-label">${isCondition ? "Condition details" : "Action details"}</div><div class="help">${isCondition ? "Describe the role/permission/value check. Example: \"Member has Moderator role\" or \"reason is not empty\"." : "Describe what the bot should do. Be specific."}</div><textarea data-flow="value" placeholder="${isCondition ? "e.g. Actor has Moderator role OR Manage Messages permission" : "e.g. Send confirmation embed and log the action"}">${esc(n.value||"")}</textarea></div>
+        <div class="field"><div class="field-label">Extra notes (optional)</div><div class="help">Anything important for implementation or edge cases.</div><textarea data-flow="notes" placeholder="Optional notes">${esc(n.notes||"")}</textarea></div>
+      </div>
+      ${isCondition ? `<div class="grid two"><div class="field"><div class="field-label">If this condition passes (true)</div><input type="text" data-flow="onTrue" value="${esc(n.onTrue||"")}" placeholder="e.g. Continue to next step"></div><div class="field"><div class="field-label">If this condition fails (false)</div><input type="text" data-flow="onFalse" value="${esc(n.onFalse||"")}" placeholder="e.g. Show an error message"></div></div>` : ""}
+      ${extra}
+    </div>`;
+  }
+
+  function renderFlowCanvas(command) {
+    const nodes = command.flow || [];
+    if (!nodes.length) return `<div class="empty">No flow steps yet. Add a step to map how this command should behave.</div>`;
+    return nodes.map((n,i)=>{
+      const isCondition = String(n.type).startsWith("condition");
+      const desc = n.value || (n.type==="action_embed" ? (n.embedUse==="inline" ? "Custom embed" : "Uses main response embed") : "");
+      return `${i>0?'<div class="arrow">→</div>':''}<div class="node ${isCondition?"condition":"action"}"><div class="kind">${isCondition?"Check":"Action"}</div><div class="title">${esc(n.label||nodeTypeLabel(n.type))}</div><div class="desc">${esc(desc)}</div></div>`;
+    }).join("");
+  }
+
+  function renderEditor() {
+    const g = selectedGroup(); const c = selectedCommand(); const el = $("editor");
+    if (!g || !c) {
+      $("commandTitle").textContent = "Design a command";
+      el.innerHTML = `<div class="empty">Select a command to edit, or create a new group and command.</div>`;
+      return;
+    }
+    $("commandTitle").textContent = `/${g.name || "group"} ${c.name || "command"}`;
+    c.responseEmbed = normalizeEmbed(c.responseEmbed);
+
+    el.innerHTML = `
+      <section class="section">
+        <div class="section-head"><div class="section-title"><div class="step">1</div><div><h3>Command basics</h3><p>Set the command name, description, and notes. This is the high-level "what is this command?" section.</p></div></div>
+          <label class="toggle"><input id="cEnabled" type="checkbox" ${c.enabled?"checked":""}> Command is enabled</label>
+        </div>
+        <div class="section-body">
+          <div class="subsection">
+            <div><h4>Group details</h4><p>The group this command belongs to.</p></div>
+            <div class="grid two">
+              <div class="field"><div class="field-label">Group name</div><div class="help">Used as the command group/category.</div><input id="gName" type="text" value="${esc(g.name||"")}"></div>
+              <div class="field"><div class="field-label">Group description</div><div class="help">Short summary of what this group contains.</div><input id="gDesc" type="text" value="${esc(g.description||"")}"></div>
+            </div>
+            <div class="field"><div class="field-label">Group notes (optional)</div><textarea id="gNotes" placeholder="Notes about this whole command group...">${esc(g.notes||"")}</textarea></div>
+          </div>
+          <div class="subsection">
+            <div><h4>Command details</h4><p>The specific command being designed.</p></div>
+            <div class="grid two">
+              <div class="field"><div class="field-label">Command name</div><div class="help">The actual command name (e.g. <code>warn</code>).</div><input id="cName" type="text" value="${esc(c.name||"")}"></div>
+              <div class="field"><div class="field-label">Command description</div><div class="help">What the command does, in plain language.</div><input id="cDesc" type="text" value="${esc(c.description||"")}"></div>
+            </div>
+            <div class="field"><div class="field-label">Implementation notes (optional)</div><div class="help">Anything developers/staff should know when building or using this command.</div><textarea id="cNotes" placeholder="Notes, edge cases, permissions, logging behavior, etc.">${esc(c.notes||"")}</textarea></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head"><div class="section-title"><div class="step">2</div><div><h3>Command inputs (arguments)</h3><p>Define what information the user provides when running the command. Mark inputs as optional when they are not required.</p></div></div>
+          <button class="btn primary small" type="button" id="addArg">+ Add input</button>
+        </div>
+        <div class="section-body">
+          <div class="note-box"><strong>Tip:</strong> Optional inputs are shown as <code>?name</code> in the summary below. Example: <code>/moderation warn member reason ?rule</code></div>
+          <div class="subsection"><div><h4>Command usage preview</h4><p id="usagePreview" style="font-family:var(--mono);color:#dbe9e2;margin-top:8px;"></p></div></div>
+          <div class="grid" id="argList">${(c.arguments||[]).map((a,i)=>renderArgEditor(a,i)).join("") || `<div class="empty">No inputs yet. Add one if this command needs information from the user (like a member, reason, duration, channel, etc.).</div>`}</div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head"><div class="section-title"><div class="step">3</div><div><h3>Logic flow (checks & actions)</h3><p>Map out what happens when the command runs. You can add permission/role checks, conditions, embed responses, buttons, moderation actions, and more.</p></div></div>
+          <button class="btn primary small" type="button" id="addFlow">+ Add flow step</button>
+        </div>
+        <div class="section-body">
+          <div class="subsection"><div><h4>Flow preview</h4><p>A quick visual summary of the steps in order.</p></div><div class="flow-canvas" id="flowCanvas">${renderFlowCanvas(c)}</div></div>
+          <div class="grid" id="flowList">${(c.flow||[]).map((n,i)=>renderFlowNode(n,i,c)).join("") || `<div class="empty">No flow steps yet. Add checks/actions to define how this command should work.</div>`}</div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head"><div class="section-title"><div class="step">4</div><div><h3>Response embed & buttons</h3><p>Design the main embed this command can send. You can also place embed steps in the flow above (including custom embeds for specific steps).</p></div></div>
+          <label class="toggle"><input id="embedEnabled" type="checkbox" ${c.responseEmbed.enabled?"checked":""}> Use a main response embed</label>
+        </div>
+        <div class="section-body">
+          <div class="preview-wrap">
+            <div>${renderEmbedEditor(c.responseEmbed, "Main response embed", "main")}</div>
+            <div class="subsection">
+              <div><h4>Live preview</h4><p>Rough preview of how the embed/buttons may look.</p></div>
+              ${renderEmbedPreview(c.responseEmbed)}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head"><div class="section-title"><div class="step">5</div><div><h3>Placeholders & export</h3><p>Use placeholders in text/embeds/flows. Export the command spec as JSON when you're ready to hand it off or implement it.</p></div></div>
+          <button class="btn small" type="button" id="copyJson">Copy JSON</button>
+        </div>
+        <div class="section-body">
+          <div class="subsection">
+            <div><h4>Available placeholders (click to copy)</h4><p>These get replaced with real values when the command runs.</p></div>
+            <div class="placeholders" id="placeholders">${PLACEHOLDERS.map(p=>`<button class="ph" type="button" data-ph="${esc(p)}">${esc(p)}</button>`).join("")}</div>
+          </div>
+          <div class="subsection">
+            <div><h4>Command JSON (for implementation/handoff)</h4><p>This includes the selected group and command details.</p></div>
+            <textarea class="export" id="jsonOut" readonly></textarea>
+          </div>
+        </div>
+      </section>
+    `;
+    bindEditor();
+  }
+
+  function updateUsagePreview() {
+    const g = selectedGroup(), c = selectedCommand(); if(!g||!c) return;
+    const parts = [`/${g.name||"group"}`, c.name||"command", ...(c.arguments||[]).map(a => a.optional ? `?${a.name||"input"}` : `${a.name||"input"}`)];
+    const el = $("usagePreview"); if (el) el.textContent = parts.join(" ");
+  }
+  function updateJson() {
+    const g = selectedGroup(), c = selectedCommand(), out=$("jsonOut");
+    if (g && c && out) out.value = JSON.stringify({group:{id:g.id,name:g.name,description:g.description,notes:g.notes}, command:c}, null, 2);
+    updateUsagePreview();
+  }
+
+  function bindEditor() {
+    const g = selectedGroup(), c = selectedCommand(); if(!g||!c) return;
+    const bind = (id, fn) => { const el=$(id); if(el){ el.addEventListener("input", fn); el.addEventListener("change", fn);} };
+
+    const gName = $("gName");
+    if (gName) {
+      gName.addEventListener("input", e=>{ g.name = e.target.value; save(); renderGroups(); renderCommands(); $("commandTitle").textContent = `/${slugish(g.name)||"group"} ${c.name||"command"}`; updateJson(); });
+      gName.addEventListener("change", e=>{ g.name = slugish(e.target.value); e.target.value = g.name; save(); renderGroups(); renderCommands(); $("commandTitle").textContent = `/${g.name||"group"} ${c.name||"command"}`; updateJson(); });
+    }
+    bind("gDesc", e=>{ g.description = e.target.value; save(); renderGroups(); renderCommands(); updateJson(); });
+    bind("gNotes", e=>{ g.notes = e.target.value; save(); updateJson(); });
+    const cName = $("cName");
+    if (cName) {
+      cName.addEventListener("input", e=>{ c.name = e.target.value; save(); renderCommands(); $("commandTitle").textContent = `/${g.name||"group"} ${slugish(c.name)||"command"}`; updateJson(); });
+      cName.addEventListener("change", e=>{ c.name = slugish(e.target.value); e.target.value = c.name; save(); renderCommands(); $("commandTitle").textContent = `/${g.name||"group"} ${c.name||"command"}`; updateJson(); });
+    }
+    bind("cDesc", e=>{ c.description = e.target.value; save(); renderCommands(); updateJson(); });
+    bind("cNotes", e=>{ c.notes = e.target.value; save(); updateJson(); });
+    $("cEnabled").onchange = e => { c.enabled = e.target.checked; save(); renderCommands(); updateJson(); };
+
+    $("addArg").onclick = () => { c.arguments.push({id:uid(), name:"new_input", type:"string", optional:true, example:"", description:"", notes:""}); save(); renderEditor(); };
+    document.querySelectorAll("[data-arg-remove]").forEach(btn=>btn.onclick=()=>{ c.arguments=c.arguments.filter(a=>a.id!==btn.dataset.argRemove); save(); renderEditor(); });
+    document.querySelectorAll(".arg-card[data-arg-id]").forEach(node=>{
+      const arg = c.arguments.find(a=>a.id===node.dataset.argId); if(!arg) return;
+      node.querySelectorAll("[data-arg]").forEach(input=>{
+        const handler=(evt)=>{
+          const k=input.dataset.arg;
+          if(k==="optional") {
+            arg.optional = input.checked;
+            save(); updateJson(); renderEditor(); // structural badge/preview change, checkbox so no typing focus loss
+            return;
+          }
+          if(k==="placeholder") arg.example = input.value;
+          else if(k==="name") {
+            const raw = input.value;
+            // store slug on blur/change, but keep raw while typing to avoid jarring edits
+            if (evt.type === "change") {
+              arg.name = slugish(raw);
+              input.value = arg.name;
+            } else {
+              arg.name = raw;
+            }
+            const title = node.querySelector(".title strong");
+            if (title) title.textContent = `Input ${Array.from(document.querySelectorAll(".arg-card")).indexOf(node)+1}: ${(evt.type === "change" ? arg.name : slugish(raw)) || "Unnamed input"}`;
+          } else {
+            arg[k] = input.value;
+          }
+          save(); updateJson();
+        };
+        input.addEventListener("input",handler); input.addEventListener("change",handler);
+      });
+    });
+
+    $("addFlow").onclick = () => { c.flow.push({id:uid(), type:"condition_role", label:"Check staff role", value:"Actor has Moderator role", onTrue:"Continue", onFalse:"Show error", notes:""}); save(); renderEditor(); };
+    document.querySelectorAll("[data-flow-remove]").forEach(btn=>btn.onclick=()=>{ c.flow=c.flow.filter(n=>n.id!==btn.dataset.flowRemove); save(); renderEditor(); });
+    document.querySelectorAll("[data-flow-up]").forEach(btn=>btn.onclick=()=>{ moveItem(c.flow, btn.dataset.flowUp, -1); save(); renderEditor(); });
+    document.querySelectorAll("[data-flow-down]").forEach(btn=>btn.onclick=()=>{ moveItem(c.flow, btn.dataset.flowDown, 1); save(); renderEditor(); });
+    document.querySelectorAll(".flow-card[data-flow-id]").forEach(node=>{
+      const flow = c.flow.find(n=>n.id===node.dataset.flowId); if(!flow) return;
+      node.querySelectorAll("[data-flow]").forEach(input=>{
+        const handler=()=>{ flow[input.dataset.flow]=input.value; if(input.dataset.flow==="type" && flow.type==="action_embed") { flow.embedUse = flow.embedUse || "command"; flow.inlineEmbed = normalizeEmbed(flow.inlineEmbed); } save(); if(input.dataset.flow==="type"||input.dataset.flow==="embedUse") { renderEditor(); return; } updateJson(); $("flowCanvas").innerHTML = renderFlowCanvas(c); };
+        input.addEventListener("input",handler); input.addEventListener("change",handler);
+      });
+      bindEmbedEditor(node, flow.inlineEmbed || {}, `node-${flow.id}`, () => { save(); updateJson(); $("flowCanvas").innerHTML = renderFlowCanvas(c); });
+    });
+
+    // main embed
+    $("embedEnabled").onchange = e => { c.responseEmbed.enabled = e.target.checked; save(); updateJson(); };
+    bindEmbedEditor(document, c.responseEmbed, "main", () => { save(); updateJson(); syncMainEmbedPreview(); });
+
+    document.querySelectorAll("[data-ph]").forEach(btn=>btn.onclick=async()=>{ try{ await navigator.clipboard.writeText(btn.dataset.ph); btn.textContent="Copied!"; setTimeout(()=>btn.textContent=btn.dataset.ph, 700);}catch{} });
+    $("copyJson").onclick = async () => { try{ await navigator.clipboard.writeText($("jsonOut").value); $("copyJson").textContent="Copied"; setTimeout(()=>$("copyJson").textContent="Copy JSON", 800);}catch{} };
+
+    updateJson();
+  }
+
+  function syncMainEmbedPreview() {
+    const c = selectedCommand(); if(!c) return;
+    // update preview without rebuilding the whole editor (avoids focus loss while typing)
+    const preview = document.querySelector('.preview-wrap .embed-preview');
+    if (!preview) return;
+    const e = c.responseEmbed || {};
+    preview.style.borderLeftColor = e.color || '#8fd7a5';
+    const et = preview.querySelector('.et'); if (et) et.textContent = e.title || 'Embed title';
+    const ed = preview.querySelector('.ed'); if (ed) ed.textContent = e.description || 'Embed message will appear here.';
+    const ef = preview.querySelector('.ef'); if (ef) ef.textContent = e.footerText || '';
+    const fieldsWrap = preview.querySelector('.fields');
+    const existingFields = preview.querySelector('.fields');
+    const newFieldsHtml = (e.fields||[]).length ? `<div class="fields">${e.fields.map(f=>`<div><div class="field-name">${esc(f.name||"Field name")}</div><div class="field-value">${esc(f.value||"Field value")}</div></div>`).join("")}</div>` : '';
+    if (existingFields) {
+      if (newFieldsHtml) existingFields.outerHTML = newFieldsHtml; else existingFields.remove();
+    } else if (newFieldsHtml) {
+      ed.insertAdjacentHTML('afterend', newFieldsHtml);
+    }
+    const existingButtons = preview.querySelector('.button-preview');
+    const newButtonsHtml = (e.buttons||[]).length ? `<div class="button-preview">${e.buttons.map(b=>`<span class="discord-btn ${esc(b.style||"secondary")}">${esc(b.label||"Button")}</span>`).join("")}</div>` : '';
+    if (existingButtons) {
+      if (newButtonsHtml) existingButtons.outerHTML = newButtonsHtml; else existingButtons.remove();
+    } else if (newButtonsHtml) {
+      preview.insertAdjacentHTML('beforeend', newButtonsHtml);
+    }
+  }
+
+  function bindEmbedEditor(root, embed, scope, onChange) {
+    if (!embed) return;
+    root.querySelectorAll(`[data-add-field="${scope}"]`).forEach(btn=>btn.onclick=()=>{ embed.fields.push({id:uid(), name:"Field name", value:"Field value", inline:true}); save(); renderEditor(); });
+    root.querySelectorAll(`[data-add-button="${scope}"]`).forEach(btn=>btn.onclick=()=>{ embed.buttons.push({id:uid(), label:"New button", style:"secondary", actionType:"none", actionValue:"", notes:""}); save(); renderEditor(); });
+    root.querySelectorAll(`[data-field-remove][data-field-scope="${scope}"]`).forEach(btn=>btn.onclick=()=>{ embed.fields = embed.fields.filter(f=>f.id!==btn.dataset.fieldRemove); save(); renderEditor(); });
+    root.querySelectorAll(`[data-btn-remove][data-btn-scope="${scope}"]`).forEach(btn=>btn.onclick=()=>{ embed.buttons = embed.buttons.filter(b=>b.id!==btn.dataset.btnRemove); save(); renderEditor(); });
+
+    root.querySelectorAll(`[data-embed="${scope}-title"]`).forEach(i=>i.oninput=e=>{ embed.title=e.target.value; onChange(); });
+    root.querySelectorAll(`[data-embed="${scope}-description"]`).forEach(i=>i.oninput=e=>{ embed.description=e.target.value; onChange(); });
+    root.querySelectorAll(`[data-embed="${scope}-color"]`).forEach(i=>i.oninput=e=>{ embed.color=e.target.value; onChange(); });
+    root.querySelectorAll(`[data-embed="${scope}-footer"]`).forEach(i=>i.oninput=e=>{ embed.footerText=e.target.value; onChange(); });
+
+    root.querySelectorAll(`[data-field-scope="${scope}"][data-field-id]`).forEach(node=>{
+      const field = embed.fields.find(f=>f.id===node.dataset.fieldId); if(!field) return;
+      node.querySelectorAll("[data-ef]").forEach(input=>{
+        const handler=()=>{
+          const k=input.dataset.ef;
+          field[k]= input.type==="checkbox" ? input.checked : input.value;
+          onChange();
+          if (k === "inline") {
+            const badge = node.querySelector(".badge");
+            if (badge) badge.textContent = field.inline ? "Shown side-by-side" : "Full width";
+          }
+        };
+        input.addEventListener("input",handler); input.addEventListener("change",handler);
+      });
+    });
+    root.querySelectorAll(`[data-btn-scope="${scope}"][data-btn-id]`).forEach(node=>{
+      const btnObj = embed.buttons.find(b=>b.id===node.dataset.btnId); if(!btnObj) return;
+      node.querySelectorAll("[data-btn]").forEach(input=>{
+        const handler=()=>{
+          btnObj[input.dataset.btn]=input.value;
+          onChange();
+          // Update labels/preview in place to avoid focus loss while typing.
+          if (input.dataset.btn === "label") {
+            const title = node.querySelector(".title strong");
+            if (title) title.textContent = `Button ${Array.from(root.querySelectorAll(`[data-btn-scope="${scope}"][data-btn-id]`)).indexOf(node)+1}: ${btnObj.label || "Button"}`;
+          }
+          if (input.dataset.btn === "style") {
+            const badge = node.querySelector(".badge");
+            const styleLabel = ({primary:"Primary (blurple)",secondary:"Secondary (gray)",success:"Success (green)",danger:"Danger (red)",link:"Link button"})[btnObj.style] || "Button";
+            if (badge) badge.textContent = styleLabel;
+          }
+        };
+        input.addEventListener("input",handler); input.addEventListener("change",handler);
+      });
+    });
+  }
+
+  function moveItem(arr, id, dir) { const i = arr.findIndex(x=>x.id===id); if(i<0) return; const j=i+dir; if(j<0||j>=arr.length) return; const [it]=arr.splice(i,1); arr.splice(j,0,it); }
+
+  $("addGroup").onclick = () => { const g={id:uid(),name:"new-group",description:"",notes:"",commands:[]}; state.groups.push(g); state.selectedGroupId=g.id; state.selectedCommandId=null; save(); render(); };
+  $("addCommand").onclick = () => { const g=selectedGroup(); if(!g) return alert("Create or select a group first."); const c={id:uid(),name:"new-command",description:"",notes:"",enabled:true,arguments:[],flow:[],responseEmbed:defaultEmbed()}; c.responseEmbed.enabled=false; g.commands.push(c); state.selectedCommandId=c.id; save(); render(); };
+  $("deleteGroup").onclick = () => { const g=selectedGroup(); if(!g) return; if(!confirm(`Delete group "${g.name}" and all its commands?`)) return; state.groups = state.groups.filter(x=>x.id!==g.id); state.selectedGroupId=state.groups[0]?.id||null; state.selectedCommandId=selectedGroup()?.commands[0]?.id||null; save(); render(); };
+  $("exportBtn").onclick = () => { const blob=new Blob([JSON.stringify(state,null,2)],{type:"application/json"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="command-builder.json"; a.click(); URL.revokeObjectURL(a.href); };
+  $("importBtn").onclick = () => $("importFile").click();
+  $("importFile").onchange = async (e) => { const file=e.target.files?.[0]; if(!file) return; try { const data=normalizeState(JSON.parse(await file.text())); if(!Array.isArray(data.groups)) throw new Error("Invalid file"); state=data; state.selectedGroupId=state.selectedGroupId||state.groups[0]?.id||null; state.selectedCommandId=state.selectedCommandId||selectedGroup()?.commands[0]?.id||null; save(); render(); } catch(err){ alert("Could not import JSON: "+err.message); } e.target.value=""; };
+
+  function render(){ renderGroups(); renderCommands(); renderEditor(); }
+  render();
+})();
+</script>
+</body>
+</html>

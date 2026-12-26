@@ -1,11 +1,11 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token }}">
   <meta name="color-scheme" content="dark">
-  <title>The Den · BotKisser Control</title>
+  <title>The Den Â· BotKisser Control</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
   <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
   <script src="{{ url_for('static', filename='theme.js') }}" defer></script>
@@ -27,34 +27,35 @@
 
       <p class="nav-caption">WORKSPACE</p>
       <nav class="main-nav" aria-label="Main navigation">
-        <button class="nav-link active" data-page="overview"><span class="nav-icon">⌂</span>Overview</button>
-        <button class="nav-link" data-page="members"><span class="nav-icon">♙</span>Members<span id="member-nav-count" class="nav-count"></span></button>
-        <button class="nav-link" data-page="usercheckup"><span class="nav-icon">🩺</span>User checkup</button>
-        <button class="nav-link" data-page="moderation"><span class="nav-icon">⚖</span>Moderation</button>
-        <button class="nav-link" data-page="tickets"><span class="nav-icon">▤</span>Tickets<span id="ticket-nav-count" class="nav-count"></span></button>
-        <button class="nav-link" data-page="stickies"><span class="nav-icon">📌</span>Sticky messages</button>
-        <button class="nav-link" data-page="reactionroles"><span class="nav-icon">☺</span>Reaction roles</button>
-        <button class="nav-link" data-page="fireboard"><span class="nav-icon">🔥</span>Fireboard</button>
+        <button class="nav-link active" data-page="overview"><span class="nav-icon">âŒ‚</span>Overview</button>
+        <button class="nav-link" data-page="members"><span class="nav-icon">â™™</span>Members<span id="member-nav-count" class="nav-count"></span></button>
+        <button class="nav-link" data-page="usercheckup"><span class="nav-icon">ðŸ©º</span>User checkup</button>
+        <button class="nav-link" data-page="moderation"><span class="nav-icon">âš–</span>Moderation</button>
+        <button class="nav-link" data-page="rules"><span class="nav-icon">📜</span>Rules &amp; enforcement</button>
+        <button class="nav-link" data-page="tickets"><span class="nav-icon">â–¤</span>Tickets<span id="ticket-nav-count" class="nav-count"></span></button>
+        <button class="nav-link" data-page="stickies"><span class="nav-icon">ðŸ“Œ</span>Sticky messages</button>
+        <button class="nav-link" data-page="reactionroles"><span class="nav-icon">â˜º</span>Reaction roles</button>
+        <button class="nav-link" data-page="fireboard"><span class="nav-icon">ðŸ”¥</span>Fireboard</button>
       </nav>
 
       <p class="nav-caption nav-caption-spaced">INSIGHTS & SETTINGS</p>
       <nav class="main-nav" aria-label="Insights and settings">
-        <button class="nav-link" data-page="analytics"><span class="nav-icon">▥</span>Analytics</button>
-        <button class="nav-link" data-page="events"><span class="nav-icon">◷</span>Event journal</button>
-        <button class="nav-link" data-page="databrowser"><span class="nav-icon">▦</span>Data browser</button>
-        <button class="nav-link" data-page="winter"><span class="nav-icon">❄</span>Winter Signal</button>
-        <button class="nav-link" data-page="debrief"><span class="nav-icon">▤</span>Debrief progress</button>
-        <button class="nav-link" data-page="leveling"><span class="nav-icon">↑</span>Leveling</button>
-        <button class="nav-link" data-page="commands"><span class="nav-icon">⌘</span>Commands & features</button>
-        <button class="nav-link" data-page="system"><span class="nav-icon">⚙</span>System actions</button>
-        <button class="nav-link" data-page="config"><span class="nav-icon">⚙</span>Bot settings</button>
-        <button class="nav-link" data-page="logs"><span class="nav-icon">≡</span>Runtime logs</button>
+        <button class="nav-link" data-page="analytics"><span class="nav-icon">â–¥</span>Analytics</button>
+        <button class="nav-link" data-page="events"><span class="nav-icon">â—·</span>Event journal</button>
+        <button class="nav-link" data-page="databrowser"><span class="nav-icon">â–¦</span>Data browser</button>
+        <button class="nav-link" data-page="winter"><span class="nav-icon">â„</span>Winter Signal</button>
+        <button class="nav-link" data-page="debrief"><span class="nav-icon">â–¤</span>Debrief progress</button>
+        <button class="nav-link" data-page="leveling"><span class="nav-icon">â†‘</span>Leveling</button>
+        <button class="nav-link" data-page="commands"><span class="nav-icon">âŒ˜</span>Commands & features</button>
+        <button class="nav-link" data-page="system"><span class="nav-icon">âš™</span>System actions</button>
+        <button class="nav-link" data-page="config"><span class="nav-icon">âš™</span>Bot settings</button>
+        <button class="nav-link" data-page="logs"><span class="nav-icon">â‰¡</span>Runtime logs</button>
       </nav>
 
       <div class="sidebar-bottom">
         <div class="bot-presence">
           <span id="sidebar-status-dot" class="presence-dot"></span>
-          <span><strong id="sidebar-status">Connecting…</strong><small id="sidebar-latency">Waiting for bot</small></span>
+          <span><strong id="sidebar-status">Connectingâ€¦</strong><small id="sidebar-latency">Waiting for bot</small></span>
         </div>
         <div class="access-label">
           {{ "Signed-in admin session" if auth_enabled else "Tailscale-only access" }}
@@ -62,17 +63,17 @@
         {% if auth_enabled %}
           <form method="post" action="{{ url_for('logout') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button class="sign-out" type="submit">Sign out <span aria-hidden="true">↗</span></button>
+            <button class="sign-out" type="submit">Sign out <span aria-hidden="true">â†—</span></button>
           </form>
         {% endif %}
-        <small class="version-label">BOTKISSER <span>·</span> CONTROL ROOM</small>
+        <small class="version-label">BOTKISSER <span>Â·</span> CONTROL ROOM</small>
       </div>
     </aside>
 
     <main class="main-area">
       <header class="topbar">
         <div class="heading-wrap">
-          <button id="mobile-nav-toggle" class="icon-button mobile-nav-toggle" type="button" aria-label="Open navigation">☰</button>
+          <button id="mobile-nav-toggle" class="icon-button mobile-nav-toggle" type="button" aria-label="Open navigation">â˜°</button>
           <div>
             <p class="eyebrow">THE DEN <span> / </span> CONTROL CENTER</p>
             <h1 id="page-title">Overview</h1>
@@ -82,13 +83,13 @@
         <div class="topbar-actions">
           <label class="server-select-wrap">
             <span class="sr-only">Select server</span>
-            <span class="server-select-icon" aria-hidden="true">◈</span>
+            <span class="server-select-icon" aria-hidden="true">â—ˆ</span>
             <select id="guild-select" aria-label="Select server"></select>
           </label>
           <button id="quick-action-open" class="button primary quick-action-button" type="button">
-            <span aria-hidden="true">＋</span><span>Quick action</span><kbd>Q</kbd>
+            <span aria-hidden="true">ï¼‹</span><span>Quick action</span><kbd>Q</kbd>
           </button>
-          <button id="refresh-page" class="icon-button" type="button" aria-label="Refresh current page" title="Refresh">↻</button>
+          <button id="refresh-page" class="icon-button" type="button" aria-label="Refresh current page" title="Refresh">â†»</button>
         </div>
       </header>
 
@@ -100,11 +101,11 @@
           <div class="welcome-copy">
             <p class="eyebrow">YOUR COMMUNITY, AT A GLANCE</p>
             <h2 id="overview-greeting">Good to see you.</h2>
-            <p id="overview-summary">Here’s what’s happening at The Den right now.</p>
+            <p id="overview-summary">Hereâ€™s whatâ€™s happening at The Den right now.</p>
           </div>
           <div class="welcome-status">
-            <span id="bot-status" class="status-pill">Checking bot…</span>
-            <span id="overview-updated" class="updated-label">—</span>
+            <span id="bot-status" class="status-pill">Checking botâ€¦</span>
+            <span id="overview-updated" class="updated-label">â€”</span>
           </div>
           <div class="banner-orb banner-orb-one"></div>
           <div class="banner-orb banner-orb-two"></div>
@@ -117,7 +118,7 @@
           <section class="panel activity-panel">
             <div class="panel-heading">
               <div><p class="eyebrow">COMMUNITY RHYTHM</p><h2>When The Den is active</h2></div>
-              <span class="panel-meta">Messages by hour · all time</span>
+              <span class="panel-meta">Messages by hour Â· all time</span>
             </div>
             <div id="overview-activity-chart" class="activity-chart"></div>
             <div class="chart-foot"><span>12 AM UTC</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>11 PM</span></div>
@@ -126,7 +127,7 @@
           <section class="panel attention-panel">
             <div class="panel-heading">
               <div><p class="eyebrow">ON YOUR RADAR</p><h2>Needs your attention</h2></div>
-              <button class="text-button" data-page="tickets" type="button">View queue <span aria-hidden="true">→</span></button>
+              <button class="text-button" data-page="tickets" type="button">View queue <span aria-hidden="true">â†’</span></button>
             </div>
             <div id="overview-attention"></div>
           </section>
@@ -134,7 +135,7 @@
           <section class="panel recent-panel">
             <div class="panel-heading">
               <div><p class="eyebrow">LATEST ACTIVITY</p><h2>Recent moderation</h2></div>
-              <button class="text-button" data-page="moderation" type="button">All cases <span aria-hidden="true">→</span></button>
+              <button class="text-button" data-page="moderation" type="button">All cases <span aria-hidden="true">â†’</span></button>
             </div>
             <div id="overview-recent-cases" class="activity-list"></div>
           </section>
@@ -143,19 +144,19 @@
             <div class="panel-heading"><div><p class="eyebrow">GET THINGS DONE</p><h2>Shortcuts</h2></div></div>
             <div class="shortcut-list">
               <button class="shortcut-card" type="button" id="shortcut-member-search">
-                <span class="shortcut-icon mint">⌕</span>
+                <span class="shortcut-icon mint">âŒ•</span>
                 <span><strong>Find a member</strong><small>Search the server and manage roles</small></span>
-                <span class="shortcut-arrow">→</span>
+                <span class="shortcut-arrow">â†’</span>
               </button>
               <button class="shortcut-card" type="button" data-open-action>
-                <span class="shortcut-icon violet">⚖</span>
+                <span class="shortcut-icon violet">âš–</span>
                 <span><strong>Take moderation action</strong><small>Warn, timeout, kick or ban</small></span>
-                <span class="shortcut-arrow">→</span>
+                <span class="shortcut-arrow">â†’</span>
               </button>
               <button class="shortcut-card" type="button" data-page="config">
-                <span class="shortcut-icon amber">⚙</span>
+                <span class="shortcut-icon amber">âš™</span>
                 <span><strong>Adjust bot settings</strong><small>Update commands and server setup</small></span>
-                <span class="shortcut-arrow">→</span>
+                <span class="shortcut-arrow">â†’</span>
               </button>
             </div>
           </section>
@@ -169,8 +170,8 @@
         </div>
         <div class="member-toolbar">
           <label class="search-control">
-            <span aria-hidden="true">⌕</span>
-            <input id="member-query" type="search" placeholder="Search display name, username or paste an ID…" autocomplete="off">
+            <span aria-hidden="true">âŒ•</span>
+            <input id="member-query" type="search" placeholder="Search display name, username or paste an IDâ€¦" autocomplete="off">
             <kbd>/</kbd>
           </label>
           <select id="member-filter" class="filter-select" aria-label="Filter members">
@@ -182,7 +183,7 @@
         <div class="members-layout">
           <div id="members-grid" class="members-grid" aria-live="polite"></div>
           <aside id="member-detail" class="member-detail panel">
-            <div class="detail-empty"><span class="detail-empty-icon">♙</span><h3>Pick a member</h3><p>Choose someone from the directory to view roles and actions.</p></div>
+            <div class="detail-empty"><span class="detail-empty-icon">â™™</span><h3>Pick a member</h3><p>Choose someone from the directory to view roles and actions.</p></div>
           </aside>
         </div>
       </section>
@@ -190,12 +191,12 @@
       <section id="page-usercheckup" class="page">
         <div class="page-intro-row">
           <div><p class="eyebrow">SAFETY / WELLBEING CHECK</p><h2>User checkup</h2><p class="muted">Look up a member and review recent presence, status changes, messages/activity, timezone, and moderation history.</p></div>
-          <button class="button secondary" data-refresh="usercheckup" type="button">↻ Refresh</button>
+          <button class="button secondary" data-refresh="usercheckup" type="button">â†» Refresh</button>
         </div>
         <section class="panel">
           <div class="panel-heading case-heading"><div><p class="eyebrow">SELECT MEMBER</p><h3>Member</h3><p class="muted">Pick from the server member list or enter a user ID.</p></div></div>
           <div class="log-toolbar">
-            <label class="search-control"><span aria-hidden="true">⌕</span><input id="usercheckup-query" type="search" placeholder="Search member name or ID…"></label>
+            <label class="search-control"><span aria-hidden="true">âŒ•</span><input id="usercheckup-query" type="search" placeholder="Search member name or IDâ€¦"></label>
             <label class="search-control"><span>ID</span><input id="usercheckup-id" type="text" placeholder="Discord user ID"></label>
             <button id="usercheckup-load" class="button primary" type="button">Load checkup</button>
           </div>
@@ -226,7 +227,7 @@
             <div id="top-channels" class="ranking-list"></div>
           </section>
           <section class="panel leaderboard-panel">
-            <div class="panel-heading"><div><p class="eyebrow">LEVELING</p><h3>Community leaders</h3></div><span class="panel-meta">Level · XP</span></div>
+            <div class="panel-heading"><div><p class="eyebrow">LEVELING</p><h3>Community leaders</h3></div><span class="panel-meta">Level Â· XP</span></div>
             <div id="top-levels" class="ranking-list"></div>
           </section>
           <section class="panel leaderboard-panel">
@@ -252,33 +253,33 @@
               <option value="games">Game status counts</option>
               <option value="leveling">All leveling records</option>
             </select>
-            <label class="search-control"><span aria-hidden="true">⌕</span><input id="analytics-search" type="search" placeholder="Search rows…"></label>
+            <label class="search-control"><span aria-hidden="true">âŒ•</span><input id="analytics-search" type="search" placeholder="Search rowsâ€¦"></label>
             <span id="analytics-row-count" class="result-count"></span>
           </div>
           <div id="analytics-table" class="data-table-wrap"></div>
           <div class="pagination-controls">
-            <button id="analytics-prev" class="button secondary" type="button" disabled>← Previous</button>
+            <button id="analytics-prev" class="button secondary" type="button" disabled>â† Previous</button>
             <span id="analytics-page-label" class="result-count">Page 1</span>
-            <button id="analytics-next" class="button secondary" type="button" disabled>Next →</button>
+            <button id="analytics-next" class="button secondary" type="button" disabled>Next â†’</button>
           </div>
         </section>
       </section>
 
       <section id="page-moderation" class="page">
         <div class="page-intro-row">
-          <div><p class="eyebrow">SERVER SAFETY</p><h2>Moderation desk</h2><p class="muted">Review recent cases, warnings and bans. Start an action from a member’s profile or Quick action.</p></div>
+          <div><p class="eyebrow">SERVER SAFETY</p><h2>Moderation desk</h2><p class="muted">Review recent cases, warnings and bans. Start an action from a memberâ€™s profile or Quick action.</p></div>
           <button id="load-bans" class="button secondary" type="button">Review banned users</button>
         </div>
         <section id="moderation-metrics" class="metric-grid"></section>
         <section id="bans-panel" class="panel bans-panel" hidden>
-          <div class="panel-heading"><div><p class="eyebrow">BAN LIST</p><h3>Banned users</h3></div><button id="close-bans" class="icon-button" type="button" aria-label="Close ban list">×</button></div>
+          <div class="panel-heading"><div><p class="eyebrow">BAN LIST</p><h3>Banned users</h3></div><button id="close-bans" class="icon-button" type="button" aria-label="Close ban list">Ã—</button></div>
           <div id="bans-list" class="ban-list"></div>
         </section>
         <section class="panel">
           <div class="panel-heading case-heading">
             <div><p class="eyebrow">CASE HISTORY</p><h3>Recent actions & warnings</h3></div>
             <div class="case-tools">
-              <label class="search-control compact-search"><span aria-hidden="true">⌕</span><input id="moderation-search" type="search" placeholder="Search names or reasons…"></label>
+              <label class="search-control compact-search"><span aria-hidden="true">âŒ•</span><input id="moderation-search" type="search" placeholder="Search names or reasonsâ€¦"></label>
               <select id="moderation-filter" class="filter-select" aria-label="Filter cases">
                 <option value="all">All activity</option><option value="warn">Warnings</option><option value="timeout">Timeouts</option><option value="kick">Kicks</option><option value="ban">Bans</option>
               </select>
@@ -292,14 +293,47 @@
         </section>
       </section>
 
-      <section id="page-tickets" class="page">
+            <section id="page-rules" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">SERVER STANDARDS</p><h2>Rules &amp; enforcement</h2><p class="muted">Draft rule changes safely, then publish them. Publishing updates the live bot rules and can replace the old rules message in your rules channel.</p></div>
+          <div class="rules-header-actions">
+            <button id="add-rule" class="button secondary" type="button">+ Add rule</button>
+            <button id="save-rules" class="button secondary" type="button">Save draft</button>
+            <button id="publish-rules" class="button primary" type="button">Publish rules</button>
+          </div>
+        </div>
+
+        <section class="panel">
+          <div class="panel-heading case-heading">
+            <div><p class="eyebrow">PUBLISHING & VERSIONING</p><h3>Rule versions</h3><p class="muted">Edits are saved as a draft. Publish to make them live for <code>/rules</code> and to update the rules channel.</p></div>
+            <label class="auto-refresh"><input id="rules-enabled" type="checkbox" checked><span>Rules enabled</span></label>
+          </div>
+          <div class="grid" style="margin-top:12px; gap:12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));">
+            <label class="config-field"><span>Rules channel (for publish)</span><select id="rules-channel-select"><option value="">Select a channel…</option></select></label>
+            <div class="config-field"><span>Published version</span><div id="rules-version-published" class="result-count">v0</div></div>
+            <div class="config-field"><span>Draft status</span><div id="rules-version-draft" class="result-count">No draft changes</div></div>
+          </div>
+          <div class="config-notice" style="margin-top:10px;">
+            <span class="notice-icon">i</span>
+            <span><strong>Severity mode:</strong> when a rule uses severities, assign a different action for <strong>Mild</strong>, <strong>Moderate</strong>, and <strong>High</strong>. Example: Mild = warn, Moderate = 1h timeout, High = ban.</span>
+          </div>
+        </section>
+
+        <div id="rules-list" class="rules-list"></div>
+
+        <div class="rules-footer-actions">
+          <button id="add-rule-bottom" class="button secondary" type="button">+ Add another rule</button>
+          <span id="rules-status" class="result-count"></span>
+        </div>
+      </section>
+<section id="page-tickets" class="page">
         <div class="page-intro-row">
           <div><p class="eyebrow">SUPPORT</p><h2>Ticket queue</h2><p class="muted">Keep track of open conversations and close resolved tickets.</p></div>
-          <button class="button secondary" data-refresh="tickets" type="button">↻ Refresh queue</button>
+          <button class="button secondary" data-refresh="tickets" type="button">â†» Refresh queue</button>
         </div>
         <section id="ticket-summary" class="metric-grid"></section>
         <div class="ticket-toolbar">
-          <label class="search-control ticket-search"><span aria-hidden="true">⌕</span><input id="ticket-search" type="search" placeholder="Search owner, channel or ticket…"></label>
+          <label class="search-control ticket-search"><span aria-hidden="true">âŒ•</span><input id="ticket-search" type="search" placeholder="Search owner, channel or ticketâ€¦"></label>
           <div class="segmented-control" role="group" aria-label="Filter tickets">
             <button type="button" class="active" data-ticket-filter="open">Open</button>
             <button type="button" data-ticket-filter="all">All tickets</button>
@@ -313,7 +347,7 @@
       <section id="page-reactionroles" class="page">
         <div class="page-intro-row">
           <div><p class="eyebrow">REACTIONS</p><h2>Reaction roles</h2><p class="muted">Bindings that give/remove roles when members react to a message.</p></div>
-          <button class="button secondary" data-refresh="reactionroles" type="button">↻ Refresh</button>
+          <button class="button secondary" data-refresh="reactionroles" type="button">â†» Refresh</button>
         </div>
         <section class="panel">
           <div class="panel-heading case-heading">
@@ -327,13 +361,13 @@
       <section id="page-stickies" class="page">
         <div class="page-intro-row">
           <div><p class="eyebrow">CHANNEL CONTENT</p><h2>Sticky messages</h2><p class="muted">Create, edit or remove the message BotKisser re-posts after channel activity.</p></div>
-          <button class="button secondary" data-refresh="stickies" type="button">↻ Refresh stickies</button>
+          <button class="button secondary" data-refresh="stickies" type="button">â†» Refresh stickies</button>
         </div>
         <section class="panel sticky-editor-panel">
-          <div class="panel-heading"><div><p class="eyebrow">MESSAGE EDITOR</p><h3 id="sticky-editor-title">Add a sticky message</h3><p class="muted">Messages are limited to Discord’s 2,000-character limit.</p></div></div>
+          <div class="panel-heading"><div><p class="eyebrow">MESSAGE EDITOR</p><h3 id="sticky-editor-title">Add a sticky message</h3><p class="muted">Messages are limited to Discordâ€™s 2,000-character limit.</p></div></div>
           <form id="sticky-form" class="sticky-form">
             <label class="config-field"><span>Text channel</span><select id="sticky-channel" required></select></label>
-            <label class="config-field"><span>Sticky content</span><textarea id="sticky-content" rows="5" maxlength="2000" required placeholder="Write the message to keep visible…"></textarea></label>
+            <label class="config-field"><span>Sticky content</span><textarea id="sticky-content" rows="5" maxlength="2000" required placeholder="Write the message to keep visibleâ€¦"></textarea></label>
             <div class="sticky-form-actions"><span id="sticky-editing-label" class="muted">New sticky</span><div><button id="sticky-cancel-edit" class="button secondary" type="button" hidden>Cancel edit</button> <button class="button primary" id="sticky-save" type="submit">Save sticky</button></div></div>
           </form>
         </section>
@@ -346,7 +380,7 @@
       <section id="page-fireboard" class="page">
         <div class="page-intro-row">
           <div><p class="eyebrow">COMMUNITY HIGHLIGHTS</p><h2>Fireboard</h2><p class="muted">Browse highlighted messages, their reactions and contributors.</p></div>
-          <button class="button secondary" data-refresh="fireboard" type="button">↻ Refresh fireboard</button>
+          <button class="button secondary" data-refresh="fireboard" type="button">â†» Refresh fireboard</button>
         </div>
         <div id="fireboard-metrics" class="metric-grid"></div>
         <div class="fireboard-layout">
@@ -363,19 +397,19 @@
 
       <section id="page-leveling" class="page">
         <div class="page-intro-row">
-          <div><p class="eyebrow">COMMUNITY PROGRESSION</p><h2>Leveling</h2><p class="muted">Inspect the complete leaderboard and adjust a member’s level or XP.</p></div>
-          <button class="button secondary" data-refresh="leveling" type="button">↻ Refresh levels</button>
+          <div><p class="eyebrow">COMMUNITY PROGRESSION</p><h2>Leveling</h2><p class="muted">Inspect the complete leaderboard and adjust a memberâ€™s level or XP.</p></div>
+          <button class="button secondary" data-refresh="leveling" type="button">â†» Refresh levels</button>
         </div>
         <div id="leveling-metrics" class="metric-grid"></div>
         <section class="panel">
           <div class="panel-heading"><div><p class="eyebrow">ALL MEMBERS</p><h3>Level and XP leaderboard</h3></div>
-            <label class="search-control compact-search"><span aria-hidden="true">⌕</span><input id="leveling-search" type="search" placeholder="Find a member…"></label>
+            <label class="search-control compact-search"><span aria-hidden="true">âŒ•</span><input id="leveling-search" type="search" placeholder="Find a memberâ€¦"></label>
           </div>
           <div id="leveling-table" class="data-table-wrap"></div>
           <div class="pagination-controls">
-            <button id="leveling-prev" class="button secondary" type="button" disabled>← Previous</button>
+            <button id="leveling-prev" class="button secondary" type="button" disabled>â† Previous</button>
             <span id="leveling-page-label" class="result-count">Page 1</span>
-            <button id="leveling-next" class="button secondary" type="button" disabled>Next →</button>
+            <button id="leveling-next" class="button secondary" type="button" disabled>Next â†’</button>
           </div>
         </section>
       </section>
@@ -383,7 +417,7 @@
       <section id="page-system" class="page">
         <div class="page-intro-row">
           <div><p class="eyebrow">SYSTEM</p><h2>System actions & feature status</h2><p class="muted">Safe controls and visibility for bot features.</p></div>
-          <button class="button secondary" data-refresh="system" type="button">↻ Refresh</button>
+          <button class="button secondary" data-refresh="system" type="button">â†» Refresh</button>
         </div>
         <section class="panel">
           <div class="panel-heading case-heading"><div><p class="eyebrow">MAINTENANCE</p><h3>Database cleanup / archive</h3><p class="muted">Runs the same cleanup as /cleanup_db (archives old analytics logs to zstd, removes old rows, dedupes warnings/modlogs).</p></div></div>
@@ -399,7 +433,7 @@
       <section id="page-commands" class="page">
         <div class="page-intro-row">
           <div><p class="eyebrow">BOT CAPABILITY MAP</p><h2>Commands & features</h2><p class="muted">A live directory of every loaded slash and text command, grouped by the cog that provides it.</p></div>
-          <button class="button secondary" data-refresh="commands" type="button">↻ Refresh directory</button>
+          <button class="button secondary" data-refresh="commands" type="button">â†» Refresh directory</button>
         </div>
         <div class="feature-shortcuts">
           <button class="feature-shortcut" data-page="members" type="button"><strong>Members & roles</strong><small>Browse people, icons, roles and moderation actions</small></button>
@@ -423,14 +457,14 @@
               </div>
             </details>
           </div>
-          <label class="search-control command-search"><span aria-hidden="true">⌕</span><input id="perm-command-search" type="search" placeholder="Filter commands for permissions…"></label>
+          <label class="search-control command-search"><span aria-hidden="true">âŒ•</span><input id="perm-command-search" type="search" placeholder="Filter commands for permissionsâ€¦"></label>
           <div id="command-permissions-list" class="data-table-wrap"></div>
           <div id="command-permissions-status" class="result-count"></div>
         </section>
 
         <section class="panel command-panel">
-          <div class="panel-heading"><div><p class="eyebrow">LIVE FROM DISCORD.PY</p><h3>Loaded bot commands</h3><p id="command-count" class="muted">Loading command directory…</p></div></div>
-          <label class="search-control command-search"><span aria-hidden="true">⌕</span><input id="command-search" type="search" placeholder="Search command, cog or description…"></label>
+          <div class="panel-heading"><div><p class="eyebrow">LIVE FROM DISCORD.PY</p><h3>Loaded bot commands</h3><p id="command-count" class="muted">Loading command directoryâ€¦</p></div></div>
+          <label class="search-control command-search"><span aria-hidden="true">âŒ•</span><input id="command-search" type="search" placeholder="Search command, cog or descriptionâ€¦"></label>
           <div id="command-list" class="command-list"></div>
         </section>
       </section>
@@ -438,21 +472,21 @@
       <section id="page-events" class="page">
         <div class="page-intro-row">
           <div><p class="eyebrow">DETAILED EVENT HISTORY</p><h2>Event journal</h2><p class="muted">Search every Discord event dispatched to BotKisser and dashboard-managed action.</p></div>
-          <button class="button secondary" data-refresh="events" type="button">↻ Refresh events</button>
+          <button class="button secondary" data-refresh="events" type="button">â†» Refresh events</button>
         </div>
         <div class="event-retention-notice"><strong>Full-content logging is enabled and records are retained indefinitely.</strong> Message text, edited/deleted snapshots, attachments and other received event data are stored in <code>data/analytics.db</code>. The database will grow as the bot handles activity.</div>
         <section class="panel event-panel">
           <div class="event-toolbar">
-            <label class="search-control"><span aria-hidden="true">⌕</span><input id="event-search" type="search" placeholder="Search content, IDs or event payload…"></label>
+            <label class="search-control"><span aria-hidden="true">âŒ•</span><input id="event-search" type="search" placeholder="Search content, IDs or event payloadâ€¦"></label>
             <select id="event-scope" class="filter-select" aria-label="Event scope"><option value="current">Selected server</option><option value="all">All servers and direct messages</option></select>
             <select id="event-type" class="filter-select" aria-label="Filter event type"><option value="">All event types</option></select>
           </div>
           <div id="event-count" class="log-meta-row"></div>
           <div id="event-list" class="event-list"></div>
           <div class="pagination-controls">
-            <button id="event-prev" class="button secondary" type="button" disabled>← Newer</button>
+            <button id="event-prev" class="button secondary" type="button" disabled>â† Newer</button>
             <span id="event-page-label" class="result-count">Latest events</span>
-            <button id="event-next" class="button secondary" type="button" disabled>Older →</button>
+            <button id="event-next" class="button secondary" type="button" disabled>Older â†’</button>
           </div>
         </section>
       </section>
@@ -460,7 +494,7 @@
       <section id="page-databrowser" class="page">
         <div class="page-intro-row">
           <div><p class="eyebrow">DATA</p><h2>Database browser</h2><p class="muted">Browse all saved bot databases in a read-only formatted view.</p></div>
-          <button class="button secondary" data-refresh="databrowser" type="button">↻ Refresh</button>
+          <button class="button secondary" data-refresh="databrowser" type="button">â†» Refresh</button>
         </div>
         <section class="panel">
           <div class="log-toolbar">
@@ -469,9 +503,9 @@
             <button id="db-load" class="button primary" type="button">Load table</button>
           </div>
           <div class="log-toolbar">
-            <button id="db-prev" class="button secondary" type="button">← Prev</button>
+            <button id="db-prev" class="button secondary" type="button">â† Prev</button>
             <span id="db-page-label" class="result-count">No table loaded</span>
-            <button id="db-next" class="button secondary" type="button">Next →</button>
+            <button id="db-next" class="button secondary" type="button">Next â†’</button>
           </div>
           <div id="db-meta" class="result-count"></div>
           <div id="db-table-wrap" class="data-table-wrap"></div>
@@ -481,13 +515,13 @@
       <section id="page-winter" class="page">
         <div class="page-intro-row">
           <div><p class="eyebrow">SEASONAL STORY</p><h2>Winter Signal progress</h2><p class="muted">See how many lanterns each member has lit in Hearthwild.</p></div>
-          <button class="button secondary" data-refresh="winter" type="button">↻ Refresh progress</button>
+          <button class="button secondary" data-refresh="winter" type="button">â†» Refresh progress</button>
         </div>
         <section id="winter-progress-metrics" class="metric-grid"></section>
         <section class="panel">
           <div class="panel-heading case-heading">
             <div><p class="eyebrow">MEMBER PROGRESS</p><h3>Lanterns lit</h3><p class="muted">Members appear after they open the Winter Signal activity. Demo sessions are excluded.</p></div>
-            <label class="search-control compact-search"><span aria-hidden="true">⌕</span><input id="winter-progress-search" type="search" placeholder="Search members…"></label>
+            <label class="search-control compact-search"><span aria-hidden="true">âŒ•</span><input id="winter-progress-search" type="search" placeholder="Search membersâ€¦"></label>
           </div>
           <div id="winter-progress-count" class="result-count"></div>
           <div id="winter-progress-table" class="data-table-wrap"></div>
@@ -497,13 +531,13 @@
       <section id="page-debrief" class="page">
         <div class="page-intro-row">
           <div><p class="eyebrow">THE DEN DEBRIEF</p><h2>Member reading progress</h2><p class="muted">See the furthest slide each member has reached in the server and personal stories.</p></div>
-          <button class="button secondary" data-refresh="debrief" type="button">↻ Refresh progress</button>
+          <button class="button secondary" data-refresh="debrief" type="button">â†» Refresh progress</button>
         </div>
         <section id="debrief-progress-metrics" class="metric-grid"></section>
         <section class="panel">
           <div class="panel-heading case-heading">
             <div><p class="eyebrow">SLIDES REACHED</p><h3>Debrief progress</h3><p class="muted">Members appear after opening the debrief from Discord. Demo previews are excluded.</p></div>
-            <label class="search-control compact-search"><span aria-hidden="true">⌕</span><input id="debrief-progress-search" type="search" placeholder="Search members…"></label>
+            <label class="search-control compact-search"><span aria-hidden="true">âŒ•</span><input id="debrief-progress-search" type="search" placeholder="Search membersâ€¦"></label>
           </div>
           <div id="debrief-progress-count" class="result-count"></div>
           <div id="debrief-progress-table" class="data-table-wrap"></div>
@@ -511,7 +545,7 @@
         <section class="panel">
           <div class="panel-heading case-heading">
             <div><p class="eyebrow">DEBUGGING</p><h3>Preview a member's debrief</h3><p class="muted">Opens the rendered page in a new tab, as last synced from the Mac. Nothing is recorded as progress. Needs DEBRIEF_DIR in the bot's .env.</p></div>
-            <label class="search-control compact-search"><span aria-hidden="true">⌕</span><input id="debrief-preview-search" type="search" placeholder="Search members…"></label>
+            <label class="search-control compact-search"><span aria-hidden="true">âŒ•</span><input id="debrief-preview-search" type="search" placeholder="Search membersâ€¦"></label>
           </div>
           <div id="debrief-preview-count" class="result-count"></div>
           <div id="debrief-preview-table" class="data-table-wrap"></div>
@@ -534,16 +568,16 @@
       <section id="page-logs" class="page">
         <div class="page-intro-row">
           <div><p class="eyebrow">DIAGNOSTICS</p><h2>Runtime logs</h2><p class="muted">Search recent bot output and narrow it to errors or warnings.</p></div>
-          <button class="button secondary" data-refresh="logs" type="button">↻ Refresh logs</button>
+          <button class="button secondary" data-refresh="logs" type="button">â†» Refresh logs</button>
         </div>
         <section class="panel log-panel">
           <div class="log-toolbar">
-            <label class="search-control"><span aria-hidden="true">⌕</span><input id="logs-search" type="search" placeholder="Filter log messages…"></label>
+            <label class="search-control"><span aria-hidden="true">âŒ•</span><input id="logs-search" type="search" placeholder="Filter log messagesâ€¦"></label>
             <select id="logs-level" class="filter-select" aria-label="Filter log severity"><option value="all">All levels</option><option value="error">Errors</option><option value="warning">Warnings</option><option value="info">Info</option></select>
             <label class="auto-refresh"><input id="logs-auto-refresh" type="checkbox"><span>Auto-refresh</span></label>
             <button id="copy-logs" class="button secondary" type="button">Copy visible</button>
           </div>
-          <div class="log-meta-row"><span id="log-meta">Loading log file…</span><span id="log-visible-count"></span></div>
+          <div class="log-meta-row"><span id="log-meta">Loading log fileâ€¦</span><span id="log-visible-count"></span></div>
           <div id="log-output" class="log-stream" role="log" aria-live="polite"></div>
         </section>
         <p class="helper-note">Logs may include private server activity. The panel loads only the latest 250 lines from <code>bot.log</code>.</p>
@@ -556,10 +590,10 @@
         </div>
         <div class="config-notice"><span class="notice-icon">i</span><span>Settings are saved to <code>config.json</code>. Restart BotKisser to apply changes. Secret values are hidden by default; leave a secret blank to keep it unchanged.</span></div>
         <div class="config-toolbar">
-          <label class="search-control"><span aria-hidden="true">⌕</span><input id="config-search" type="search" placeholder="Find a setting…"></label>
-          <button id="config-raw-toggle" class="text-button" type="button">Open advanced JSON editor <span aria-hidden="true">↗</span></button>
+          <label class="search-control"><span aria-hidden="true">âŒ•</span><input id="config-search" type="search" placeholder="Find a settingâ€¦"></label>
+          <button id="config-raw-toggle" class="text-button" type="button">Open advanced JSON editor <span aria-hidden="true">â†—</span></button>
         </div>
-        <p id="config-state" class="config-state" aria-live="polite">Loading settings…</p>
+        <p id="config-state" class="config-state" aria-live="polite">Loading settingsâ€¦</p>
         <div id="config-sections" class="config-sections"></div>
         <section id="config-editor-panel" class="panel advanced-editor" hidden>
           <div class="panel-heading"><div><p class="eyebrow">ADVANCED</p><h3>Raw JSON</h3><p class="muted">Use this only when a setting is not available in the form above.</p></div></div>
@@ -567,7 +601,7 @@
         </section>
       </section>
 
-      <footer class="main-footer"><span>BotKisser control center</span><span id="footer-updated">Local admin panel <span aria-hidden="true">·</span> Tailscale</span></footer>
+      <footer class="main-footer"><span>BotKisser control center</span><span id="footer-updated">Local admin panel <span aria-hidden="true">Â·</span> Tailscale</span></footer>
     </main>
   </div>
 
@@ -575,10 +609,10 @@
     <form id="member-action-form" class="modal-card">
       <div class="modal-heading">
         <div><p class="eyebrow">MEMBER ACTION</p><h2 id="action-dialog-title">Take action</h2></div>
-        <button id="action-close" class="icon-button" type="button" aria-label="Close dialog">×</button>
+        <button id="action-close" class="icon-button" type="button" aria-label="Close dialog">Ã—</button>
       </div>
       <label id="action-member-search-wrap" class="field-label">Find a member
-        <input id="action-member-query" type="search" placeholder="Name, username or Discord ID…" autocomplete="off">
+        <input id="action-member-query" type="search" placeholder="Name, username or Discord IDâ€¦" autocomplete="off">
       </label>
       <div id="action-member-results" class="member-search-results"></div>
       <div id="action-selected-member" class="selected-member" hidden></div>
@@ -597,7 +631,7 @@
         <small>Maximum duration is 28 days.</small>
       </label>
       <label class="field-label">Reason
-        <textarea id="action-reason" maxlength="500" rows="3" placeholder="Add context for the audit trail…" required></textarea>
+        <textarea id="action-reason" maxlength="500" rows="3" placeholder="Add context for the audit trailâ€¦" required></textarea>
       </label>
       <label id="action-confirm-wrap" class="confirm-check" hidden>
         <input id="action-confirm" type="checkbox">
@@ -611,7 +645,7 @@
   </dialog>
   <dialog id="leveling-dialog" class="modal">
     <form id="leveling-form" class="modal-card">
-      <div class="modal-heading"><div><p class="eyebrow">LEVEL MANAGEMENT</p><h2>Update <span id="leveling-member-name"></span></h2></div><button id="leveling-close" class="icon-button" type="button" aria-label="Close dialog">×</button></div>
+      <div class="modal-heading"><div><p class="eyebrow">LEVEL MANAGEMENT</p><h2>Update <span id="leveling-member-name"></span></h2></div><button id="leveling-close" class="icon-button" type="button" aria-label="Close dialog">Ã—</button></div>
       <input id="leveling-member-id" type="hidden">
       <label class="field-label">Action
         <select id="leveling-action"><option value="set">Set level and XP</option><option value="add_xp">Add XP</option><option value="remove_xp">Remove XP</option><option value="grant_levels">Grant levels</option><option value="revoke_levels">Revoke levels</option></select>
@@ -629,10 +663,10 @@
     <form id="ticket-close-form" class="modal-card">
       <div class="modal-heading">
         <div><p class="eyebrow">CLOSE TICKET</p><h2>Mark this conversation resolved?</h2></div>
-        <button id="ticket-close-x" class="icon-button" type="button" aria-label="Close dialog">×</button>
+        <button id="ticket-close-x" class="icon-button" type="button" aria-label="Close dialog">Ã—</button>
       </div>
       <p id="ticket-close-description" class="muted"></p>
-      <label class="confirm-check"><input id="ticket-close-confirm" type="checkbox"><span>This deletes the ticket’s Discord channel.</span></label>
+      <label class="confirm-check"><input id="ticket-close-confirm" type="checkbox"><span>This deletes the ticketâ€™s Discord channel.</span></label>
       <div class="modal-actions">
         <button id="ticket-cancel" class="button secondary" type="button">Keep open</button>
         <button id="ticket-confirm" class="button danger" type="submit" disabled>Close ticket</button>
@@ -642,3 +676,5 @@
   <div id="live-region" class="sr-only" aria-live="polite"></div>
 </body>
 </html>
+
+

@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import asyncio
 import hmac
@@ -175,6 +175,87 @@ def _required_text(value: Any, label: str, max_length: int = 500) -> str:
         raise DashboardError(f"{label} must be {max_length} characters or fewer.")
     return text
 
+
+RULE_ACTION_TYPES = {"none", "warn", "timeout", "kick", "ban"}
+RULE_SEVERITIES = ("mild", "moderate", "high")
+
+
+def _normalize_rule_action(value: Any, *, strict: bool = False) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        value = {}
+    action_type = str(value.get("type", "none")).strip().lower() or "none"
+    if action_type not in RULE_ACTION_TYPES:
+        if strict:
+            raise DashboardError(f"Unsupported rule action '{action_type}'.")
+        action_type = "none"
+    duration = value.get("duration_minutes")
+    if duration in ("", None):
+        duration = None
+    else:
+        try:
+            duration = int(duration)
+        except (TypeError, ValueError) as exc:
+            if strict:
+                raise DashboardError("Action duration must be a whole number of minutes.") from exc
+            duration = None
+    if duration is not None and (duration < 1 or duration > 40320):
+        if strict:
+            raise DashboardError("Action duration must be between 1 and 40320 minutes.")
+        duration = max(1, min(40320, duration))
+    if action_type != "timeout":
+        duration = None
+    return {"type": action_type, "duration_minutes": duration}
+
+
+def _normalize_rule(item: Any, index: int, *, strict: bool = False) -> dict[str, Any]:
+    if not isinstance(item, dict):
+        if strict:
+            raise DashboardError(f"Rule #{index + 1} must be an object.")
+        item = {}
+    rule_id = str(item.get("id") or "").strip() or f"rule-{index + 1}-{secrets.token_hex(3)}"
+    if not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", rule_id):
+        if strict:
+            raise DashboardError("Rule IDs may contain letters, numbers, dot, underscore, colon, or dash.")
+        rule_id = re.sub(r"[^A-Za-z0-9._:-]+", "-", rule_id).strip("-")[:64] or f"rule-{index + 1}"
+    title = str(item.get("title") or "").strip()
+    description = str(item.get("description") or "").strip()
+    if strict:
+        title = _required_text(title or f"Rule {index + 1}", "Rule title", 120)
+        description = str(item.get("description") or "").strip()
+        if len(description) > 1000:
+            raise DashboardError("Rule description must be 1000 characters or fewer.")
+    else:
+        title = title[:120] or f"Rule {index + 1}"
+        description = description[:1000]
+
+    enforcement = item.get("enforcement")
+    if not isinstance(enforcement, dict):
+        # legacy/simple shape fallback
+        enforcement = {
+            "mode": item.get("mode", "single"),
+            "action": item.get("action", {}),
+            "mild": (item.get("severities") or {}).get("mild", {}),
+            "moderate": (item.get("severities") or {}).get("moderate", {}),
+            "high": (item.get("severities") or {}).get("high", {}),
+        }
+    mode = str(enforcement.get("mode", "single")).strip().lower() or "single"
+    if mode not in {"single", "severity"}:
+        if strict:
+            raise DashboardError("Rule enforcement mode must be 'single' or 'severity'.")
+        mode = "single"
+    normalized = {
+        "id": rule_id,
+        "title": title,
+        "description": description,
+        "enforcement": {
+            "mode": mode,
+            "action": _normalize_rule_action(enforcement.get("action", {}), strict=strict),
+            "mild": _normalize_rule_action(enforcement.get("mild", {}), strict=strict),
+            "moderate": _normalize_rule_action(enforcement.get("moderate", {}), strict=strict),
+            "high": _normalize_rule_action(enforcement.get("high", {}), strict=strict),
+        },
+    }
+    return normalized
 
 def create_app(
     bot: Any = None,
@@ -572,7 +653,7 @@ def create_app(
                     if isinstance(v, (bytes, bytearray)):
                         item[c] = f"<blob {len(v)} bytes>"
                     elif isinstance(v, str) and len(v) > 500:
-                        item[c] = v[:500] + "…"
+                        item[c] = v[:500] + "â€¦"
                     else:
                         item[c] = v
                 out_rows.append(item)
@@ -868,6 +949,204 @@ def create_app(
                 temporary.unlink(missing_ok=True)
         _audit("config_updated", str(path.name))
         return jsonify({"saved": True, "restart_required": True})
+
+    def _rules_cfg(config: dict[str, Any]) -> dict[str, Any]:
+        raw = config.get("moderation_rules")
+        if not isinstance(raw, dict):
+            raw = {}
+        def norm_list(value):
+            items = value if isinstance(value, list) else []
+            out = []
+            for i, item in enumerate(items):
+                if isinstance(item, dict):
+                    out.append(_normalize_rule(item, i))
+            return out
+        published = norm_list(raw.get("rules"))
+        # draft defaults to published if no draft exists yet
+        has_draft = isinstance(raw.get("draft_rules"), list)
+        draft = norm_list(raw.get("draft_rules")) if has_draft else [json.loads(json.dumps(r)) for r in published]
+        version = raw.get("version")
+        try:
+            version = max(1, int(version))
+        except Exception:
+            version = 1 if published else 0
+        draft_version = raw.get("draft_version")
+        try:
+            draft_version = max(0, int(draft_version))
+        except Exception:
+            draft_version = version
+        return {
+            "enabled": bool(raw.get("enabled", True)),
+            "show_enforcement": bool(raw.get("show_enforcement", False)),
+            "review_channel_id": raw.get("review_channel_id"),
+            "rules_channel_id": raw.get("rules_channel_id"),
+            "published_message_ids": [str(x) for x in (raw.get("published_message_ids") or []) if str(x).isdigit()],
+            "version": version,
+            "draft_version": draft_version,
+            "published_at": raw.get("published_at"),
+            "draft_updated_at": raw.get("draft_updated_at"),
+            "rules": published,
+            "draft_rules": draft,
+            "has_unpublished_changes": has_draft and (json.dumps(draft, sort_keys=True) != json.dumps(published, sort_keys=True) or draft_version != version),
+        }
+
+    def _save_rules_cfg(current: dict[str, Any], rules_cfg: dict[str, Any]) -> None:
+        current["moderation_rules"] = rules_cfg
+        encoded = json.dumps(current, indent=2, ensure_ascii=False) + "\n"
+        if len(encoded.encode("utf-8")) > MAX_CONFIG_BYTES:
+            raise DashboardError("Configuration is too large.", 413)
+        path = app.config["CONFIG_PATH"]
+        temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
+        try:
+            temporary.write_text(encoded, encoding="utf-8")
+            temporary.chmod(0o600)
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    @app.get("/api/rules")
+    def api_rules():
+        try:
+            with config_lock:
+                config = _read_json(app.config["CONFIG_PATH"])
+        except DashboardError:
+            config = {}
+        return jsonify({"moderation_rules": _rules_cfg(config)})
+
+    @app.put("/api/rules")
+    def save_rules():
+        if not request.is_json:
+            raise DashboardError("Send rules as JSON.")
+        payload = request.get_json()
+        if not isinstance(payload, dict):
+            raise DashboardError("Rules payload must be a JSON object.")
+        source = payload.get("moderation_rules", payload)
+        if not isinstance(source, dict):
+            raise DashboardError("Rules payload must be a JSON object.")
+        enabled = bool(source.get("enabled", True))
+        raw_rules = source.get("draft_rules", source.get("rules", []))
+        if not isinstance(raw_rules, list):
+            raise DashboardError("Rules must be a list.")
+        if len(raw_rules) > 200:
+            raise DashboardError("Too many rules (max 200).")
+        rules = [_normalize_rule(item, index, strict=True) for index, item in enumerate(raw_rules)]
+        seen_ids = set()
+        for rule in rules:
+            if rule["id"] in seen_ids:
+                rule["id"] = f"{rule['id']}-{secrets.token_hex(2)}"
+            seen_ids.add(rule["id"])
+
+        with config_lock:
+            try:
+                current = _read_json(app.config["CONFIG_PATH"])
+            except DashboardError:
+                current = {}
+            existing = _rules_cfg(current)
+            merged = dict(current.get("moderation_rules") or {})
+            merged.update({
+                "enabled": enabled,
+                "show_enforcement": bool(source.get("show_enforcement", existing.get("show_enforcement", False))),
+                "review_channel_id": source.get("review_channel_id", existing.get("review_channel_id")),
+                "rules_channel_id": source.get("rules_channel_id", existing.get("rules_channel_id")),
+                "published_message_ids": existing.get("published_message_ids", []),
+                "version": existing.get("version", 0),
+                "published_at": existing.get("published_at"),
+                "rules": existing.get("rules", []),
+                "draft_rules": rules,
+                "draft_version": int(existing.get("draft_version") or 0) + 1,
+                "draft_updated_at": datetime.now(timezone.utc).isoformat(),
+            })
+            _save_rules_cfg(current, merged)
+        _audit("rules_draft_saved", "moderation_rules", f"{len(rules)} draft rules")
+        try:
+            _record_dashboard_event(_selected_guild_id(), "dashboard_rules_draft_saved", {"count": len(rules), "enabled": enabled})
+        except Exception:
+            logger.debug("Could not record rules draft save event", exc_info=True)
+        return jsonify({"saved": True, "moderation_rules": _rules_cfg(current)})
+
+    @app.post("/api/rules/publish")
+    def publish_rules():
+        if not request.is_json:
+            raise DashboardError("Send publish options as JSON.")
+        payload = request.get_json() or {}
+        guild_id = _selected_guild_id(payload)
+        with config_lock:
+            try:
+                current = _read_json(app.config["CONFIG_PATH"])
+            except DashboardError as exc:
+                raise DashboardError("Configuration file was not found.", 404) from exc
+            existing = _rules_cfg(current)
+            draft_rules = existing.get("draft_rules", [])
+            merged = dict(current.get("moderation_rules") or {})
+            new_version = int(existing.get("version") or 0) + 1
+            merged.update({
+                "enabled": bool(existing.get("enabled", True)),
+                "show_enforcement": bool(existing.get("show_enforcement", False)),
+                "review_channel_id": existing.get("review_channel_id"),
+                "rules_channel_id": payload.get("rules_channel_id", existing.get("rules_channel_id")),
+                "rules": draft_rules,
+                "draft_rules": draft_rules,
+                "version": new_version,
+                "draft_version": int(existing.get("draft_version") or 0),
+                "published_at": datetime.now(timezone.utc).isoformat(),
+                "draft_updated_at": existing.get("draft_updated_at"),
+            })
+            rules_channel_id = merged.get("rules_channel_id")
+            # publish to channel if configured and bot is available
+            published_message_ids = existing.get("published_message_ids", [])
+            if rules_channel_id and app.config["BOT"] is not None:
+                channel_id_int = _validate_id(rules_channel_id, "rules channel ID")
+                async def publish_messages():
+                    guild = await _get_guild(guild_id)
+                    channel = guild.get_channel(channel_id_int) or await guild.fetch_channel(channel_id_int)
+                    if channel is None:
+                        raise DashboardError("Rules channel was not found.", 404)
+                    bot_member = guild.me
+                    if bot_member is None or not channel.permissions_for(bot_member).send_messages:
+                        raise DashboardError("The bot cannot send messages in the selected rules channel.", 403)
+                    # delete old published messages
+                    for mid in list(published_message_ids):
+                        try:
+                            msg = await channel.fetch_message(int(mid))
+                            await msg.delete()
+                        except Exception:
+                            pass
+                    # build new messages (chunked)
+                    lines = [f"**Server Rules (v{new_version})**", ""]
+                    for i, rule in enumerate(draft_rules, 1):
+                        title = rule.get("title", f"Rule {i}")
+                        desc = rule.get("description", "")
+                        block = f"**{i}. {title}**\n{desc}".strip()
+                        lines.append(block)
+                        lines.append("")
+                    text = "\n".join(lines).strip() or f"**Server Rules (v{new_version})**\n\nNo rules published."
+                    chunks = []
+                    current = ""
+                    for para in text.split("\n\n"):
+                        piece = (para + "\n\n")
+                        if len(current) + len(piece) > 1900 and current:
+                            chunks.append(current.strip())
+                            current = piece
+                        else:
+                            current += piece
+                    if current.strip():
+                        chunks.append(current.strip())
+                    if not chunks:
+                        chunks = [text[:1900]]
+                    new_ids = []
+                    for chunk in chunks[:10]:
+                        sent = await channel.send(chunk)
+                        new_ids.append(str(sent.id))
+                    return new_ids
+                published_message_ids = _run_discord(publish_messages())
+            merged["published_message_ids"] = published_message_ids
+            _save_rules_cfg(current, merged)
+        _audit("rules_published", "moderation_rules", f"v{new_version}, {len(draft_rules)} rules")
+        try:
+            _record_dashboard_event(guild_id, "dashboard_rules_published", {"version": new_version, "count": len(draft_rules)})
+        except Exception:
+            logger.debug("Could not record rules publish event", exc_info=True)
+        return jsonify({"published": True, "moderation_rules": _rules_cfg(current)})
 
     @app.get("/api/logs")
     def api_logs():
@@ -2499,3 +2778,5 @@ def start_dashboard(bot: Any):
 
 
 app = create_app()
+
+
