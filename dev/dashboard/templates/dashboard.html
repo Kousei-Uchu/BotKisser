@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
   <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
   <script src="{{ url_for('static', filename='theme.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='permissions.js') }}" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -438,23 +439,12 @@
         </div>
         <section class="panel command-panel">
           <div class="panel-heading case-heading">
-            <div><p class="eyebrow">PERMISSIONS</p><h3>Command permissions</h3><p class="muted">Set who can use each slash command. Levels: Public, Helper, Mod, Admin, Aspen Only, Hidden (disabled).</p></div>
-            <button id="save-command-permissions" class="button primary" type="button">Save permissions</button>
+            <div><h3>Command permissions</h3><p class="muted">The same settings as Server Settings, Integrations. Each command or group is set as a whole, and administrators can always use everything.</p></div>
+            <a id="discord-connect" class="button primary" href="/oauth/connect" hidden>Connect Discord</a>
           </div>
-          <div class="config-notice" style="margin-bottom:10px;">
-            <details>
-              <summary>Role/user ID mappings (used by Helper/Mod/Admin/Aspen Only)</summary>
-              <div class="config-grid" style="margin-top:10px;">
-                <label class="search-control" style="flex-direction:column;align-items:stretch;"><span>Aspen user IDs (comma-separated)</span><input id="perm-aspen-ids" type="text" placeholder="887499302744772688"></label>
-                <label class="search-control" style="flex-direction:column;align-items:stretch;"><span>Admin role IDs</span><input id="perm-admin-roles" type="text" placeholder="role id, role id"></label>
-                <label class="search-control" style="flex-direction:column;align-items:stretch;"><span>Mod role IDs</span><input id="perm-mod-roles" type="text" placeholder="role id, role id"></label>
-                <label class="search-control" style="flex-direction:column;align-items:stretch;"><span>Helper role IDs</span><input id="perm-helper-roles" type="text" placeholder="role id, role id"></label>
-              </div>
-            </details>
-          </div>
-          <label class="search-control command-search"><span aria-hidden="true">⌕</span><input id="perm-command-search" type="search" placeholder="Filter commands for permissions…"></label>
-          <div id="command-permissions-list" class="data-table-wrap"></div>
-          <div id="command-permissions-status" class="result-count"></div>
+          <p id="discord-perm-status" class="form-feedback" role="status"></p>
+          <label class="search-control command-search"><span aria-hidden="true">⌕</span><input id="discord-perm-search" type="search" placeholder="Filter commands…"></label>
+          <div id="discord-perm-list" class="permission-list"></div>
         </section>
 
         <section class="panel command-panel">

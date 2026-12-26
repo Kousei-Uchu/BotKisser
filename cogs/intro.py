@@ -19,39 +19,9 @@ class IntroSystem(commands.Cog):
         self.excel_path = self.config.get("excel_file_path", "responses.xlsx")
 
         # Command permission defaults
-        self.command_configs = {
-            "intro": {"enabled": True, "required_roles": ["@everyone"], "permissions": []},
-            "refresh_intros": {"enabled": True, "required_roles": ["@everyone"], "permissions": []}
-        }
-        self.update_command_configs()
 
     # ==================== Command Permissions ====================
-    def update_command_configs(self):
-        if "commands" in self.config:
-            for cmd, cfg in self.config["commands"].items():
-                if cmd in self.command_configs:
-                    self.command_configs[cmd].update(cfg)
 
-    async def check_command_permissions(self, interaction: discord.Interaction, command_name: str):
-        if command_name not in self.command_configs:
-            return False
-        cfg = self.command_configs[command_name]
-        if not cfg.get("enabled", True):
-            return False
-
-        # Guild permissions
-        for perm in cfg.get("permissions", []):
-            if not getattr(interaction.user.guild_permissions, perm, False):
-                return False
-
-        # Roles
-        required_roles = cfg.get("required_roles", [])
-        if required_roles and "@everyone" not in required_roles:
-            user_roles = [str(role.id) for role in interaction.user.roles]
-            if not any(r in user_roles for r in required_roles):
-                return False
-
-        return True
 
     # ==================== Excel Handling ====================
     async def init_excel(self):
@@ -179,17 +149,13 @@ class IntroSystem(commands.Cog):
     @app_commands.command(name="intro", description="Send your intro or someone else's")
     async def intro(self, interaction: discord.Interaction, member: discord.Member = None, row_num: int = None):
         member = member or interaction.user
-        if not await self.check_command_permissions(interaction, "intro"):
-            await interaction.response.send_message("You don't have permission to use this command!", ephemeral=True)
-            return
         await self.process_intro(member, row_num)
         await interaction.response.send_message(f"Intro processed for {member.mention}!", ephemeral=True)
 
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.guild_only()
     @app_commands.command(name="refresh_intros", description="Refresh the intro Excel file")
     async def refresh_intros(self, interaction: discord.Interaction):
-        if not await self.check_command_permissions(interaction, "refresh_intros"):
-            await interaction.response.send_message("You don't have permission to use this command!", ephemeral=True)
-            return
         self.workbook = None
         self.worksheet = None
         await self.init_excel()

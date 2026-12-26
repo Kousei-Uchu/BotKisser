@@ -197,19 +197,7 @@ class Arcade(commands.Cog):
         self.posting = asyncio.Lock()
         self.bot, self.pending, self.sessions = bot, Expiring("pending", 900), Expiring("sess", 86400)
         config = ConfigManager("config.json").load_config().get("arcade", {})
-        self.command_configs = {c: {"enabled": True, "required_roles": ["@everyone"]} for c in ("play", "stats")}
-        for cmd, cfg in config.get("commands", {}).items():
-            if cmd in self.command_configs:
-                self.command_configs[cmd].update(cfg)
 
-    async def check_command_permissions(self, interaction, command_name):
-        cfg = self.command_configs[command_name]
-        roles = cfg.get("required_roles", [])
-        allowed = not roles or "@everyone" in roles or any(str(r.id) in roles for r in interaction.user.roles)
-        if not (cfg.get("enabled", True) and allowed):
-            await interaction.response.send_message("❌ You can't use this command.", ephemeral=True)
-            return False
-        return True
 
     async def cog_load(self):
         self.queue.start()
@@ -622,8 +610,6 @@ class Arcade(commands.Cog):
         await self.bot.wait_until_ready()
 
     async def launch(self, i, slug, mode="daily"):
-        if not await self.check_command_permissions(i, "play"):
-            return
         if slug and slug not in games():
             return await i.response.send_message("That game isn't installed.", ephemeral=True)
         self.pending[str(i.user.id)] = (slug, mode)
@@ -643,8 +629,6 @@ class Arcade(commands.Cog):
     @ac.guild_only()
     @ac.autocomplete(game=choices)
     async def stats(self, i: discord.Interaction, game: str):
-        if not await self.check_command_permissions(i, "stats"):
-            return
         if game not in games():
             return await i.response.send_message("That game isn't installed.", ephemeral=True)
         g, uid = space(load(game), i.guild_id), str(i.user.id)

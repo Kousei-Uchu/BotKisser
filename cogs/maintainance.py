@@ -52,21 +52,15 @@ class Maintenance(commands.Cog):
     async def before_auto_archive_logs(self):
         await self.bot.wait_until_ready()
 
-    def check_command_permissions(self, interaction: discord.Interaction):
-        # For now, only allow users with manage_guild permission to run this command
-        return interaction.user.guild_permissions.manage_guild
 
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.guild_only()
     @app_commands.command(
         name="cleanup_db",
         description="Clean up old entries from the database"
     )
     async def cleanup_db(self, interaction: discord.Interaction):
 
-        if not self.check_command_permissions(interaction):
-            return await interaction.response.send_message(
-                "❌ You don't have permission!",
-                ephemeral=True
-            )
 
         await interaction.response.defer(ephemeral=True)
 

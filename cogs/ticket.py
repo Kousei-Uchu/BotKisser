@@ -69,6 +69,9 @@ class ManagementView(View):
 # ------------------------
 
 class Ticket(commands.Cog):
+    ticket_grp = app_commands.Group(name="ticket", description="Support tickets", guild_only=True)
+    staff_grp = app_commands.Group(name="ticket-staff", description="Ticket staff tools", guild_only=True, default_permissions=discord.Permissions(manage_channels=True))
+
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self.config_manager = ConfigManager("config.json")
@@ -158,11 +161,11 @@ class Ticket(commands.Cog):
     # COMMANDS
     # ------------------------
 
-    @app_commands.command(name="ticket", description="Create a ticket")
+    @ticket_grp.command(name="create", description="Create a ticket")
     async def ticket_cmd(self, interaction: discord.Interaction):
         await self._create_ticket(interaction)
 
-    @app_commands.command(name="ticket_button", description="Post ticket panel")
+    @staff_grp.command(name="panel", description="Post ticket panel")
     async def ticket_button_cmd(self, interaction: discord.Interaction):
         panel = interaction.guild.get_channel(self.config.get("panel_channel_id"))
 
@@ -186,7 +189,7 @@ class Ticket(commands.Cog):
     # ADD MEMBERS (MULTI)
     # ------------------------
 
-    @app_commands.command(name="ticket_add", description="Add member to ticket")
+    @ticket_grp.command(name="add", description="Add member to ticket")
     @app_commands.describe(member="Member to add")
     async def ticket_add(
         self,
@@ -223,7 +226,7 @@ class Ticket(commands.Cog):
     # REMOVE MEMBERS (MULTI)
     # ------------------------
 
-    @app_commands.command(name="ticket_remove", description="Remove member from ticket")
+    @ticket_grp.command(name="remove", description="Remove member from ticket")
     @app_commands.describe(member="Member to remove")
     async def ticket_remove(
         self,
@@ -256,14 +259,8 @@ class Ticket(commands.Cog):
     # REQUEST CLOSE
     # ------------------------
 
-    @app_commands.command(name="requestclose", description="Request ticket close (staff)")
+    @staff_grp.command(name="request-close", description="Request ticket close (staff)")
     async def requestclose(self, interaction: discord.Interaction):
-
-        if not await self.check_staff(interaction):
-            return await interaction.response.send_message(
-                "Staff only.",
-                ephemeral=True
-            )
 
         ticket = self.db.get_ticket_by_channel(interaction.channel.id)
         if not ticket:

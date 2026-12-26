@@ -18,56 +18,14 @@ class Analytics(commands.Cog):
         self.config_manager = ConfigManager("config.json")
         self.config = self.config_manager.load_config().get("analytics", {})
 
-        self.command_configs = {
-            "activity": {
-                "enabled": True,
-                "required_roles": ["@everyone"],
-                "permissions": []
-            },
-            "leaderboard": {
-                "enabled": True,
-                "required_roles": ["@everyone"],
-                "permissions": []
-            }
-        }
 
-        self.update_configs()
 
     async def cog_unload(self):
         if getattr(self.bot, "_dashboard_event_journal", None) is self.db:
             self.bot._dashboard_event_journal = None
         await self.db.close()
 
-    def update_configs(self):
 
-        if "commands" in self.config:
-
-            for cmd, cfg in self.config["commands"].items():
-
-                if cmd in self.command_configs:
-
-                    self.command_configs[cmd].update(cfg)
-
-    async def check_command_permissions(self, interaction, command_name):
-
-        if command_name not in self.command_configs:
-            return False
-
-        cfg = self.command_configs[command_name]
-
-        if not cfg.get("enabled", True):
-            return False
-
-        required_roles = cfg.get("required_roles", [])
-
-        if required_roles and "@everyone" not in required_roles:
-
-            user_roles = [str(role.id) for role in interaction.user.roles]
-
-            if not any(r in user_roles for r in required_roles):
-                return False
-
-        return True
 
     # ---------------------
     # MESSAGE TRACKING

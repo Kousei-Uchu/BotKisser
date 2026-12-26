@@ -10,6 +10,8 @@ from utils.db_handlers.sticky_db import StickyDB
 # COG LAYER
 # ------------------------
 class Sticky(commands.Cog):
+    sticky_grp = app_commands.Group(name="sticky", description="Sticky messages", guild_only=True, default_permissions=discord.Permissions(manage_messages=True))
+
     def __init__(self, bot):
         self.bot = bot
         self.config = ConfigManager('config.json').load_config().get('sticky', {})
@@ -20,11 +22,6 @@ class Sticky(commands.Cog):
         self.update_versions = {}       # channel_id -> int
         self.in_progress = set()        # channel_ids currently mid delete/send — do not cancel
 
-        self.command_configs = {
-            'stick': {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['manage_messages']},
-            'unstick': {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['manage_messages']},
-            'editstick': {'enabled': True, 'required_roles': ['@everyone'], 'permissions': ['manage_messages']},
-        }
 
         self.sticky_ready_task.start()
 
@@ -106,23 +103,9 @@ class Sticky(commands.Cog):
     # ------------------------
     # COMMANDS
     # ------------------------
-    async def check_command_permissions(self, interaction, name):
-        cfg = self.command_configs.get(name, {})
-        if not cfg.get('enabled', True):
-            return False
-        if any(not getattr(interaction.user.guild_permissions, perm, False) for perm in cfg.get('permissions', [])):
-            return False
-        req_roles = cfg.get('required_roles', [])
-        if req_roles and '@everyone' not in req_roles:
-            user_roles = {str(r.id) for r in interaction.user.roles}
-            if not set(req_roles) & user_roles:
-                return False
-        return True
 
-    @app_commands.command(name="stick", description="Stick a message to the channel")
+    @sticky_grp.command(name="set", description="Stick a message to the channel")
     async def stick(self, interaction: discord.Interaction, message: str):
-        if not await self.check_command_permissions(interaction, "stick"):
-            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
 
         cid = str(interaction.channel.id)
         self._invalidate(cid)
@@ -135,10 +118,8 @@ class Sticky(commands.Cog):
         await interaction.response.send_message("📌 Message stuck to channel!", ephemeral=True)
         await interaction.delete_original_response()
 
-    @app_commands.command(name="unstick", description="Remove sticky message from this channel")
+    @sticky_grp.command(name="remove", description="Remove sticky message from this channel")
     async def unstick(self, interaction: discord.Interaction):
-        if not await self.check_command_permissions(interaction, "unstick"):
-            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
 
         cid = str(interaction.channel.id)
         sticky = self.db.get(cid)
@@ -158,10 +139,8 @@ class Sticky(commands.Cog):
 
         await interaction.response.send_message("🗑️ Sticky message removed.", ephemeral=True)
 
-    @app_commands.command(name="editstick", description="Edit the sticky message in this channel")
+    @sticky_grp.command(name="edit", description="Edit the sticky message in this channel")
     async def edit_stick(self, interaction: discord.Interaction, new_message: str):
-        if not await self.check_command_permissions(interaction, "stick"):
-            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
 
         cid = str(interaction.channel.id)
         sticky = self.db.get(cid)

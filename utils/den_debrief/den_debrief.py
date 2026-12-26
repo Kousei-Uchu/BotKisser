@@ -2488,7 +2488,7 @@ async def run_for_guild(guild, args, *, strings_ready=False, offload_render=Fals
             gem = [(f":{e.name}:", e.id, e.animated) for e in guild.emojis]
             await asyncio.to_thread(fetch_assets, db, args.out, args, gem)
             print(f"Crawl finished in {time.time() - t0:.0f}s.", flush=True)
-        if review_hook is not None:  # e.g. the /debrief_render review:true walkthrough in Discord
+        if review_hook is not None:  # e.g. the /debrief-admin render review:true walkthrough in Discord
             if await review_hook(db, args) is False:
                 return False
         if offload_render:

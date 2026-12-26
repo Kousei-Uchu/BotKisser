@@ -29,6 +29,10 @@ logger = logging.getLogger(__name__)
 
 
 class Fun(commands.Cog):
+    fun_grp = app_commands.Group(name="fun", description="Games and jokes", guild_only=True)
+    pic_grp = app_commands.Group(name="pic", description="Animal pictures", guild_only=True)
+    mc_grp = app_commands.Group(name="mc", description="Minecraft server", guild_only=True)
+
     def __init__(self, bot):
         self.bot = bot
         self.config = ConfigManager('config.json').load_config().get('fun', {})
@@ -40,18 +44,7 @@ class Fun(commands.Cog):
         # instance-level flag to prevent concurrent start_mc runs
         self.mc_start_in_progress = False
 
-        self.command_configs = {
-            'roll':        {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-            'flip':        {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-            'rps':         {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-            'dadjoke':     {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-            'cat':         {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-            'dog':         {'enabled': True, 'required_roles': ['@everyone'], 'permissions': []},
-        }
 
-        for name, cfg in self.config.get('commands', {}).items():
-            if name in self.command_configs:
-                self.command_configs[name].update(cfg)
 
     _XVFB_DISPLAY = ":99"
     _XVFB_RESOLUTION = "1280x800x24"
@@ -310,19 +303,6 @@ class Fun(commands.Cog):
             logger.info("Chromium + virtual display closed.")
             self.mc_start_in_progress = False
 
-    async def check_command_permissions(self, interaction: discord.Interaction, command_name: str):
-        cfg = self.command_configs.get(command_name, {})
-        if not cfg.get('enabled', True):
-            return False
-        for perm in cfg.get('permissions', []):
-            if not getattr(interaction.user.guild_permissions, perm, False):
-                return False
-        req = cfg.get('required_roles', [])
-        if req and '@everyone' not in req:
-            user_roles = [str(role.id) for role in interaction.user.roles]
-            if not any(role in user_roles for role in req):
-                return False
-        return True
 
     @app_commands.command(name="heart", description="Unit Heart")
     async def heart(self, interaction: discord.Interaction, memorycode: str):
@@ -331,10 +311,8 @@ class Fun(commands.Cog):
         else:
             await interaction.response.send_message("X")
 
-    @app_commands.command(name="roll", description="Roll a dice. Format: NdM (e.g., 2d6)")
+    @fun_grp.command(name="roll", description="Roll a dice. Format: NdM (e.g., 2d6)")
     async def roll(self, interaction: discord.Interaction, dice: str = "d20"):
-        if not await self.check_command_permissions(interaction, 'roll'):
-            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
         try:
             if 'd' not in dice.lower():
                 raise ValueError("Missing 'd' in dice format.")
@@ -352,17 +330,13 @@ class Fun(commands.Cog):
         except Exception:
             await interaction.response.send_message("Invalid format! Use NdM, e.g. 2d6.", ephemeral=True)
 
-    @app_commands.command(name="flip", description="Flip a coin.")
+    @fun_grp.command(name="flip", description="Flip a coin.")
     async def flip(self, interaction: discord.Interaction):
-        if not await self.check_command_permissions(interaction, 'flip'):
-            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
         await interaction.response.send_message(f"🪙 {random.choice(['Heads', 'Tails'])}!")
 
-    @app_commands.command(name="rps", description="Play Rock, Paper, Scissors.")
+    @fun_grp.command(name="rps", description="Play Rock, Paper, Scissors.")
     @app_commands.describe(choice="Choose rock, paper, or scissors")
     async def rps(self, interaction: discord.Interaction, choice: str):
-        if not await self.check_command_permissions(interaction, 'rps'):
-            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
         choice = choice.lower()
         if choice not in ["rock", "paper", "scissors"]:
             return await interaction.response.send_message("Choose rock, paper, or scissors!", ephemeral=True)
@@ -377,10 +351,8 @@ class Fun(commands.Cog):
             res = "I win!"
         await interaction.response.send_message(f"You: {choice.title()}\nMe: {bot_choice.title()}\n**{res}**")
 
-    @app_commands.command(name="pokemon", description="Play Who\'s That Pokémon?")
+    @fun_grp.command(name="pokemon", description="Play Who\'s That Pokémon?")
     async def pokemon(self, interaction: discord.Interaction):
-        if not await self.check_command_permissions(interaction, 'pokemon'):
-            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
         await interaction.response.defer()
         try:
             import io, random as _random
@@ -461,10 +433,8 @@ class Fun(commands.Cog):
         except Exception:
             await interaction.followup.send("Could not start the Pokémon game right now.", ephemeral=True)
 
-    @app_commands.command(name="dadjoke", description="Tell a dad joke.")
+    @fun_grp.command(name="dadjoke", description="Tell a dad joke.")
     async def dadjoke(self, interaction: discord.Interaction):
-        if not await self.check_command_permissions(interaction, 'dadjoke'):
-            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
         try:
             r = requests.get("https://icanhazdadjoke.com/", headers={"Accept": "application/json"})
             r.raise_for_status()
@@ -473,10 +443,8 @@ class Fun(commands.Cog):
         except Exception:
             await interaction.response.send_message("Could not fetch a joke.", ephemeral=True)
 
-    @app_commands.command(name="cat", description="Get a random cat picture.")
+    @pic_grp.command(name="cat", description="Get a random cat picture.")
     async def cat(self, interaction: discord.Interaction):
-        if not await self.check_command_permissions(interaction, 'cat'):
-            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
         try:
             r = requests.get("https://api.thecatapi.com/v1/images/search")
             r.raise_for_status()
@@ -485,10 +453,8 @@ class Fun(commands.Cog):
         except Exception:
             await interaction.response.send_message("Could not fetch cat pic.", ephemeral=True)
 
-    @app_commands.command(name="dog", description="Get a random dog picture.")
+    @pic_grp.command(name="dog", description="Get a random dog picture.")
     async def dog(self, interaction: discord.Interaction):
-        if not await self.check_command_permissions(interaction, 'dog'):
-            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
         try:
             r = requests.get("https://dog.ceo/api/breeds/image/random")
             r.raise_for_status()
@@ -497,10 +463,8 @@ class Fun(commands.Cog):
         except Exception:
             await interaction.response.send_message("Could not fetch dog pic.", ephemeral=True)
 
-    @app_commands.command(name="fox", description="Get a random fox picture.")
+    @pic_grp.command(name="fox", description="Get a random fox picture.")
     async def fox(self, interaction: discord.Interaction):
-        if not await self.check_command_permissions(interaction, 'fox'):
-            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
         try:
             r = requests.get("https://randomfox.ca/floof/")
             r.raise_for_status()
@@ -509,10 +473,8 @@ class Fun(commands.Cog):
         except Exception:
             await interaction.response.send_message("Could not fetch fox pic.", ephemeral=True)
 
-    @app_commands.command(name="mc_start", description="Start the Season 3 Minecraft Server")
+    @mc_grp.command(name="start", description="Start the Season 3 Minecraft Server")
     async def mc_start(self, interaction: discord.Interaction):
-        if not await self.check_command_permissions(interaction, 'mc_start'):
-            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
 
         if self.mc_start_in_progress:
             return await interaction.response.send_message(
@@ -541,10 +503,8 @@ class Fun(commands.Cog):
             await interaction.followup.send("Error starting Minecraft server.", ephemeral=True)
 
 
-    @app_commands.command(name="mc_setup", description="Setup instructions for joining the Minecraft server.")
+    @mc_grp.command(name="setup", description="Setup instructions for joining the Minecraft server.")
     async def mc_setup(self, interaction: discord.Interaction):
-        if not await self.check_command_permissions(interaction, 'mc_setup'):
-            return await interaction.response.send_message("❌ You don't have permission!", ephemeral=True)
 
         await PagedEmbed.send(
             interaction,

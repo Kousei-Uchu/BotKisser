@@ -6,6 +6,8 @@ from utils.config_manager import ConfigManager
 import random
 
 class Leveling(commands.Cog):
+    admin_grp = app_commands.Group(name="level-admin", description="Manage member levels and XP", guild_only=True, default_permissions=discord.Permissions(manage_guild=True))
+
     def __init__(self, bot):
         self.bot = bot
         self.db = LevelingDB()
@@ -14,20 +16,6 @@ class Leveling(commands.Cog):
     # -------------------------
     # Permission check helper
     # -------------------------
-    def has_permission(self, interaction: discord.Interaction, command: str) -> bool:
-        cfg = self.config.get("commands", {}).get(command, {})
-        if not cfg.get("enabled", True):
-            return False
-        required_roles = set(cfg.get("required_roles", []))
-        required_perms = cfg.get("permissions", [])
-
-        if required_roles and "@everyone" not in required_roles:
-            user_roles = {str(r.id) for r in interaction.user.roles} | {r.name for r in interaction.user.roles}
-            if not user_roles & required_roles:
-                return False
-
-        perms = interaction.channel.permissions_for(interaction.user)
-        return all(getattr(perms, p, False) for p in required_perms)
 
     # -------------------------
     # Level calculation
@@ -105,8 +93,6 @@ class Leveling(commands.Cog):
     # -------------------------
     @app_commands.command(name="level", description="Check the level and XP of a user.")
     async def level(self, interaction: discord.Interaction, member: discord.Member = None):
-        if not self.has_permission(interaction, "level"):
-            return await interaction.response.send_message("You do not have permission.", ephemeral=True)
 
         member = member or interaction.user
         data = await self.db.get_user(interaction.guild.id, member.id)
@@ -128,8 +114,6 @@ class Leveling(commands.Cog):
 
     @app_commands.command(name="leaderboard", description="Check the server's leaderboard.")
     async def leaderboard(self, interaction: discord.Interaction):
-        if not self.has_permission(interaction, "level"):
-            return await interaction.response.send_message("You do not have permission.", ephemeral=True)
 
         top = await self.db.get_leaderboard(interaction.guild.id, limit=10)
         if not top:
@@ -159,44 +143,34 @@ class Leveling(commands.Cog):
     # -------------------------
     # Admin Commands
     # -------------------------
-    @app_commands.command(name="setlevel", description="Set a user's level.")
+    @admin_grp.command(name="set", description="Set a user's level.")
     async def setlevel(self, interaction: discord.Interaction, member: discord.Member, level: int):
-        if not self.has_permission(interaction, "setlevel"):
-            return await interaction.response.send_message("You do not have permission.", ephemeral=True)
         if level < 1:
             return await interaction.response.send_message("Level must be at least 1.", ephemeral=True)
 
         await self.db.set_user(interaction.guild.id, member.id, xp=0, level=level)
         await interaction.response.send_message(f"Set {member.mention}'s level to {level}.")
 
-    @app_commands.command(name="addxp", description="Add XP to a user.")
+    @admin_grp.command(name="add-xp", description="Add XP to a user.")
     async def addxp(self, interaction: discord.Interaction, member: discord.Member, amount: int):
-        if not self.has_permission(interaction, "addxp"):
-            return await interaction.response.send_message("You do not have permission.", ephemeral=True)
         await self.update_user_level(member.id, interaction.guild.id, amount)
         await interaction.response.send_message(f"Gave {amount} XP to {member.mention}.")
 
-    @app_commands.command(name="removexp", description="Remove XP from a user.")
+    @admin_grp.command(name="remove-xp", description="Remove XP from a user.")
     async def removexp(self, interaction: discord.Interaction, member: discord.Member, amount: int):
-        if not self.has_permission(interaction, "removexp"):
-            return await interaction.response.send_message("You do not have permission.", ephemeral=True)
         await self.update_user_level(member.id, interaction.guild.id, -amount)
         await interaction.response.send_message(f"Removed {amount} XP from {member.mention}.")
 
-    @app_commands.command(name="grantlevel", description="Grant levels to a user.")
+    @admin_grp.command(name="grant", description="Grant levels to a user.")
     async def grantlevel(self, interaction: discord.Interaction, member: discord.Member, amount: int):
-        if not self.has_permission(interaction, "grantlevel"):
-            return await interaction.response.send_message("You do not have permission.", ephemeral=True)
         data = await self.db.get_user(interaction.guild.id, member.id)
         level = data['level'] if data else 1
         new_level = level + amount
         await self.db.set_user(interaction.guild.id, member.id, xp=0, level=new_level)
         await interaction.response.send_message(f"Granted {amount} levels to {member.mention}.")
 
-    @app_commands.command(name="revokelevel", description="Revoke levels from a user.")
+    @admin_grp.command(name="revoke", description="Revoke levels from a user.")
     async def revokelevel(self, interaction: discord.Interaction, member: discord.Member, amount: int):
-        if not self.has_permission(interaction, "revokelevel"):
-            return await interaction.response.send_message("You do not have permission.", ephemeral=True)
         data = await self.db.get_user(interaction.guild.id, member.id)
         if not data:
             return await interaction.response.send_message("User data not found.", ephemeral=True)

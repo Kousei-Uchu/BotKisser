@@ -187,7 +187,7 @@ REPORT_TYPES = [
         "evidence_label": "Screenshots / links (optional)",
         "evidence_placeholder": "Message links, screenshot description, error text",
         "extra_label": "Command / page (optional)",
-        "extra_placeholder": "e.g. /rules enforce or dashboard Rules tab",
+        "extra_placeholder": "e.g. /enforce or dashboard Rules tab",
     },
     {
         "value": "server_issue",
@@ -489,7 +489,7 @@ class RulesCog(commands.Cog):
                 embed.add_field(name="Enforcement (by severity)", value="\n".join(lines), inline=False)
             else:
                 embed.add_field(name="Enforcement", value=_action_summary(found["enforcement"]["action"]), inline=False)
-        embed.set_footer(text="Use /rules enforce to apply this rule (staff permissions required).")
+        embed.set_footer(text="Use /enforce to apply this rule (staff permissions required).")
         await interaction.response.send_message(embed=embed, ephemeral=ephemeral)
 
     @rules_show.autocomplete("rule")
@@ -505,7 +505,9 @@ class RulesCog(commands.Cog):
                 break
         return matches
 
-    @rules.command(name="enforce", description="Enforce a server rule against a member (with confirmation).")
+    @app_commands.default_permissions(moderate_members=True)
+    @app_commands.guild_only()
+    @app_commands.command(name="enforce", description="Enforce a server rule against a member (with confirmation).")
     @app_commands.describe(
         user="Member the rule applies to",
         rule="Rule number, ID, or title",
