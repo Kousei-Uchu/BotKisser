@@ -98,6 +98,16 @@ def _rule_matches(rule: dict[str, Any], query: str) -> bool:
     return q in title or q in rule["id"].lower()
 
 
+REPORT_TYPES = [
+    ("Rule violation", "rule_violation"),
+    ("Member issue", "member_issue"),
+    ("Botkisser issue", "bot_issue"),
+    ("Server / channel issue", "server_issue"),
+    ("Safety concern", "safety_concern"),
+    ("Other", "other"),
+]
+
+
 class RulesCog(commands.Cog):
     """Server rules lookup and enforcement commands."""
 
@@ -426,6 +436,75 @@ class RulesCog(commands.Cog):
     async def enforce_rule_autocomplete(self, interaction: discord.Interaction, current: str):
         return await self.rule_autocomplete(interaction, current)
 
+    # ---- reporting ----
+    async def _submit_report(self, interaction: discord.Interaction, *, report_type: str, subject: str, details: str, evidence: str) -> bool:
+        config = self._load_config()
+        # choose staff channel: reporting.report_channel_id -> moderation.mod_log_channel_id
+        channel_id = None
+        for candidate in (
+            (config.get("reporting") or {}).get("channel_id") if isinstance(config.get("reporting"), dict) else None,
+            (config.get("reporting") or {}).get("report_channel_id") if isinstance(config.get("reporting"), dict) else None,
+            (config.get("moderation") or {}).get("mod_log_channel_id") if isinstance(config.get("moderation"), dict) else None,
+        ):
+            try:
+                if candidate:
+                    channel_id = int(candidate)
+                    break
+            except (TypeError, ValueError):
+                continue
+        if not channel_id:
+            return False
+        channel = self.bot.get_channel(channel_id)
+        if channel is None:
+            try:
+                channel = await self.bot.fetch_channel(channel_id)
+            except Exception:
+                return False
+        embed = discord.Embed(title="New report", color=discord.Color.blurple(), timestamp=discord.utils.utcnow())
+        embed.add_field(name="Report type", value=report_type, inline=True)
+        embed.add_field(name="Reporter", value=f"{interaction.user.mention} (`{interaction.user.id}`)", inline=True)
+        embed.add_field(name="Subject", value=subject[:1024], inline=False)
+        embed.add_field(name="Details", value=details[:1024], inline=False)
+        if evidence and evidence.strip():
+            embed.add_field(name="Evidence / links", value=evidence[:1024], inline=False)
+        embed.set_footer(text="Submitted via /report")
+        try:
+            await channel.send(embed=embed)
+            return True
+        except Exception:
+            log.exception("Failed to send report")
+            return False
+
+    @app_commands.command(name="report", description="Report an issue to staff privately.")
+    @app_commands.describe(report_type="Optional report type to preselect", details="Optional short summary")
+    @app_commands.rename(report_type="type")
+    @app_commands.choices(report_type=[app_commands.Choice(name=label, value=value) for label, value in REPORT_TYPES])
+    async def report(self, interaction: discord.Interaction, report_type: app_commands.Choice[str] | None = None, details: str | None = None):
+        # If type provided, open modal directly in DM-like ephemeral flow; otherwise send DM embed flow.
+        if report_type is not None:
+            modal = ReportModal(self, report_type.name)
+            if details:
+                modal.details.default = details[:1500]
+            return await interaction.response.send_modal(modal)
+
+        embed = discord.Embed(
+            title="Make a report",
+            description=(
+                "Use this private flow to report an issue to staff.\n\n"
+                "Choose a report type, fill in the details, then confirm to send it.\n"
+                "You can report rule violations, member issues, Botkisser issues, server/channel issues, safety concerns, and more."
+            ),
+            color=discord.Color.blurple(),
+        )
+        embed.set_footer(text="Your report will be sent to staff.")
+        # Prefer DM flow as requested
+        dm_ok = await _maybe_send_dm(interaction.user, embed=embed, view=ReportTypeView(self))
+        if dm_ok:
+            await interaction.response.send_message("Check your DMs to complete your report.", ephemeral=True)
+        else:
+            # fallback to ephemeral in-channel flow
+            await interaction.response.send_message("I couldn't DM you, so here's the report flow here (only you can see it).", embed=embed, view=ReportTypeView(self), ephemeral=True)
+
 
 class ConfirmEnforcementView(discord.ui.View):
     def __init__(self, cog: RulesCog, *, target: discord.Member, rule: dict[str, Any], severity: str | None, action: dict[str, Any], reason: str, moderator: discord.Member):
@@ -639,16 +718,6 @@ class EnforcementFlowView(discord.ui.View):
 
 # ---------------- Report command ----------------
 
-REPORT_TYPES = [
-    ("Rule violation", "rule_violation"),
-    ("Member issue", "member_issue"),
-    ("Botkisser issue", "bot_issue"),
-    ("Server / channel issue", "server_issue"),
-    ("Safety concern", "safety_concern"),
-    ("Other", "other"),
-]
-
-
 class ReportModal(discord.ui.Modal):
     subject = discord.ui.TextInput(label="Subject / who or what is this about?", required=True, max_length=150)
     details = discord.ui.TextInput(label="Details", style=discord.TextStyle.paragraph, required=True, max_length=1500, placeholder="What happened? Include context, message links, and any important details.")
@@ -738,78 +807,6 @@ async def _maybe_send_dm(user: discord.abc.User, *, embed: discord.Embed, view: 
         return True
     except Exception:
         return False
-
-
-
-
-    # ---- reporting ----
-    async def _submit_report(self, interaction: discord.Interaction, *, report_type: str, subject: str, details: str, evidence: str) -> bool:
-        config = self._load_config()
-        # choose staff channel: reporting.report_channel_id -> moderation.mod_log_channel_id
-        channel_id = None
-        for candidate in (
-            (config.get("reporting") or {}).get("channel_id") if isinstance(config.get("reporting"), dict) else None,
-            (config.get("reporting") or {}).get("report_channel_id") if isinstance(config.get("reporting"), dict) else None,
-            (config.get("moderation") or {}).get("mod_log_channel_id") if isinstance(config.get("moderation"), dict) else None,
-        ):
-            try:
-                if candidate:
-                    channel_id = int(candidate)
-                    break
-            except (TypeError, ValueError):
-                continue
-        if not channel_id or not interaction.guild:
-            return False
-        channel = interaction.guild.get_channel(channel_id)
-        if channel is None:
-            try:
-                channel = await interaction.guild.fetch_channel(channel_id)
-            except Exception:
-                return False
-        embed = discord.Embed(title="New report", color=discord.Color.blurple(), timestamp=discord.utils.utcnow())
-        embed.add_field(name="Report type", value=report_type, inline=True)
-        embed.add_field(name="Reporter", value=f"{interaction.user.mention} (`{interaction.user.id}`)", inline=True)
-        embed.add_field(name="Subject", value=subject[:1024], inline=False)
-        embed.add_field(name="Details", value=details[:1024], inline=False)
-        if evidence and evidence.strip():
-            embed.add_field(name="Evidence / links", value=evidence[:1024], inline=False)
-        embed.set_footer(text="Submitted via /report")
-        try:
-            await channel.send(embed=embed)
-            return True
-        except Exception:
-            log.exception("Failed to send report")
-            return False
-
-    @app_commands.command(name="report", description="Report an issue to staff privately.")
-    @app_commands.describe(report_type="Optional report type to preselect", details="Optional short summary")
-    @app_commands.rename(report_type="type")
-    @app_commands.choices(report_type=[app_commands.Choice(name=label, value=value) for label, value in REPORT_TYPES])
-    async def report(self, interaction: discord.Interaction, report_type: app_commands.Choice[str] | None = None, details: str | None = None):
-        # If type provided, open modal directly in DM-like ephemeral flow; otherwise send DM embed flow.
-        if report_type is not None:
-            modal = ReportModal(self, report_type.name)
-            if details:
-                modal.details.default = details[:1500]
-            return await interaction.response.send_modal(modal)
-
-        embed = discord.Embed(
-            title="Make a report",
-            description=(
-                "Use this private flow to report an issue to staff.\n\n"
-                "Choose a report type, fill in the details, then confirm to send it.\n"
-                "You can report rule violations, member issues, Botkisser issues, server/channel issues, safety concerns, and more."
-            ),
-            color=discord.Color.blurple(),
-        )
-        embed.set_footer(text="Your report will be sent to staff.")
-        # Prefer DM flow as requested
-        dm_ok = await _maybe_send_dm(interaction.user, embed=embed, view=ReportTypeView(self))
-        if dm_ok:
-            await interaction.response.send_message("Check your DMs to complete your report.", ephemeral=True)
-        else:
-            # fallback to ephemeral in-channel flow
-            await interaction.response.send_message("I couldn't DM you, so here's the report flow here (only you can see it).", embed=embed, view=ReportTypeView(self), ephemeral=True)
 
 
 async def setup(bot: commands.Bot):
