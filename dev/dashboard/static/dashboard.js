@@ -14,6 +14,7 @@
     debrief: ["Debrief progress", "See how far each member has read the server and personal stories."],
     reactionroles: ["Reaction roles", "Manage reaction role bindings."],
     moderation: ["Moderation", "Review cases and keep the server safe."],
+    rules: ["Rules & enforcement", "Define server rules and the actions staff should take."],
     tickets: ["Tickets", "Keep support conversations moving."],
     stickies: ["Sticky messages", "Manage messages that stay visible in active channels."],
     fireboard: ["Fireboard", "Review highlighted messages and contributor rankings."],
@@ -49,6 +50,8 @@
     fireboardEntries: [],
     stickies: [],
     commands: [],
+    rules: { enabled: true, rules: [] },
+    rulesDirty: false,
     commandPerms: [],
     commandPermLevels: ["Public","Helper","Mod","Admin","Aspen Only","Hidden"],
     commandPermMappings: {aspen_user_ids:[],admin_role_ids:[],mod_role_ids:[],helper_role_ids:[]},
@@ -353,6 +356,9 @@
     if (activePage === "config" && page !== "config" && document.getElementById("config-state").classList.contains("dirty")) {
       if (!window.confirm("Leave settings without saving your changes?")) return;
     }
+    if (activePage === "rules" && page !== "rules" && state.rulesDirty) {
+      if (!window.confirm("Leave rules without saving your changes?")) return;
+    }
     document.querySelectorAll(".page").forEach((section) => section.classList.toggle("active", section.id === `page-${page}`));
     document.querySelectorAll(".nav-link[data-page]").forEach((button) => button.classList.toggle("active", button.dataset.page === page));
     document.getElementById("page-title").textContent = pageTitles[page][0];
@@ -374,6 +380,7 @@
     debrief: loadDebriefProgress,
     reactionroles: loadReactionRoles,
     moderation: loadModeration,
+    rules: loadRules,
     tickets: loadTickets,
     stickies: loadStickies,
     fireboard: loadFireboard,
@@ -1693,6 +1700,264 @@
     }).join("");
   }
 
+
+
+  const RULE_ACTION_TYPES = [
+    { value: "none", label: "No action" },
+    { value: "warn", label: "Warn" },
+    { value: "timeout", label: "Timeout" },
+    { value: "kick", label: "Kick" },
+    { value: "ban", label: "Ban" },
+  ];
+  const RULE_SEVERITIES = [
+    { key: "mild", label: "Mild", hint: "Minor / first-time violation" },
+    { key: "moderate", label: "Moderate", hint: "Repeated or clearer violation" },
+    { key: "high", label: "High", hint: "Serious violation" },
+  ];
+
+  function defaultRuleAction(type = "warn") {
+    return { type, duration_minutes: type === "timeout" ? 60 : null };
+  }
+  function defaultRule(index = 0) {
+    const n = index + 1;
+    return { id: `rule-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, title: `Rule ${n}`, description: "", enforcement: { mode: "single", action: defaultRuleAction("warn"), mild: defaultRuleAction("warn"), moderate: defaultRuleAction("timeout"), high: defaultRuleAction("ban") } };
+  }
+  function normalizeRuleAction(action) {
+    const type = RULE_ACTION_TYPES.some((item) => item.value === action?.type) ? action.type : "none";
+    const duration = type === "timeout" ? Math.max(1, Number(action?.duration_minutes) || 60) : null;
+    return { type, duration_minutes: duration };
+  }
+  function normalizeRule(rule, index) {
+    const enforcement = rule?.enforcement && typeof rule.enforcement === "object" ? rule.enforcement : {};
+    const mode = enforcement.mode === "severity" ? "severity" : "single";
+    return {
+      id: String(rule?.id || `rule-${index + 1}`),
+      title: String(rule?.title || `Rule ${index + 1}`),
+      description: String(rule?.description || ""),
+      enforcement: {
+        mode,
+        action: normalizeRuleAction(enforcement.action || { type: "warn" }),
+        mild: normalizeRuleAction(enforcement.mild || { type: "warn" }),
+        moderate: normalizeRuleAction(enforcement.moderate || { type: "timeout", duration_minutes: 60 }),
+        high: normalizeRuleAction(enforcement.high || { type: "ban" }),
+      },
+    };
+  }
+  function ruleActionSummary(action) {
+    const normalized = normalizeRuleAction(action);
+    const label = RULE_ACTION_TYPES.find((item) => item.value === normalized.type)?.label || "No action";
+    if (normalized.type === "timeout") return `${label} (${normalized.duration_minutes} min)`;
+    return label;
+  }
+  function markRulesDirty() {
+    state.rulesDirty = true;
+    const status = document.getElementById("rules-status");
+    if (status) status.textContent = "Unsaved draft changes";
+    renderRulesVersionStatus();
+  }
+  function renderRulesVersionStatus() {
+    const published = document.getElementById("rules-version-published");
+    const draft = document.getElementById("rules-version-draft");
+    if (published) published.textContent = `v${Number(state.rules.version || 0)}${state.rules.published_at ? ` · ${formatDate(state.rules.published_at)}` : ""}`;
+    if (draft) {
+      if (state.rulesDirty) draft.textContent = "Unsaved draft changes";
+      else if (state.rules.has_unpublished_changes) draft.textContent = `Draft v${Number(state.rules.draft_version || 0)} (unpublished changes)`;
+      else draft.textContent = `Draft matches published${state.rules.draft_updated_at ? ` · ${formatDate(state.rules.draft_updated_at)}` : ""}`;
+    }
+  }
+  async function ensureRulesChannelOptions() {
+    const select = document.getElementById("rules-channel-select");
+    if (!select) return;
+    if (!state.configResources?.channels?.length) {
+      try {
+        const r = await api(`/api/config/resources?${guildQuery()}`);
+        state.configResources = { roles: r.roles || [], channels: r.channels || [] };
+      } catch {}
+    }
+    const channels = state.configResources.channels || [];
+    const current = String(state.rules.rules_channel_id || "");
+    select.innerHTML = `<option value="">Select a channel…</option>` + channels.map((c) => `<option value="${escapeHtml(c.id)}" ${String(c.id)===current?"selected":""}>#${escapeHtml(c.name)}</option>`).join("");
+    if (current && !channels.some((c) => String(c.id) === current)) {
+      const opt = document.createElement("option");
+      opt.value = current; opt.textContent = `Channel ${current}`; opt.selected = true; select.appendChild(opt);
+    }
+  }
+  function collectRulesFromDom() {
+    const cards = Array.from(document.querySelectorAll(".rule-card[data-rule-id]"));
+    const rules = cards.map((card, index) => {
+      const id = card.dataset.ruleId;
+      const title = card.querySelector("[data-field='title']").value.trim() || `Rule ${index + 1}`;
+      const description = card.querySelector("[data-field='description']").value.trim();
+      const mode = card.dataset.mode === "severity" ? "severity" : "single";
+      const readAction = (scope) => {
+        const type = card.querySelector(`[data-action-type='${scope}']`).value;
+        const durationInput = card.querySelector(`[data-action-duration='${scope}']`);
+        const duration = type === "timeout" ? Math.max(1, Number(durationInput?.value) || 60) : null;
+        return { type, duration_minutes: duration };
+      };
+      return { id, title, description, enforcement: { mode, action: readAction("action"), mild: readAction("mild"), moderate: readAction("moderate"), high: readAction("high") } };
+    });
+    return {
+      enabled: document.getElementById("rules-enabled").checked,
+      show_enforcement: Boolean(state.rules.show_enforcement),
+      review_channel_id: state.rules.review_channel_id || null,
+      rules_channel_id: document.getElementById("rules-channel-select")?.value || state.rules.rules_channel_id || null,
+      draft_rules: rules,
+    };
+  }
+  function renderRuleActionFields(rule, scope, label, hint) {
+    const action = normalizeRuleAction(rule.enforcement[scope] || {});
+    const options = RULE_ACTION_TYPES.map((item) => `<option value="${item.value}" ${action.type === item.value ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("");
+    const showDuration = action.type === "timeout";
+    const badge = scope === "mild" || scope === "moderate" || scope === "high" ? `<span class="severity-badge ${scope}">${escapeHtml(label)}</span>` : "";
+    const heading = label ? `<h4>${badge}${escapeHtml(label)}${hint ? ` <small class="muted">${escapeHtml(hint)}</small>` : ""}</h4>` : "";
+    return `
+      <div class="rule-action-block">
+        ${heading}
+        <div class="rule-action-row">
+          <label><span>Action</span><select data-action-type="${escapeHtml(scope)}">${options}</select></label>
+          <label ${showDuration ? "" : "hidden"}><span>Duration (minutes)</span><input data-action-duration="${escapeHtml(scope)}" type="number" min="1" max="40320" value="${escapeHtml(String(action.duration_minutes ?? 60))}" ${showDuration ? "" : "disabled"}></label>
+          <div class="rule-action-summary">${escapeHtml(ruleActionSummary(action))}</div>
+        </div>
+      </div>`;
+  }
+  function renderRules() {
+    const container = document.getElementById("rules-list");
+    const rules = (state.rules.rules || []).map(normalizeRule);
+    state.rules.rules = rules;
+    document.getElementById("rules-enabled").checked = Boolean(state.rules.enabled);
+    renderRulesVersionStatus();
+    if (!rules.length) {
+      container.innerHTML = `<div class="rule-empty">No draft rules yet. Add a rule, save draft, then publish when ready.</div>`;
+      return;
+    }
+    container.innerHTML = rules.map((rule, index) => {
+      const mode = rule.enforcement.mode === "severity" ? "severity" : "single";
+      const single = renderRuleActionFields(rule, "action", "Enforcement action", "Applied when this rule is broken.");
+      const severity = `<div class="rule-severity-grid">${renderRuleActionFields(rule, "mild", "Mild", RULE_SEVERITIES[0].hint)}${renderRuleActionFields(rule, "moderate", "Moderate", RULE_SEVERITIES[1].hint)}${renderRuleActionFields(rule, "high", "High", RULE_SEVERITIES[2].hint)}</div>`;
+      return `
+        <article class="rule-card" data-rule-id="${escapeHtml(rule.id)}" data-mode="${mode}">
+          <div class="rule-card-head">
+            <div class="rule-card-head-left">
+              <span class="rule-index">${index + 1}</span>
+              <div class="rule-title-wrap">
+                <label><span>Rule title</span><input class="rule-title-input" data-field="title" type="text" maxlength="120" value="${escapeHtml(rule.title)}" placeholder="Rule title"></label>
+                <label><span>Description / details</span><textarea class="rule-desc-input" data-field="description" maxlength="1000" placeholder="Describe the rule and any important context.">${escapeHtml(rule.description)}</textarea></label>
+              </div>
+            </div>
+            <div class="rule-card-actions">
+              <div class="rule-mode-toggle" aria-label="Enforcement mode">
+                <button type="button" data-rule-mode="single" class="${mode === "single" ? "active" : ""}">Single action</button>
+                <button type="button" data-rule-mode="severity" class="${mode === "severity" ? "active" : ""}">By severity</button>
+              </div>
+              <button type="button" class="button secondary rule-danger" data-rule-remove="${escapeHtml(rule.id)}">Remove</button>
+            </div>
+          </div>
+          <div class="rule-enforcement">
+            <div data-rule-single ${mode === "single" ? "" : "hidden"}>${single}</div>
+            <div data-rule-severity ${mode === "severity" ? "" : "hidden"}>${severity}</div>
+          </div>
+        </article>`;
+    }).join("");
+    const status = document.getElementById("rules-status");
+    if (status && !state.rulesDirty) status.textContent = `${rules.length} rule${rules.length === 1 ? "" : "s"} in draft`;
+  }
+  async function loadRules() {
+    const result = await api("/api/rules");
+    const mr = result.moderation_rules || {};
+    state.rules = {
+      enabled: Boolean(mr.enabled ?? true),
+      show_enforcement: Boolean(mr.show_enforcement),
+      review_channel_id: mr.review_channel_id || null,
+      rules_channel_id: mr.rules_channel_id || null,
+      version: Number(mr.version || 0),
+      draft_version: Number(mr.draft_version || 0),
+      published_at: mr.published_at || null,
+      draft_updated_at: mr.draft_updated_at || null,
+      has_unpublished_changes: Boolean(mr.has_unpublished_changes),
+      published_rules: Array.isArray(mr.rules) ? mr.rules.map(normalizeRule) : [],
+      rules: Array.isArray(mr.draft_rules) ? mr.draft_rules.map(normalizeRule) : [],
+    };
+    state.rulesDirty = false;
+    renderRules();
+    ensureRulesChannelOptions().catch(() => {});
+  }
+  async function saveRules() {
+    const status = document.getElementById("rules-status");
+    const button = document.getElementById("save-rules");
+    const payload = { moderation_rules: collectRulesFromDom() };
+    button.disabled = true;
+    status.textContent = "Saving draft...";
+    try {
+      const result = await api("/api/rules", { method: "PUT", body: JSON.stringify(payload) });
+      const mr = result.moderation_rules || {};
+      state.rules.enabled = Boolean(mr.enabled);
+      state.rules.show_enforcement = Boolean(mr.show_enforcement);
+      state.rules.review_channel_id = mr.review_channel_id || null;
+      state.rules.rules_channel_id = mr.rules_channel_id || null;
+      state.rules.version = Number(mr.version || 0);
+      state.rules.draft_version = Number(mr.draft_version || 0);
+      state.rules.published_at = mr.published_at || null;
+      state.rules.draft_updated_at = mr.draft_updated_at || null;
+      state.rules.has_unpublished_changes = Boolean(mr.has_unpublished_changes);
+      state.rules.published_rules = Array.isArray(mr.rules) ? mr.rules.map(normalizeRule) : [];
+      state.rules.rules = Array.isArray(mr.draft_rules) ? mr.draft_rules.map(normalizeRule) : [];
+      state.rulesDirty = false;
+      renderRules();
+      status.textContent = `Draft saved (${state.rules.rules.length} rule${state.rules.rules.length === 1 ? "" : "s"}).`;
+      showToast("Rules draft saved.");
+    } catch (error) {
+      status.textContent = error.message;
+      showToast(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+  async function publishRules() {
+    if (state.rulesDirty) {
+      await saveRules();
+      if (state.rulesDirty) return; // save failed
+    }
+    const status = document.getElementById("rules-status");
+    const button = document.getElementById("publish-rules");
+    const rulesChannel = document.getElementById("rules-channel-select")?.value || "";
+    if (!window.confirm("Publish the current draft as the live rules? This will update /rules and replace the old published rules message in the selected rules channel (if configured).")) return;
+    button.disabled = true;
+    status.textContent = "Publishing rules...";
+    try {
+      const result = await api("/api/rules/publish", { method: "POST", body: JSON.stringify({ guild_id: currentGuild(), rules_channel_id: rulesChannel || null }) });
+      const mr = result.moderation_rules || {};
+      state.rules.version = Number(mr.version || 0);
+      state.rules.draft_version = Number(mr.draft_version || 0);
+      state.rules.published_at = mr.published_at || null;
+      state.rules.draft_updated_at = mr.draft_updated_at || null;
+      state.rules.has_unpublished_changes = Boolean(mr.has_unpublished_changes);
+      state.rules.published_rules = Array.isArray(mr.rules) ? mr.rules.map(normalizeRule) : [];
+      state.rules.rules = Array.isArray(mr.draft_rules) ? mr.draft_rules.map(normalizeRule) : state.rules.rules;
+      state.rules.rules_channel_id = mr.rules_channel_id || rulesChannel || null;
+      state.rulesDirty = false;
+      renderRules();
+      status.textContent = `Published v${state.rules.version}.`;
+      showToast(`Rules published (v${state.rules.version}).`);
+    } catch (error) {
+      status.textContent = error.message;
+      showToast(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+  function addRule() {
+    const current = collectRulesFromDom();
+    state.rules.rules = current.draft_rules;
+    state.rules.enabled = current.enabled;
+    state.rules.rules_channel_id = current.rules_channel_id;
+    state.rules.rules.push(defaultRule(state.rules.rules.length));
+    state.rulesDirty = true;
+    renderRules();
+    markRulesDirty();
+    const cards = document.querySelectorAll(".rule-card");
+    cards[cards.length - 1]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
   async function loadConfig() {
     const status = document.getElementById("config-state");
     status.classList.remove("error", "dirty");
@@ -2093,6 +2358,63 @@
     copyToClipboard(visible.join("\n"), `${visible.length} visible log lines copied.`);
   });
 
+
+  document.getElementById("add-rule")?.addEventListener("click", addRule);
+  document.getElementById("add-rule-bottom")?.addEventListener("click", addRule);
+  document.getElementById("save-rules")?.addEventListener("click", () => saveRules().catch((error) => showToast(error.message, true)));
+  document.getElementById("publish-rules")?.addEventListener("click", () => publishRules().catch((error) => showToast(error.message, true)));
+  document.getElementById("rules-enabled")?.addEventListener("change", () => {
+    state.rules.enabled = document.getElementById("rules-enabled").checked;
+    markRulesDirty();
+  });
+  document.getElementById("rules-channel-select")?.addEventListener("change", () => {
+    state.rules.rules_channel_id = document.getElementById("rules-channel-select").value || null;
+    markRulesDirty();
+  });
+  document.getElementById("rules-list")?.addEventListener("click", (event) => {
+    const remove = event.target.closest("[data-rule-remove]");
+    if (remove) {
+      const current = collectRulesFromDom();
+      current.rules = current.rules.filter((rule) => rule.id !== remove.dataset.ruleRemove);
+      state.rules = current;
+      state.rulesDirty = true;
+      renderRules();
+      markRulesDirty();
+      return;
+    }
+    const modeBtn = event.target.closest("[data-rule-mode]");
+    if (modeBtn) {
+      const card = modeBtn.closest(".rule-card");
+      if (!card) return;
+      card.dataset.mode = modeBtn.dataset.ruleMode;
+      card.querySelectorAll("[data-rule-mode]").forEach((btn) => btn.classList.toggle("active", btn === modeBtn));
+      card.querySelector("[data-rule-single]").hidden = card.dataset.mode !== "single";
+      card.querySelector("[data-rule-severity]").hidden = card.dataset.mode !== "severity";
+      markRulesDirty();
+    }
+  });
+  document.getElementById("rules-list")?.addEventListener("input", (event) => {
+    if (event.target.matches("input, textarea, select")) markRulesDirty();
+  });
+  document.getElementById("rules-list")?.addEventListener("change", (event) => {
+    const typeSelect = event.target.closest("[data-action-type]");
+    if (typeSelect) {
+      const scope = typeSelect.dataset.actionType;
+      const card = typeSelect.closest(".rule-card");
+      const duration = card?.querySelector(`[data-action-duration='${scope}']`);
+      const wrap = duration?.closest("label");
+      const show = typeSelect.value === "timeout";
+      if (wrap) wrap.hidden = !show;
+      if (duration) {
+        duration.disabled = !show;
+        if (show && !duration.value) duration.value = "60";
+      }
+      // refresh summary
+      const summary = typeSelect.closest(".rule-action-row")?.querySelector(".rule-action-summary");
+      if (summary) summary.textContent = ruleActionSummary({ type: typeSelect.value, duration_minutes: Number(duration?.value) || 60 });
+    }
+    if (event.target.matches("input, textarea, select")) markRulesDirty();
+  });
   document.getElementById("config-sections").addEventListener("input", (event) => {
     if (event.target.matches("[data-config-path]")) markConfigDirty();
   });
