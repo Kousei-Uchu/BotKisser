@@ -732,11 +732,9 @@ kbd { padding: 2px 5px; border: 1px solid color-mix(in srgb, var(--surface) 25%,
 
 /* ---- Discord command permissions ---- */
 .permission-list { display: grid; gap: 8px; margin-top: 10px; }
-.permission-command { border: 1px solid var(--line); border-radius: 11px; background: var(--surface-soft); padding: 10px 12px; }
-.permission-command summary { display: flex; justify-content: space-between; gap: 12px; cursor: pointer; }
-.permission-rows { display: grid; gap: 8px; margin-top: 10px; }
-.permission-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) 100px auto; gap: 8px; }
-.permission-row input { padding: 8px 10px; }
-.permission-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.permission-command { display: grid; grid-template-columns: minmax(0, 1fr) auto 240px; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-soft); padding: 8px 12px; }
+.ladder-list { display: grid; gap: 8px; margin: 12px 0; padding-left: 24px; }
+.ladder-row > span { display: inline-block; min-width: 180px; margin-right: 8px; }
+.ladder-row button { margin: 0 4px 4px 0; }
 #discord-connect { text-decoration: none; }
-@media (max-width: 680px) { .permission-row { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 680px) { .permission-command { grid-template-columns: minmax(0, 1fr) auto; } .permission-command select { grid-column: 1 / -1; } }

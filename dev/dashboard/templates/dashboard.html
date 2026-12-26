@@ -48,6 +48,7 @@
         <button class="nav-link" data-page="debrief"><span class="nav-icon">▤</span>Debrief progress</button>
         <button class="nav-link" data-page="leveling"><span class="nav-icon">↑</span>Leveling</button>
         <button class="nav-link" data-page="commands"><span class="nav-icon">⌘</span>Commands & features</button>
+        <button class="nav-link" data-page="hierarchy"><span class="nav-icon">≣</span>Role hierarchy</button>
         <button class="nav-link" data-page="system"><span class="nav-icon">⚙</span>System actions</button>
         <button class="nav-link" data-page="config"><span class="nav-icon">⚙</span>Bot settings</button>
         <button class="nav-link" data-page="logs"><span class="nav-icon">≡</span>Runtime logs</button>
@@ -439,7 +440,7 @@
         </div>
         <section class="panel command-panel">
           <div class="panel-heading case-heading">
-            <div><h3>Command permissions</h3><p class="muted">The same settings as Server Settings, Integrations. Each command or group is set as a whole, and administrators can always use everything.</p></div>
+            <div><h3>Command permissions</h3><p class="muted">Choose the lowest role that can use each command or group. Administrators can always use everything.</p></div>
             <a id="discord-connect" class="button primary" href="/oauth/connect" hidden>Connect Discord</a>
           </div>
           <p id="discord-perm-status" class="form-feedback" role="status"></p>
@@ -451,6 +452,18 @@
           <div class="panel-heading"><div><p class="eyebrow">LIVE FROM DISCORD.PY</p><h3>Loaded bot commands</h3><p id="command-count" class="muted">Loading command directory…</p></div></div>
           <label class="search-control command-search"><span aria-hidden="true">⌕</span><input id="command-search" type="search" placeholder="Search command, cog or description…"></label>
           <div id="command-list" class="command-list"></div>
+        </section>
+      </section>
+
+      <section id="page-hierarchy" class="page">
+        <section class="panel">
+          <div class="panel-heading case-heading">
+            <div><h3>Role hierarchy</h3><p class="muted">Highest role first. “Mod or above” means Mod and every role listed over it. This doesn't change your role order in Discord.</p></div>
+            <button id="ladder-save" class="button primary" type="button" disabled>Save hierarchy</button>
+          </div>
+          <p id="ladder-status" class="form-feedback" role="status"></p>
+          <ol id="ladder-list" class="ladder-list"></ol>
+          <select id="ladder-add" class="filter-select" aria-label="Add a role to the hierarchy"></select>
         </section>
       </section>
 
