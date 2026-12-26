@@ -738,3 +738,9 @@ kbd { padding: 2px 5px; border: 1px solid color-mix(in srgb, var(--surface) 25%,
 .ladder-row button { margin: 0 4px 4px 0; }
 #discord-connect { text-decoration: none; }
 @media (max-width: 680px) { .permission-command { grid-template-columns: minmax(0, 1fr) auto; } .permission-command select { grid-column: 1 / -1; } }
+.permission-subcommands { grid-column: 1 / -1; display: grid; gap: 4px; margin: 0; padding: 6px 0 0 16px; border-top: 1px solid var(--line); list-style: none; font-size: 12.5px; }
+.permission-subcommands li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.permission-extra, .role-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; }
+.permission-extra { grid-column: 1 / -1; justify-content: space-between; }
+.role-chip { border: 1px solid var(--line); border-radius: 99px; background: transparent; color: var(--text); padding: 3px 10px; font-size: 12px; }
+#export-link { text-decoration: none; }
