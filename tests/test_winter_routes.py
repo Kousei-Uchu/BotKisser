@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("DISCORD_APP_ID", "1")
-os.environ.setdefault("CLIENT_SECRET", "test-secret")
+os.environ.setdefault("DISCORD_CLIENT_SECRET", "test-secret")
 sys.path.insert(0, str(ROOT / "tests"))
 import test_winter as tw                      # reuses the fake store
 cm = types.ModuleType("utils.config_manager")  # on Vercel the config manager is a stub too (see deploy.py)

@@ -248,7 +248,7 @@ class Arcade(commands.Cog):
         b = await req.json()
         async with aiohttp.ClientSession() as s:
             async with s.post("https://discord.com/api/oauth2/token", data={
-                    "client_id": self.bot.application_id, "client_secret": os.environ["CLIENT_SECRET"],
+                    "client_id": self.bot.application_id, "client_secret": os.environ["DISCORD_CLIENT_SECRET"],
                     "grant_type": "authorization_code", "code": b["code"]}) as r:
                 token = (await r.json()).get("access_token")
             async with s.get("https://discord.com/api/users/@me", headers={"Authorization": f"Bearer {token}"}) as r:
