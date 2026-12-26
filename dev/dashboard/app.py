@@ -341,7 +341,7 @@ def create_app(
 
     discord_permissions.register(app, lambda c: _run_discord(c), lambda: _require_bot(),
                                  lambda payload=None: _selected_guild_id(payload), DashboardError,
-                                 lambda *a: _audit(*a))
+                                 lambda *a: _audit(*a), data_path)
 
     @app.errorhandler(DashboardError)
     def handle_dashboard_error(error: DashboardError):
