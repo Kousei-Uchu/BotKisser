@@ -99,13 +99,137 @@ def _rule_matches(rule: dict[str, Any], query: str) -> bool:
 
 
 REPORT_TYPES = [
-    ("Rule violation", "rule_violation"),
-    ("Member issue", "member_issue"),
-    ("Botkisser issue", "bot_issue"),
-    ("Server / channel issue", "server_issue"),
-    ("Safety concern", "safety_concern"),
-    ("Other", "other"),
+    {
+        "value": "rule_violation",
+        "label": "Rule violation",
+        "description": "Report someone breaking a server rule (include rule/message link).",
+        "color": 0xED4245,
+        "anonymous": False,
+        "subject_label": "Who/what rule was broken?",
+        "subject_placeholder": "Member name/ID and which rule",
+        "details_label": "What happened?",
+        "details_placeholder": "Explain what happened. Include context and message links if possible.",
+        "evidence_label": "Message links / evidence (optional)",
+        "evidence_placeholder": "https://discord.com/channels/... or other evidence",
+        "extra_label": "Rule number/name (optional)",
+        "extra_placeholder": "e.g. Rule 2 / Be respectful",
+    },
+    {
+        "value": "member_issue",
+        "label": "Member issue",
+        "description": "Harassment, bullying, spam, DMs, or other member behaviour concerns.",
+        "color": 0xE67E22,
+        "anonymous": False,
+        "subject_label": "Who is this about?",
+        "subject_placeholder": "Member name/ID",
+        "details_label": "What happened?",
+        "details_placeholder": "Describe the behaviour, when it happened, and where.",
+        "evidence_label": "Message links / evidence (optional)",
+        "evidence_placeholder": "Links, screenshots description, IDs",
+        "extra_label": "Channel / context (optional)",
+        "extra_placeholder": "#channel or DM / other context",
+    },
+    {
+        "value": "safety_concern",
+        "label": "Safety concern",
+        "description": "Urgent safety issue (doxxing, threats, self-harm concern, minors safety).",
+        "color": 0xFF0000,
+        "anonymous": False,
+        "subject_label": "Who is at risk / involved?",
+        "subject_placeholder": "Member name/ID or 'unknown'",
+        "details_label": "What is the safety concern?",
+        "details_placeholder": "Share what happened and why it's urgent. If someone is in immediate danger, contact local emergency services too.",
+        "evidence_label": "Links / evidence (optional)",
+        "evidence_placeholder": "Message links, IDs, screenshots description",
+        "extra_label": "Is anyone in immediate danger? (optional)",
+        "extra_placeholder": "Yes/No + any urgent context",
+    },
+    {
+        "value": "anonymous_tip",
+        "label": "Anonymous tip",
+        "description": "Send a tip to staff anonymously (your identity is not shown to staff).",
+        "color": 0x5865F2,
+        "anonymous": True,
+        "subject_label": "What is this tip about?",
+        "subject_placeholder": "Short subject",
+        "details_label": "Tip details",
+        "details_placeholder": "Share as much useful detail as you can. Your name will not be attached to this report.",
+        "evidence_label": "Links / evidence (optional)",
+        "evidence_placeholder": "Message links, IDs, screenshots description",
+        "extra_label": "Where did this happen? (optional)",
+        "extra_placeholder": "#channel / DM / elsewhere",
+    },
+    {
+        "value": "appeal",
+        "label": "Appeal",
+        "description": "Appeal a warning, timeout, kick, ban, or other moderation action.",
+        "color": 0xF1C40F,
+        "anonymous": False,
+        "subject_label": "What action are you appealing?",
+        "subject_placeholder": "e.g. warn/timeout/ban + case ID if known",
+        "details_label": "Why should this be reviewed?",
+        "details_placeholder": "Explain your side clearly and respectfully. Include any relevant context.",
+        "evidence_label": "Evidence / context (optional)",
+        "evidence_placeholder": "Message links, screenshots description, timestamps",
+        "extra_label": "What outcome are you asking for? (optional)",
+        "extra_placeholder": "e.g. remove warning, reduce timeout, unban review",
+    },
+    {
+        "value": "bot_issue",
+        "label": "Botkisser issue",
+        "description": "Report a bot bug, wrong command behavior, or dashboard issue.",
+        "color": 0x95A5A6,
+        "anonymous": False,
+        "subject_label": "What went wrong?",
+        "subject_placeholder": "Command/feature and short summary",
+        "details_label": "Steps/details",
+        "details_placeholder": "What did you do? What happened? What did you expect?",
+        "evidence_label": "Screenshots / links (optional)",
+        "evidence_placeholder": "Message links, screenshot description, error text",
+        "extra_label": "Command / page (optional)",
+        "extra_placeholder": "e.g. /rules enforce or dashboard Rules tab",
+    },
+    {
+        "value": "server_issue",
+        "label": "Server / channel issue",
+        "description": "Broken permissions, channel problems, or server configuration issues.",
+        "color": 0x3498DB,
+        "anonymous": False,
+        "subject_label": "Where is the issue?",
+        "subject_placeholder": "Channel/category/feature",
+        "details_label": "What's wrong?",
+        "details_placeholder": "Describe the issue and what should be happening instead.",
+        "evidence_label": "Screenshots / links (optional)",
+        "evidence_placeholder": "Message links, screenshot description",
+        "extra_label": "How urgent is it? (optional)",
+        "extra_placeholder": "Low / Medium / High",
+    },
+    {
+        "value": "other",
+        "label": "Other",
+        "description": "Anything else you need to report to staff.",
+        "color": 0x99AAB5,
+        "anonymous": False,
+        "subject_label": "Subject",
+        "subject_placeholder": "Short summary",
+        "details_label": "Details",
+        "details_placeholder": "Share the details staff need to understand and help.",
+        "evidence_label": "Links / evidence (optional)",
+        "evidence_placeholder": "Message links, IDs, screenshot description",
+        "extra_label": "Extra context (optional)",
+        "extra_placeholder": "Anything else",
+    },
 ]
+
+REPORT_TYPES_BY_VALUE = {item["value"]: item for item in REPORT_TYPES}
+REPORT_TYPES_BY_LABEL = {item["label"]: item for item in REPORT_TYPES}
+
+
+def get_report_type(value_or_label: str | None) -> dict:
+    if not value_or_label:
+        return REPORT_TYPES[-1]
+    return REPORT_TYPES_BY_VALUE.get(value_or_label) or REPORT_TYPES_BY_LABEL.get(value_or_label) or REPORT_TYPES[-1]
+
 
 
 class RulesCog(commands.Cog):
@@ -355,7 +479,7 @@ class RulesCog(commands.Cog):
         if not found:
             return await interaction.response.send_message("I couldn't find that rule. Check the rule number/title.", ephemeral=True)
 
-        embed = discord.Embed(title=f"📜 {found['title']}", description=found["description"] or "No description provided.", color=discord.Color.green())
+        embed = discord.Embed(title=f"???? {found['title']}", description=found["description"] or "No description provided.", color=discord.Color.green())
         embed.add_field(name="Rule ID", value=found["id"], inline=True)
         # enforcement info hidden unless toggle enabled
         if rules_cfg["show_enforcement"]:
@@ -437,7 +561,23 @@ class RulesCog(commands.Cog):
         return await self.rule_autocomplete(interaction, current)
 
     # ---- reporting ----
-    async def _submit_report(self, interaction: discord.Interaction, *, report_type: str, subject: str, details: str, evidence: str) -> bool:
+    def _report_type_embed(self) -> discord.Embed:
+        embed = discord.Embed(
+            title="Make a report",
+            description=(
+                "Choose the report type that best matches your issue.\n\n"
+                "Your report will be sent to the staff team. "
+                "If you choose **Anonymous tip**, your identity will not be shown to staff."
+            ),
+            color=discord.Color.blurple(),
+        )
+        for item in REPORT_TYPES:
+            name = item["label"] + (" (anonymous)" if item.get("anonymous") else "")
+            embed.add_field(name=name, value=item["description"], inline=False)
+        embed.set_footer(text="Pick a type from the menu below.")
+        return embed
+
+    async def _submit_report(self, interaction: discord.Interaction, *, report_type: dict, subject: str, details: str, evidence: str, extra: str, anonymous: bool) -> bool:
         config = self._load_config()
         # choose staff channel: reporting.report_channel_id -> moderation.mod_log_channel_id
         channel_id = None
@@ -460,14 +600,23 @@ class RulesCog(commands.Cog):
                 channel = await self.bot.fetch_channel(channel_id)
             except Exception:
                 return False
-        embed = discord.Embed(title="New report", color=discord.Color.blurple(), timestamp=discord.utils.utcnow())
-        embed.add_field(name="Report type", value=report_type, inline=True)
-        embed.add_field(name="Reporter", value=f"{interaction.user.mention} (`{interaction.user.id}`)", inline=True)
-        embed.add_field(name="Subject", value=subject[:1024], inline=False)
-        embed.add_field(name="Details", value=details[:1024], inline=False)
+        embed = discord.Embed(
+            title="New report" + (" (anonymous tip)" if anonymous else ""),
+            color=discord.Color(report_type.get("color", 0x5865F2)),
+            timestamp=discord.utils.utcnow(),
+        )
+        embed.add_field(name="Report type", value=report_type["label"], inline=True)
+        if anonymous:
+            embed.add_field(name="Reporter", value="Anonymous (hidden)", inline=True)
+        else:
+            embed.add_field(name="Reporter", value=f"{interaction.user.mention} (`{interaction.user.id}`)", inline=True)
+        embed.add_field(name=report_type.get("subject_label", "Subject"), value=subject[:1024], inline=False)
+        embed.add_field(name=report_type.get("details_label", "Details"), value=details[:1024], inline=False)
         if evidence and evidence.strip():
-            embed.add_field(name="Evidence / links", value=evidence[:1024], inline=False)
-        embed.set_footer(text="Submitted via /report")
+            embed.add_field(name=report_type.get("evidence_label", "Evidence / links"), value=evidence[:1024], inline=False)
+        if extra and extra.strip():
+            embed.add_field(name=report_type.get("extra_label", "Extra context"), value=extra[:1024], inline=False)
+        embed.set_footer(text=("Submitted anonymously via /report" if anonymous else "Submitted via /report"))
         try:
             await channel.send(embed=embed)
             return True
@@ -478,25 +627,17 @@ class RulesCog(commands.Cog):
     @app_commands.command(name="report", description="Report an issue to staff privately.")
     @app_commands.describe(report_type="Optional report type to preselect", details="Optional short summary")
     @app_commands.rename(report_type="type")
-    @app_commands.choices(report_type=[app_commands.Choice(name=label, value=value) for label, value in REPORT_TYPES])
+    @app_commands.choices(report_type=[app_commands.Choice(name=item["label"], value=item["value"]) for item in REPORT_TYPES])
     async def report(self, interaction: discord.Interaction, report_type: app_commands.Choice[str] | None = None, details: str | None = None):
-        # If type provided, open modal directly in DM-like ephemeral flow; otherwise send DM embed flow.
+        # If type provided, open modal directly; otherwise send embed-based type selection flow.
         if report_type is not None:
-            modal = ReportModal(self, report_type.name)
+            selected = get_report_type(report_type.value)
+            modal = ReportModal(self, selected)
             if details:
                 modal.details.default = details[:1500]
             return await interaction.response.send_modal(modal)
 
-        embed = discord.Embed(
-            title="Make a report",
-            description=(
-                "Use this private flow to report an issue to staff.\n\n"
-                "Choose a report type, fill in the details, then confirm to send it.\n"
-                "You can report rule violations, member issues, Botkisser issues, server/channel issues, safety concerns, and more."
-            ),
-            color=discord.Color.blurple(),
-        )
-        embed.set_footer(text="Your report will be sent to staff.")
+        embed = self._report_type_embed()
         # Prefer DM flow as requested
         dm_ok = await _maybe_send_dm(interaction.user, embed=embed, view=ReportTypeView(self))
         if dm_ok:
@@ -542,7 +683,7 @@ class ConfirmEnforcementView(discord.ui.View):
             result = await self.cog._apply_action(guild=interaction.guild, moderator=self.moderator, target=self.target, rule=self.rule, severity=self.severity, action=self.action, reason=self.reason)
         except Exception as e:
             log.exception("Rule enforcement failed")
-            await interaction.response.edit_message(content=f"❌ Enforcement failed: {e}", embed=None, view=self)
+            await interaction.response.edit_message(content=f"??? Enforcement failed: {e}", embed=None, view=self)
             return
         self.result = "applied"
         embed = discord.Embed(title="Rule enforced", description=result, color=discord.Color.green())
@@ -719,43 +860,97 @@ class EnforcementFlowView(discord.ui.View):
 # ---------------- Report command ----------------
 
 class ReportModal(discord.ui.Modal):
-    subject = discord.ui.TextInput(label="Subject / who or what is this about?", required=True, max_length=150)
-    details = discord.ui.TextInput(label="Details", style=discord.TextStyle.paragraph, required=True, max_length=1500, placeholder="What happened? Include context, message links, and any important details.")
-    evidence = discord.ui.TextInput(label="Evidence links / IDs (optional)", style=discord.TextStyle.paragraph, required=False, max_length=1000)
-
-    def __init__(self, cog: RulesCog, report_type: str):
-        super().__init__(title=f"Report: {report_type[:40]}")
+    def __init__(self, cog: RulesCog, report_type: dict):
+        super().__init__(title=f"Report: {report_type['label'][:45]}")
         self.cog = cog
         self.report_type = report_type
+        self.subject = discord.ui.TextInput(
+            label=report_type["subject_label"][:45],
+            required=True,
+            max_length=150,
+            placeholder=report_type.get("subject_placeholder", "")[:100],
+        )
+        self.details = discord.ui.TextInput(
+            label=report_type["details_label"][:45],
+            style=discord.TextStyle.paragraph,
+            required=True,
+            max_length=1500,
+            placeholder=report_type.get("details_placeholder", "")[:100],
+        )
+        self.evidence = discord.ui.TextInput(
+            label=report_type["evidence_label"][:45],
+            style=discord.TextStyle.paragraph,
+            required=False,
+            max_length=1000,
+            placeholder=report_type.get("evidence_placeholder", "")[:100],
+        )
+        self.extra = discord.ui.TextInput(
+            label=report_type["extra_label"][:45],
+            required=False,
+            max_length=300,
+            placeholder=report_type.get("extra_placeholder", "")[:100],
+        )
+        self.add_item(self.subject)
+        self.add_item(self.details)
+        self.add_item(self.evidence)
+        self.add_item(self.extra)
 
     async def on_submit(self, interaction: discord.Interaction):
-        embed = discord.Embed(title="Confirm report submission", description="Please confirm your report details before sending to staff.", color=discord.Color.orange())
-        embed.add_field(name="Report type", value=self.report_type, inline=True)
-        embed.add_field(name="Subject", value=str(self.subject.value)[:1024], inline=False)
-        embed.add_field(name="Details", value=str(self.details.value)[:1024], inline=False)
+        report_type = self.report_type
+        anonymous = bool(report_type.get("anonymous"))
+        embed = discord.Embed(
+            title="Confirm report submission",
+            description="Please confirm your report details before sending to staff." + (" (This report will be sent anonymously.)" if anonymous else ""),
+            color=discord.Color.orange(),
+        )
+        embed.add_field(name="Report type", value=report_type["label"], inline=True)
+        embed.add_field(name="Anonymous", value="Yes — your identity will not be shown to staff" if anonymous else "No — staff can see who submitted this", inline=True)
+        embed.add_field(name=str(self.subject.label), value=str(self.subject.value)[:1024], inline=False)
+        embed.add_field(name=str(self.details.label), value=str(self.details.value)[:1024], inline=False)
         if str(self.evidence.value).strip():
-            embed.add_field(name="Evidence", value=str(self.evidence.value)[:1024], inline=False)
-        view = ReportConfirmView(self.cog, report_type=self.report_type, subject=str(self.subject.value), details=str(self.details.value), evidence=str(self.evidence.value))
+            embed.add_field(name=str(self.evidence.label), value=str(self.evidence.value)[:1024], inline=False)
+        if str(self.extra.value).strip():
+            embed.add_field(name=str(self.extra.label), value=str(self.extra.value)[:1024], inline=False)
+        view = ReportConfirmView(
+            self.cog,
+            report_type=report_type,
+            subject=str(self.subject.value),
+            details=str(self.details.value),
+            evidence=str(self.evidence.value),
+            extra=str(self.extra.value),
+            anonymous=anonymous,
+        )
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
 
 class ReportConfirmView(discord.ui.View):
-    def __init__(self, cog: RulesCog, *, report_type: str, subject: str, details: str, evidence: str):
+    def __init__(self, cog: RulesCog, *, report_type: dict, subject: str, details: str, evidence: str, extra: str, anonymous: bool):
         super().__init__(timeout=600)
         self.cog = cog
         self.report_type = report_type
         self.subject = subject
         self.details = details
         self.evidence = evidence
+        self.extra = extra
+        self.anonymous = anonymous
 
     @discord.ui.button(label="Send report", style=discord.ButtonStyle.success)
     async def send(self, interaction: discord.Interaction, button: discord.ui.Button):
         for item in self.children:
             item.disabled = True
         await interaction.response.edit_message(content="Submitting report...", embed=None, view=self)
-        ok = await self.cog._submit_report(interaction, report_type=self.report_type, subject=self.subject, details=self.details, evidence=self.evidence)
+        ok = await self.cog._submit_report(
+            interaction,
+            report_type=self.report_type,
+            subject=self.subject,
+            details=self.details,
+            evidence=self.evidence,
+            extra=self.extra,
+            anonymous=self.anonymous,
+        )
         if ok:
-            await interaction.edit_original_response(content="✅ Thanks — your report was sent to staff for review.", view=None)
+            msg = "✅ Thanks — your anonymous tip was sent to staff." if self.anonymous else "✅ Thanks — your report was sent to staff for review."
+            await interaction.edit_original_response(content=msg, view=None)
         else:
             await interaction.edit_original_response(content="❌ I couldn't send your report to staff right now. Please contact a moderator directly.", view=None)
 
@@ -766,23 +961,29 @@ class ReportConfirmView(discord.ui.View):
         await interaction.response.edit_message(content="Report cancelled.", embed=None, view=self)
 
 
+class ReportTypeSelect(discord.ui.Select):
+    def __init__(self, cog: RulesCog):
+        options = []
+        for item in REPORT_TYPES:
+            options.append(discord.SelectOption(
+                label=item["label"],
+                value=item["value"],
+                description=item["description"][:100],
+                emoji="🕵️" if item.get("anonymous") else ("⚖️" if item["value"] == "appeal" else "🚨" if item["value"] == "safety_concern" else "📝"),
+            ))
+        super().__init__(placeholder="Choose a report type...", min_values=1, max_values=1, options=options)
+        self.cog = cog
+
+    async def callback(self, interaction: discord.Interaction):
+        report_type = get_report_type(self.values[0])
+        await interaction.response.send_modal(ReportModal(self.cog, report_type))
+
+
 class ReportTypeView(discord.ui.View):
     def __init__(self, cog: RulesCog):
         super().__init__(timeout=600)
         self.cog = cog
-        for label, value in REPORT_TYPES:
-            self.add_item(ReportTypeButton(cog, label=label, report_type=value))
-
-
-class ReportTypeButton(discord.ui.Button):
-    def __init__(self, cog: RulesCog, *, label: str, report_type: str):
-        style = discord.ButtonStyle.danger if report_type in {"rule_violation", "safety_concern"} else discord.ButtonStyle.secondary
-        super().__init__(label=label, style=style)
-        self.cog = cog
-        self.report_type = label
-
-    async def callback(self, interaction: discord.Interaction):
-        await interaction.response.send_modal(ReportModal(self.cog, self.report_type))
+        self.add_item(ReportTypeSelect(cog))
 
 
 class ReportStartView(discord.ui.View):
@@ -792,12 +993,7 @@ class ReportStartView(discord.ui.View):
 
     @discord.ui.button(label="Open report form", style=discord.ButtonStyle.primary)
     async def open(self, interaction: discord.Interaction, button: discord.ui.Button):
-        embed = discord.Embed(
-            title="Make a report",
-            description="What would you like to report? Choose the option that best matches your issue.\n\nYour report will be sent to the staff team.",
-            color=discord.Color.blurple(),
-        )
-        embed.set_footer(text="Reports are reviewed by staff.")
+        embed = self.cog._report_type_embed()
         await interaction.response.send_message(embed=embed, view=ReportTypeView(self.cog), ephemeral=True)
 
 
