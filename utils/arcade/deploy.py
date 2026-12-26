@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-KEYS = ("DISCORD_APP_ID", "CLIENT_SECRET", "ARCADE_SERVER_ID", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN",
+KEYS = ("DISCORD_APP_ID", "DISCORD_CLIENT_SECRET", "ARCADE_SERVER_ID", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN",
         "GEMINI_API_KEY", "GEMINI_MODEL", "GAME_TZ")
 SITE = Path("data/arcade-site")
 

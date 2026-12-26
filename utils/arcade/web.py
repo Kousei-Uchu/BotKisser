@@ -119,7 +119,7 @@ class Req:
 async def login(b):
     async with aiohttp.ClientSession() as http:
         async with http.post("https://discord.com/api/oauth2/token", data={
-                "client_id": os.environ["DISCORD_APP_ID"], "client_secret": os.environ["CLIENT_SECRET"],
+                "client_id": os.environ["DISCORD_APP_ID"], "client_secret": os.environ["DISCORD_CLIENT_SECRET"],
                 "grant_type": "authorization_code", "code": b["code"]}) as r:
             token = (await r.json()).get("access_token")
         auth = {"Authorization": f"Bearer {token}"}
