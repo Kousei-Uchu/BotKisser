@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import asyncio
 import hmac
@@ -653,7 +653,7 @@ def create_app(
                     if isinstance(v, (bytes, bytearray)):
                         item[c] = f"<blob {len(v)} bytes>"
                     elif isinstance(v, str) and len(v) > 500:
-                        item[c] = v[:500] + "â€¦"
+                        item[c] = v[:500] + "…"
                     else:
                         item[c] = v
                 out_rows.append(item)

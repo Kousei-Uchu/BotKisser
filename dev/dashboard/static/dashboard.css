@@ -673,39 +673,59 @@ kbd { padding: 2px 5px; border: 1px solid color-mix(in srgb, var(--surface) 25%,
 @media (max-width: 680px) { .uc-hero { align-items: flex-start; gap: 12px; } .uc-hero > :first-child { width: 52px; height: 52px; flex-basis: 52px; } }
 
 /* ---- rules & enforcement ---- */
-.rules-header-actions, .rules-footer-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.rules-footer-actions { justify-content: space-between; margin-top: 4px; }
-.rules-list { display: grid; gap: 14px; }
-.rule-card { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); padding: 16px; display: grid; gap: 14px; }
-.rule-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.rule-card-head-left { display: flex; align-items: flex-start; gap: 12px; min-width: 0; flex: 1; }
-.rule-index { width: 30px; height: 30px; border-radius: 9px; background: color-mix(in srgb, var(--mint) 14%, transparent); color: var(--mint); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex: 0 0 30px; }
-.rule-title-wrap { display: grid; gap: 6px; min-width: 0; flex: 1; }
-.rule-title-wrap input, .rule-title-wrap textarea, .rule-action-row select, .rule-action-row input { width: 100%; }
-.rule-title-input { font-size: 15px; font-weight: 600; }
-.rule-desc-input { min-height: 72px; resize: vertical; }
-.rule-card-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.rule-mode-toggle { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
-.rule-mode-toggle button { padding: 8px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--subtle); font: inherit; cursor: pointer; }
-.rule-mode-toggle button.active { background: var(--surface-raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-bright); }
-.rule-enforcement { display: grid; gap: 12px; }
-.rule-action-block { border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); padding: 14px; display: grid; gap: 10px; }
-.rule-action-block h4 { margin: 0; font-size: 13px; display: flex; align-items: center; gap: 8px; }
-.severity-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.severity-badge.mild { color: #8fd7a5; background: rgba(143,215,165,.12); }
-.severity-badge.moderate { color: var(--amber); background: rgba(255,196,120,.12); }
-.severity-badge.high { color: var(--rose); background: rgba(255,130,130,.12); }
-.rule-action-row { display: grid; grid-template-columns: minmax(160px, 220px) minmax(140px, 180px) 1fr; gap: 10px; align-items: end; }
-.rule-action-row label { display: grid; gap: 6px; min-width: 0; }
-.rule-action-row label span, .rule-title-wrap label span { font-size: 11px; color: var(--subtle); }
-.rule-action-summary { font-size: 12px; color: var(--subtle); align-self: center; }
-.rule-severity-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.rule-severity-grid .rule-action-row { grid-template-columns: 1fr; }
-.rule-empty { padding: 24px; border: 1px dashed var(--line-bright); border-radius: 14px; color: var(--subtle); text-align: center; }
-.rule-danger { color: var(--rose); }
-@media (max-width: 1100px) { .rule-severity-grid { grid-template-columns: 1fr; } }
+.rules-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 18px; }
+.rules-editor { grid-column: 1; grid-row: 1; display: grid; gap: 12px; min-width: 0; }
+.rules-publish { grid-column: 2; grid-row: 1; position: sticky; top: 116px; display: grid; gap: 14px; max-height: calc(100vh - 132px); overflow-y: auto; }
+.rules-publish h2, .rules-editor-head h2 { margin: 0; font-size: 16px; }
+.rules-publish p { margin: 0; }
+.rules-publish code { color: var(--mint); }
+.rules-versions { display: grid; margin: 0; }
+.rules-versions div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.rules-versions dt { color: var(--muted); }
+.rules-versions dd { margin: 0; text-align: right; font-weight: 600; }
+.rules-publish-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rules-publish .form-feedback:empty { display: none; }
+.rules-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rules-list { display: grid; gap: 12px; }
+.rules-layout .rule-card input, .rules-layout .rule-card textarea, .rules-layout .rule-card select { width: 100%; padding: 8px 10px; font-size: 13px; }
+.rule-card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.rule-card-head { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.rule-index { display: grid; height: 30px; place-items: center; border-radius: 9px; background: color-mix(in srgb, var(--mint) 14%, transparent); color: var(--mint); font-size: 12px; font-weight: 700; }
+.rules-layout .rule-card .rule-title-input { font-size: 15px; font-weight: 650; }
+.rule-remove { padding: 8px; border: 0; border-radius: 8px; background: transparent; color: var(--subtle); font-size: 12.5px; }
+.rule-remove:hover { background: color-mix(in srgb, var(--rose) 10%, transparent); color: var(--rose); }
+.rule-card-body { display: grid; gap: 12px; padding-left: 42px; }
+.rule-desc-input { min-height: 68px; resize: vertical; line-height: 1.55; }
+.rule-enforcement-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.rule-enforcement-head h3 { margin: 0; font-size: 13px; }
+.rule-mode-toggle { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); }
+.rule-mode-toggle button { padding: 6px 11px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; }
+.rule-mode-toggle button.active { background: var(--surface-soft); color: var(--text); }
+.rule-tiers { display: grid; gap: 8px; }
+.rule-action-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px 100px; align-items: center; gap: 10px; min-height: 36px; }
+.rule-action-row label { min-width: 0; }
+.rule-action-row label span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.rule-action-row label:last-child { display: flex; align-items: center; gap: 6px; }
+.rule-action-row label:last-child::after { content: "min"; color: var(--subtle); font-size: 12px; }
+.rule-tier { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.rule-tier small { color: var(--muted); font-size: 12px; }
+.severity-badge { min-width: 76px; padding: 3px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 700; text-align: center; }
+.severity-badge.mild { color: var(--mint); background: color-mix(in srgb, var(--mint) 12%, transparent); }
+.severity-badge.moderate { color: var(--amber); background: color-mix(in srgb, var(--amber) 12%, transparent); }
+.severity-badge.high { color: var(--rose); background: color-mix(in srgb, var(--rose) 12%, transparent); }
+.rule-empty { padding: 32px 24px; border: 1px dashed var(--line-bright); border-radius: 14px; color: var(--muted); text-align: center; }
+.rules-add-bottom { padding: 12px; border: 1px dashed var(--line-bright); border-radius: 12px; background: transparent; color: var(--muted); font-size: 13px; }
+.rules-add-bottom:hover { border-color: var(--mint); color: var(--text); }
+.rules-list:has(.rule-empty) + .rules-add-bottom { display: none; }
+@media (max-width: 1100px) {
+  .rules-layout { grid-template-columns: minmax(0, 1fr); }
+  .rules-publish { grid-column: 1; grid-row: 1; position: static; max-height: none; }
+  .rules-editor { grid-row: 2; }
+}
 @media (max-width: 680px) {
-  .rule-action-row { grid-template-columns: 1fr; }
-  .rule-card-head { flex-direction: column; align-items: stretch; }
-  .rule-card-actions { justify-content: space-between; }
+  .rule-card { padding: 12px; }
+  .rule-card-body { padding-left: 0; }
+  .rule-action-row { grid-template-columns: minmax(0, 1fr) 110px; gap: 6px 10px; }
+  .rule-tier { grid-column: 1 / -1; }
+  .rule-action-row > label:nth-of-type(1):has(+ label[hidden]) { grid-column: 1 / -1; }
 }

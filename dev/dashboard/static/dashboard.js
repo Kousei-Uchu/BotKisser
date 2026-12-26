@@ -1743,12 +1743,6 @@
       },
     };
   }
-  function ruleActionSummary(action) {
-    const normalized = normalizeRuleAction(action);
-    const label = RULE_ACTION_TYPES.find((item) => item.value === normalized.type)?.label || "No action";
-    if (normalized.type === "timeout") return `${label} (${normalized.duration_minutes} min)`;
-    return label;
-  }
   function markRulesDirty() {
     state.rulesDirty = true;
     const status = document.getElementById("rules-status");
@@ -1770,11 +1764,11 @@
     if (!select) return;
     if (!state.configResources?.channels?.length) {
       try {
-        const r = await api(`/api/config/resources?${guildQuery()}`);
+        const r = await api(`/api/resources?${guildQuery()}`);
         state.configResources = { roles: r.roles || [], channels: r.channels || [] };
       } catch {}
     }
-    const channels = state.configResources.channels || [];
+    const channels = (state.configResources?.channels || []).filter((c) => !c.type || c.type === "text" || c.type === "news");
     const current = String(state.rules.rules_channel_id || "");
     select.innerHTML = `<option value="">Select a channel…</option>` + channels.map((c) => `<option value="${escapeHtml(c.id)}" ${String(c.id)===current?"selected":""}>#${escapeHtml(c.name)}</option>`).join("");
     if (current && !channels.some((c) => String(c.id) === current)) {
@@ -1805,20 +1799,20 @@
       draft_rules: rules,
     };
   }
-  function renderRuleActionFields(rule, scope, label, hint) {
+  function renderRuleActionFields(rule, scope, hint) {
     const action = normalizeRuleAction(rule.enforcement[scope] || {});
     const options = RULE_ACTION_TYPES.map((item) => `<option value="${item.value}" ${action.type === item.value ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("");
     const showDuration = action.type === "timeout";
-    const badge = scope === "mild" || scope === "moderate" || scope === "high" ? `<span class="severity-badge ${scope}">${escapeHtml(label)}</span>` : "";
-    const heading = label ? `<h4>${badge}${escapeHtml(label)}${hint ? ` <small class="muted">${escapeHtml(hint)}</small>` : ""}</h4>` : "";
+    const severity = RULE_SEVERITIES.find((item) => item.key === scope);
+    const tier = severity
+      ? `<div class="rule-tier"><span class="severity-badge ${scope}">${severity.label}</span><small>${escapeHtml(hint)}</small></div>`
+      : `<div class="rule-tier"><small>${escapeHtml(hint)}</small></div>`;
+    const name = severity ? `${severity.label} action` : "Action";
     return `
-      <div class="rule-action-block">
-        ${heading}
-        <div class="rule-action-row">
-          <label><span>Action</span><select data-action-type="${escapeHtml(scope)}">${options}</select></label>
-          <label ${showDuration ? "" : "hidden"}><span>Duration (minutes)</span><input data-action-duration="${escapeHtml(scope)}" type="number" min="1" max="40320" value="${escapeHtml(String(action.duration_minutes ?? 60))}" ${showDuration ? "" : "disabled"}></label>
-          <div class="rule-action-summary">${escapeHtml(ruleActionSummary(action))}</div>
-        </div>
+      <div class="rule-action-row">
+        ${tier}
+        <label><span>Action</span><select data-action-type="${scope}" aria-label="${name}">${options}</select></label>
+        <label ${showDuration ? "" : "hidden"}><span>Minutes</span><input data-action-duration="${scope}" type="number" min="1" max="40320" value="${escapeHtml(String(action.duration_minutes ?? 60))}" ${showDuration ? "" : "disabled"}></label>
       </div>`;
   }
   function renderRules() {
@@ -1833,29 +1827,26 @@
     }
     container.innerHTML = rules.map((rule, index) => {
       const mode = rule.enforcement.mode === "severity" ? "severity" : "single";
-      const single = renderRuleActionFields(rule, "action", "Enforcement action", "Applied when this rule is broken.");
-      const severity = `<div class="rule-severity-grid">${renderRuleActionFields(rule, "mild", "Mild", RULE_SEVERITIES[0].hint)}${renderRuleActionFields(rule, "moderate", "Moderate", RULE_SEVERITIES[1].hint)}${renderRuleActionFields(rule, "high", "High", RULE_SEVERITIES[2].hint)}</div>`;
+      const single = renderRuleActionFields(rule, "action", "Applied whenever this rule is broken");
+      const severity = RULE_SEVERITIES.map((item) => renderRuleActionFields(rule, item.key, item.hint)).join("");
       return `
         <article class="rule-card" data-rule-id="${escapeHtml(rule.id)}" data-mode="${mode}">
           <div class="rule-card-head">
-            <div class="rule-card-head-left">
-              <span class="rule-index">${index + 1}</span>
-              <div class="rule-title-wrap">
-                <label><span>Rule title</span><input class="rule-title-input" data-field="title" type="text" maxlength="120" value="${escapeHtml(rule.title)}" placeholder="Rule title"></label>
-                <label><span>Description / details</span><textarea class="rule-desc-input" data-field="description" maxlength="1000" placeholder="Describe the rule and any important context.">${escapeHtml(rule.description)}</textarea></label>
-              </div>
-            </div>
-            <div class="rule-card-actions">
-              <div class="rule-mode-toggle" aria-label="Enforcement mode">
-                <button type="button" data-rule-mode="single" class="${mode === "single" ? "active" : ""}">Single action</button>
-                <button type="button" data-rule-mode="severity" class="${mode === "severity" ? "active" : ""}">By severity</button>
-              </div>
-              <button type="button" class="button secondary rule-danger" data-rule-remove="${escapeHtml(rule.id)}">Remove</button>
-            </div>
+            <span class="rule-index">${index + 1}</span>
+            <input class="rule-title-input" data-field="title" type="text" maxlength="120" value="${escapeHtml(rule.title)}" placeholder="Rule title" aria-label="Rule ${index + 1} title">
+            <button type="button" class="rule-remove" data-rule-remove="${escapeHtml(rule.id)}">Remove</button>
           </div>
-          <div class="rule-enforcement">
-            <div data-rule-single ${mode === "single" ? "" : "hidden"}>${single}</div>
-            <div data-rule-severity ${mode === "severity" ? "" : "hidden"}>${severity}</div>
+          <div class="rule-card-body">
+            <textarea class="rule-desc-input" data-field="description" maxlength="1000" placeholder="Describe the rule and any important context." aria-label="Rule ${index + 1} description">${escapeHtml(rule.description)}</textarea>
+            <div class="rule-enforcement-head">
+              <h3>Enforcement</h3>
+              <div class="rule-mode-toggle" role="group" aria-label="Enforcement mode">
+                <button type="button" data-rule-mode="single" class="${mode === "single" ? "active" : ""}" aria-pressed="${mode === "single"}">Single action</button>
+                <button type="button" data-rule-mode="severity" class="${mode === "severity" ? "active" : ""}" aria-pressed="${mode === "severity"}">By severity</button>
+              </div>
+            </div>
+            <div class="rule-tiers" data-rule-single ${mode === "single" ? "" : "hidden"}>${single}</div>
+            <div class="rule-tiers" data-rule-severity ${mode === "severity" ? "" : "hidden"}>${severity}</div>
           </div>
         </article>`;
     }).join("");
@@ -2375,8 +2366,9 @@
     const remove = event.target.closest("[data-rule-remove]");
     if (remove) {
       const current = collectRulesFromDom();
-      current.rules = current.rules.filter((rule) => rule.id !== remove.dataset.ruleRemove);
-      state.rules = current;
+      state.rules.rules = current.draft_rules.filter((rule) => rule.id !== remove.dataset.ruleRemove);
+      state.rules.enabled = current.enabled;
+      state.rules.rules_channel_id = current.rules_channel_id;
       state.rulesDirty = true;
       renderRules();
       markRulesDirty();
@@ -2388,6 +2380,7 @@
       if (!card) return;
       card.dataset.mode = modeBtn.dataset.ruleMode;
       card.querySelectorAll("[data-rule-mode]").forEach((btn) => btn.classList.toggle("active", btn === modeBtn));
+      card.querySelectorAll("[data-rule-mode]").forEach((btn) => btn.setAttribute("aria-pressed", String(btn === modeBtn)));
       card.querySelector("[data-rule-single]").hidden = card.dataset.mode !== "single";
       card.querySelector("[data-rule-severity]").hidden = card.dataset.mode !== "severity";
       markRulesDirty();
@@ -2409,9 +2402,6 @@
         duration.disabled = !show;
         if (show && !duration.value) duration.value = "60";
       }
-      // refresh summary
-      const summary = typeSelect.closest(".rule-action-row")?.querySelector(".rule-action-summary");
-      if (summary) summary.textContent = ruleActionSummary({ type: typeSelect.value, duration_minutes: Number(duration?.value) || 60 });
     }
     if (event.target.matches("input, textarea, select")) markRulesDirty();
   });
