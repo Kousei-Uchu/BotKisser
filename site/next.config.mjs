@@ -8,13 +8,8 @@ const nextConfig = {
   },
   async redirects() {
     return [
-      { source: "/arg/wiki", destination: "/wiki", permanent: true },
-      { source: "/arg/wiki/", destination: "/wiki", permanent: true },
-    ]
-  },
-  async rewrites() {
-    return [
-      { source: "/wiki", destination: "/wiki/index.html" },
+      { source: "/arg/wiki", destination: "/wiki/arg/musical-memories", permanent: false },
+      { source: "/arg/wiki/", destination: "/wiki/arg/musical-memories", permanent: false },
     ]
   },
 }

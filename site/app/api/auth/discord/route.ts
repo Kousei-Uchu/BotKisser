@@ -1,19 +1,11 @@
 import { NextResponse } from "next/server"
+import { getDiscordAuthUrl } from "@/lib/wiki-auth"
 
-export async function GET() {
-  const clientId = process.env.DISCORD_CLIENT_ID
-  const redirectUri = encodeURIComponent(
-    process.env.DISCORD_REDIRECT_URI || `${process.env.NEXT_PUBLIC_APP_URL}/api/auth/callback`,
-  )
-
-  if (!clientId) {
-    return NextResponse.json(
-      { error: "Discord OAuth not configured. Please add DISCORD_CLIENT_ID to environment variables." },
-      { status: 500 },
-    )
+export async function GET(request: Request) {
+  const origin = new URL(request.url).origin
+  const clientId = process.env.DISCORD_CLIENT_ID || process.env.DISCORD_APP_ID
+  if (!clientId || !process.env.DISCORD_CLIENT_SECRET) {
+    return NextResponse.json({ error: "Discord auth is not configured." }, { status: 500 })
   }
-
-  const discordAuthUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${redirectUri}&response_type=code&scope=identify+guilds`
-
-  return NextResponse.redirect(discordAuthUrl)
+  return NextResponse.redirect(getDiscordAuthUrl(origin))
 }

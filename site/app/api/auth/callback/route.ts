@@ -1,98 +1,89 @@
-import { type NextRequest, NextResponse } from "next/server"
-import { cookies } from "next/headers"
+import { NextRequest, NextResponse } from "next/server"
+import { signSession, sessionCookieName } from "@/lib/wiki-auth"
 
-const REQUIRED_SERVER_ID = "1071601574616498248"
+type Level = "Public" | "Helper" | "Mod" | "Admin" | "Aspen Only"
+
+function parseIds(raw: string | undefined) {
+  return new Set((raw || "").split(/[,\s]+/).map((s) => s.trim()).filter(Boolean))
+}
+
+function resolveLevel(userId: string, roleIds: string[]): Level {
+  const aspen = parseIds(process.env.WIKI_ASPEN_IDS)
+  const admins = parseIds(process.env.WIKI_ADMIN_IDS)
+  const modRoles = parseIds(process.env.WIKI_MOD_ROLE_IDS)
+  const helperRoles = parseIds(process.env.WIKI_HELPER_ROLE_IDS)
+  if (aspen.has(userId)) return "Aspen Only"
+  if (admins.has(userId)) return "Admin"
+  if (roleIds.some((r) => modRoles.has(r))) return "Mod"
+  if (roleIds.some((r) => helperRoles.has(r))) return "Helper"
+  return "Public"
+}
 
 export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams
-  const code = searchParams.get("code")
+  const url = new URL(request.url)
+  const code = url.searchParams.get("code")
+  const origin = url.origin
+  if (!code) return NextResponse.redirect(`${origin}/wiki?auth=missing_code`)
 
-  if (!code) {
-    return NextResponse.redirect(new URL("/time?error=auth_failed", request.url))
+  const clientId = process.env.DISCORD_CLIENT_ID || process.env.DISCORD_APP_ID
+  const clientSecret = process.env.DISCORD_CLIENT_SECRET
+  const guildId = process.env.DISCORD_GUILD_ID || process.env.DISCORD_GUILD || process.env.ARCADE_SERVER_ID
+  if (!clientId || !clientSecret) return NextResponse.redirect(`${origin}/wiki?auth=not_configured`)
+
+  const tokenRes = await fetch("https://discord.com/api/oauth2/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: `${origin}/api/auth/callback`,
+    }),
+    cache: "no-store",
+  })
+  if (!tokenRes.ok) return NextResponse.redirect(`${origin}/wiki?auth=token_failed`)
+  const token = await tokenRes.json() as any
+
+  const userRes = await fetch("https://discord.com/api/users/@me", {
+    headers: { Authorization: `Bearer ${token.access_token}` },
+    cache: "no-store",
+  })
+  if (!userRes.ok) return NextResponse.redirect(`${origin}/wiki?auth=user_failed`)
+  const user = await userRes.json() as any
+
+  let guildMember = false
+  let roleIds: string[] = []
+  if (guildId) {
+    const memberRes = await fetch(`https://discord.com/api/users/@me/guilds/${guildId}/member`, {
+      headers: { Authorization: `Bearer ${token.access_token}` },
+      cache: "no-store",
+    })
+    if (memberRes.ok) {
+      const member = await memberRes.json() as any
+      guildMember = true
+      roleIds = Array.isArray(member.roles) ? member.roles : []
+    }
   }
 
-  try {
-    // Exchange code for access token
-    const tokenResponse = await fetch("https://discord.com/api/oauth2/token", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        client_id: process.env.DISCORD_CLIENT_ID!,
-        client_secret: process.env.DISCORD_CLIENT_SECRET!,
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: process.env.DISCORD_REDIRECT_URI || `${process.env.NEXT_PUBLIC_APP_URL}/api/auth/callback`,
-      }),
-    })
+  const permissionLevel = resolveLevel(String(user.id), roleIds)
+  const session = signSession({
+    id: String(user.id),
+    username: String(user.username || ""),
+    globalName: user.global_name ?? null,
+    avatar: user.avatar ?? null,
+    guildMember,
+    roles: roleIds,
+    permissionLevel,
+  })
 
-    if (!tokenResponse.ok) {
-      throw new Error("Failed to exchange code for token")
-    }
-
-    const tokenData = await tokenResponse.json()
-
-    // Get user info
-    const userResponse = await fetch("https://discord.com/api/users/@me", {
-      headers: {
-        Authorization: `Bearer ${tokenData.access_token}`,
-      },
-    })
-
-    if (!userResponse.ok) {
-      throw new Error("Failed to fetch user info")
-    }
-
-    const userData = await userResponse.json()
-
-    const guildsResponse = await fetch("https://discord.com/api/users/@me/guilds", {
-      headers: {
-        Authorization: `Bearer ${tokenData.access_token}`,
-      },
-    })
-
-    if (!guildsResponse.ok) {
-      throw new Error("Failed to fetch user guilds")
-    }
-
-    const guilds = await guildsResponse.json()
-    const isInServer = guilds.some((guild: any) => guild.id === REQUIRED_SERVER_ID)
-
-    if (!isInServer) {
-      return NextResponse.redirect(new URL("/time?error=not_in_server", request.url))
-    }
-
-    const avatarUrl = userData.avatar
-      ? `https://cdn.discordapp.com/avatars/${userData.id}/${userData.avatar}.png?size=256`
-      : `https://cdn.discordapp.com/embed/avatars/${Number(userData.discriminator) % 5}.png`
-
-    const displayName = userData.global_name || userData.username
-
-    // Store user session (in a real app, use a proper session management system)
-    const cookieStore = await cookies()
-    cookieStore.set(
-      "user_session",
-      JSON.stringify({
-        id: userData.id,
-        username: userData.username,
-        displayName,
-        discriminator: userData.discriminator,
-        avatar: userData.avatar,
-        avatarUrl,
-        accessToken: tokenData.access_token,
-      }),
-      {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        maxAge: 60 * 60 * 24 * 7, // 7 days
-      },
-    )
-
-    return NextResponse.redirect(new URL("/time?auth=success", request.url))
-  } catch (error) {
-    console.error("Discord OAuth error:", error)
-    return NextResponse.redirect(new URL("/time?error=auth_failed", request.url))
-  }
+  const res = NextResponse.redirect(`${origin}/wiki`)
+  res.cookies.set(sessionCookieName(), session, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 14 * 24 * 60 * 60,
+  })
+  return res
 }
