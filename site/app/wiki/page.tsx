@@ -1,6 +1,7 @@
 import { wikiPages } from "@/content/wiki-data"
 import { getWikiUser } from "@/lib/wiki-auth"
 import { WikiMarkdown } from "@/components/wiki-markdown"
+import Link from "next/link"
 
 function levelFromUser(user: any) {
   if (!user || !user.guildMember) return "public"
@@ -20,5 +21,19 @@ export default async function WikiHome() {
   if (!page || !canSee(page.access, level)) {
     return <div className="text-muted-foreground">Access denied.</div>
   }
-  return <WikiMarkdown body={page.body} />
+  return (
+    <article>
+      <div className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold tracking-[1.4px] text-muted-foreground uppercase">{page.group}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{page.summary}</p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground">{page.access}</span>
+          <Link href="/wiki/edit/home" className="inline-flex items-center rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground hover:bg-muted/60">Edit</Link>
+        </div>
+      </div>
+      <WikiMarkdown body={page.body} />
+    </article>
+  )
 }

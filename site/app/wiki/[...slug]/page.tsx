@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation"
+import Link from "next/link"
 import { wikiPages } from "@/content/wiki-data"
 import { getWikiUser } from "@/lib/wiki-auth"
 import { getWikiPageOverride } from "@/lib/wiki-store"
@@ -28,6 +29,7 @@ export default async function WikiPage({ params }: { params: Promise<{ slug: str
         <h1 className="mt-2 text-2xl font-bold">{page.title}</h1>
         <p className="mt-3 text-muted-foreground">You don’t have access to this page. Required access: <span className="text-foreground">{page.access}</span>.</p>
         {page.accessNote ? <p className="mt-2 text-sm text-muted-foreground">{page.accessNote}</p> : null}
+        <a href="/api/auth/discord" className="mt-4 inline-flex text-primary hover:underline">Sign in with Discord</a>
       </div>
     )
   }
@@ -38,15 +40,16 @@ export default async function WikiPage({ params }: { params: Promise<{ slug: str
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold tracking-[1.4px] text-muted-foreground uppercase">{page.group}</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-[-0.3px] text-foreground">{page.title}</h1>
           <p className="mt-2 text-sm text-muted-foreground">{page.summary}</p>
           {override?.updatedAt ? <p className="mt-1 text-xs text-muted-foreground">Last edited {new Date(override.updatedAt).toLocaleString()} by {override.author?.globalName || override.author?.username || "unknown"}</p> : null}
         </div>
-        <span className="shrink-0 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground">{page.access}</span>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground">{page.access}</span>
+          <Link href={`/wiki/edit/${slug.join("/")}`} className="inline-flex items-center rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground hover:bg-muted/60">Edit</Link>
+        </div>
       </div>
       <WikiMarkdown body={body} />
-      <div className="mt-8 pt-4 border-t border-border flex gap-4">
-        <a href={`/wiki/edit/${slug.join("/")}`} className="text-sm text-muted-foreground hover:text-primary">Edit page</a>
-      </div>
     </article>
   )
 }

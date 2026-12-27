@@ -17,8 +17,10 @@ function canEdit(page: any, level: string) {
   return level === "staff" || level === "member"
 }
 
+function normSlug(s: string) { return s === "home" ? "" : s }
+
 export async function GET(req: NextRequest) {
-  const slug = req.nextUrl.searchParams.get("slug") || ""
+  const slug = normSlug(req.nextUrl.searchParams.get("slug") || "")
   const page = wikiPages.find((p) => p.slug.join("/") === slug)
   if (!page) return NextResponse.json({ error: "Not found" }, { status: 404 })
   const [override, history] = await Promise.all([getWikiPageOverride(slug).catch(() => null), getWikiHistory(slug).catch(() => [])])
@@ -29,7 +31,7 @@ export async function POST(req: NextRequest) {
   const user = await getWikiUser()
   const level = levelFromUser(user)
   const body = await req.json().catch(() => ({})) as any
-  const slug = String(body.slug || "")
+  const slug = normSlug(String(body.slug || ""))
   const content = String(body.content || "")
   const message = String(body.message || "Update page").slice(0, 200)
   const page = wikiPages.find((p) => p.slug.join("/") === slug)

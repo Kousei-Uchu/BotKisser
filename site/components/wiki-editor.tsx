@@ -41,10 +41,13 @@ export function WikiEditor({ slug }: { slug: string }) {
   if (loading) return <p className="text-muted-foreground">Loading editor...</p>
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-xs font-semibold tracking-[1.4px] text-primary uppercase">Wiki editor</p>
-        <h1 className="mt-2 text-3xl font-bold">Edit: {title}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Markdown editor with Discord-attributed revision history. Core The Den / Botkisser / ARG pages are permission-locked.</p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold tracking-[1.4px] text-primary uppercase">Wiki editor</p>
+          <h1 className="mt-2 text-3xl font-bold">Edit: {title}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Markdown editor with Discord-attributed revision history. Core The Den / Botkisser / ARG pages are permission-locked.</p>
+        </div>
+        <a href={slug === "home" ? "/wiki" : `/wiki/${slug}`} className="shrink-0 inline-flex items-center rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground hover:bg-muted/60">View page</a>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">

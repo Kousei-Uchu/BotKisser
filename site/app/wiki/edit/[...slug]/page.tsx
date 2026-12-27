@@ -18,9 +18,10 @@ function canEdit(page: any, level: string) {
 
 export default async function WikiEditPage({ params }: { params: Promise<{ slug: string[] }> }) {
   const { slug } = await params
+  const slugStr = slug.join("/") === "home" ? "" : slug.join("/")
   const user = await getWikiUser()
   const level = levelFromUser(user)
-  const page = wikiPages.find((p) => p.slug.join("/") === slug.join("/"))
+  const page = wikiPages.find((p) => p.slug.join("/") === slugStr)
   if (!page) return <div className="text-muted-foreground">Page not found.</div>
   if (!canEdit(page, level)) {
     return (
@@ -31,5 +32,5 @@ export default async function WikiEditPage({ params }: { params: Promise<{ slug:
       </div>
     )
   }
-  return <WikiEditor slug={slug.join("/")} />
+  return <WikiEditor slug={slugStr || "home"} />
 }

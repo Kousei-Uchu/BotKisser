@@ -1,4 +1,5 @@
 export type WikiAccess = "public" | "member" | "staff" | "admin"
+
 export type WikiPage = {
   slug: string[] // route segments
   title: string
@@ -6,587 +7,950 @@ export type WikiPage = {
   summary: string
   access: WikiAccess
   accessNote?: string
-  body: string // markdown-ish/plain text rendered simply
+  body: string
   tags?: string[]
 }
 
 export const wikiGroups = [
-  "Start Here",
+  "Home",
   "The Den",
-  "ARG: Musical Memories",
+  "ARG",
   "Botkisser",
-  "Botkisser Commands",
   "Botkisser Features",
-  "Arcade & Games",
+  "Botkisser Games",
+  "Botkisser Commands",
   "Staff & Admin",
-]
-
-const cmd = (name: string, description: string, access: WikiAccess, usage: string, notes: string, accessNote?: string): WikiPage => ({
-  slug: ["botkisser", "commands", name.replace(/\s+/g, "-").toLowerCase()],
-  title: `/${name}`,
-  group: "Botkisser Commands",
-  summary: description,
-  access,
-  accessNote,
-  body: `# /${name}\n\n${description}\n\n## Usage\n${usage}\n\n## Notes\n${notes}`,
-  tags: ["command"],
-})
+] as const
 
 export const wikiPages: WikiPage[] = [
   {
     slug: [],
-    title: "Wiki Home",
-    group: "Start Here",
-    summary: "Welcome to The Den wiki.",
-    access: "member",
-    body: `# The Den Wiki
-
-Welcome to The Den wiki. This wiki contains community info, ARG archives, Botkisser documentation, commands, games, and staff/admin references.
-
-## Sections
-- **The Den**: community rules, channels, roles, and general info.
-- **ARG: Musical Memories**: the ARG archive (including the original wiki page).
-- **Botkisser**: features, commands, games, and privacy policy.
-- **Staff & Admin**: moderation and operations docs (restricted).
-
-## Access
-You are logged in with Discord. Some pages are limited by server role/permission level.`,
+    title: "The Den Wiki",
+    group: "Home",
+    summary: "How The Den and Botkisser work, in one place.",
+    access: "public",
+    body: "# The Den Wiki\n\nWelcome to the official knowledge base for **The Den** and **Botkisser**.\n\nThis wiki is the place to understand how the server works, what Botkisser can do, and where to find help. Some pages are public. Member, staff, and admin pages require Discord sign-in and the right server permissions.\n\n## What you'll find here\n\n- **The Den** — what the server is, rules, roles, channels, events, and FAQ.\n- **ARG / Musical Memories** — the community ARG project, including the Arc 1 archive and Arc 2 status.\n- **Botkisser** — the custom bot that powers moderation, leveling, tickets, debriefs, games, and more.\n- **Commands** — a full command reference with per-command pages.\n- **Staff & Admin** — internal guides for moderation and dashboard operations.\n\n## Quick links\n\n- [About The Den](/wiki/the-den/about)\n- [Server Rules](/wiki/the-den/rules)\n- [Botkisser Overview](/wiki/botkisser/overview)\n- [Commands Reference](/wiki/botkisser/commands)\n- [Privacy Policy](/wiki/botkisser/privacy-policy)\n\n## Editing\n\nSigned-in members can propose edits on pages they have access to. Core Den, Botkisser, and ARG pages are locked to admins to keep official information accurate.\n\n> Tip: Use the **Edit** button on a page to view its Markdown source and submit a revision (when you have permission).\n",
   },
   {
     slug: ["the-den", "about"],
     title: "About The Den",
     group: "The Den",
-    summary: "What The Den is.",
-    access: "member",
-    body: `# About The Den
-
-The Den is a cozy SFW furry community for chatting, hanging out, and making friends.
-
-- Founded: 2024
-- Focus: friendly, safe, active community
-- Main spaces: chat, art, voice, events, games
-
-Use the site home page for the public overview and join link.`,
+    summary: "What The Den is and what this site is for.",
+    access: "public",
+    body: "# About The Den\n\n**The Den** is a Discord community built around creativity, games, and hanging out. It's a place to share art and projects, chat, join events, and be part of ongoing community stories.\n\n## What we do\n\n- **Community chat** — day-to-day conversation, media, and friend groups.\n- **Creative sharing** — art, writing, music, and projects.\n- **Events** — game nights, server events, and seasonal moments.\n- **Den Arcade** — browser games and Discord Activities powered by Botkisser.\n- **ARGs** — community alternate-reality-game projects like *Musical Memories*.\n\n## This website\n\n`theden.rens.place` is the Den's home on the web. It includes:\n\n- the public landing page\n- this wiki (member-gated where needed)\n- Den Arcade / activity pages\n- Den Debrief pages\n\n## Accounts & access\n\nThe wiki uses Discord sign-in. Public pages are visible to everyone. Some pages require you to be a member of The Den, and staff/admin pages require the matching Discord roles.\n\n## Need help?\n\n- Use the [FAQ](/wiki/the-den/faq)\n- Open a ticket in Discord (`/ticket create`)\n- Contact staff through the server's support channels\n",
   },
   {
     slug: ["the-den", "rules"],
-    title: "Community Rules",
+    title: "Server Rules",
     group: "The Den",
-    summary: "Server rules and expectations.",
-    access: "member",
-    body: `# Community Rules
-
-The live rules are managed by Botkisser and may be updated by staff. The website home page shows the current public summary.
-
-## Core expectations
-1. Be respectful.
-2. Keep it SFW (13+).
-3. No spam.
-4. Listen to staff.
-5. Be yourself.
-6. Protect privacy.
-
-For the exact current rule wording, use /rules show in Discord or the staff rules dashboard.`,
+    summary: "The rules that keep The Den safe and welcoming.",
+    access: "public",
+    body: "# Server Rules\n\nThese rules keep The Den comfortable, safe, and fun. The short version: be kind, use common sense, and listen to staff.\n\n## Rules\n\n1. **Be respectful.** Treat people with basic decency. No harassment, hate speech, slurs, or targeted bullying.\n2. **Keep it safe.** No NSFW, gore, or shock content. Don't share content that puts others at risk.\n3. **No spam or scams.** No flooding, self-botting, malicious links, phishing, or unwanted advertising.\n4. **Use the right channels.** Keep topics in their channels and follow channel-specific guidance.\n5. **Follow Discord rules.** Discord's Terms of Service and Community Guidelines apply here.\n6. **Listen to staff.** Staff may act on situations not explicitly listed here. If you have an issue, open a ticket.\n\n## Enforcement\n\nBotkisser and the mod team handle enforcement. Actions can include warnings, mutes, kicks, bans, or other moderation steps depending on context.\n\nFor the full, current rule text used by the bot, staff may also refer to the configured rules in the dashboard.\n\n## Reporting\n\nIf something happens:\n\n- use `/report` to privately report an issue to staff\n- or use `/ticket create` for support\n",
   },
   {
     slug: ["the-den", "roles-and-channels"],
     title: "Roles & Channels",
     group: "The Den",
-    summary: "General server structure (staff details limited).",
-    access: "member",
-    body: `# Roles & Channels
-
-This page is a general guide. Exact channel/role IDs and staff-only configuration live in the dashboard/config.
-
-## Common areas
-- General chat and hangout channels
-- Art/media channels
-- Voice channels
-- Tickets/support
-- Bot/arcade features
-
-## Role-based access
-Some channels/features are role-gated. If you think you’re missing access, ask staff.`,
+    summary: "How roles and channels are organised.",
+    access: "public",
+    body: "# Roles & Channels\n\nThe Den uses roles for access, identity, and moderation. Exact roles/channels can change over time; this page describes the general structure.\n\n## Role types\n\n| Type | Purpose |\n| --- | --- |\n| **Admin** | Server owners/admins with full control. |\n| **Mod** | Moderation team; handles reports, rules, and safety. |\n| **Helper** | Trusted helpers for support/community tasks. |\n| **Members** | Verified/regular community members. |\n| **Bots** | Bot accounts (including Botkisser). |\n| **Game / event roles** | Optional roles for games, pings, and activities. |\n\n## Channel types\n\n- **Info** — rules, announcements, and important links.\n- **General chat** — main conversation.\n- **Media / creative** — art, screenshots, projects.\n- **Voice** — hangout and event voice channels.\n- **Tickets** — private support channels created by the ticket system.\n- **Staff** — mod/admin-only coordination channels.\n\n## Permissions\n\nBotkisser command permissions are managed in the dashboard. If a command doesn't work for you, it may be limited to a higher role.\n\nSee: [Dashboard](/wiki/botkisser/dashboard) and [Commands Reference](/wiki/botkisser/commands).\n",
   },
   {
     slug: ["the-den", "events"],
-    title: "Events & Activities",
+    title: "Events",
     group: "The Den",
     summary: "Community events and activities.",
-    access: "member",
-    body: `# Events & Activities
-
-The Den runs casual community activities like game nights, VCs, art streams, and special events.
-
-Botkisser also supports arcade/debrief/ARG experiences through the Den Arcade and website.`,
+    access: "public",
+    body: "# Events\n\nThe Den runs casual community events — game nights, hangouts, seasonal events, and special projects.\n\n## Common event types\n\n- **Game nights** — party games, Minecraft, browser games, etc.\n- **Arcade sessions** — Den Arcade activities in Discord.\n- **Watch / hangout** — voice chat hangouts.\n- **ARG moments** — scheduled story beats for projects like Musical Memories.\n\n## Where events are announced\n\nEvents are announced in Discord announcement/event channels. If you have event-related roles, you may get pings.\n\n## Botkisser support\n\nBotkisser supports events through:\n\n- `/arcade` for launching Den Arcade\n- scheduled debrief rendering\n- Minecraft server controls (where configured)\n- moderation and channel tools for staff\n",
   },
   {
     slug: ["the-den", "faq"],
     title: "FAQ",
     group: "The Den",
     summary: "Common questions.",
-    access: "member",
-    body: `# FAQ
-
-## How do I join?
-Use the Discord invite on the home page.
-
-## Where are the rules?
-See /rules show in Discord or the Rules section on the site.
-
-## How do I use Botkisser?
-Check the Botkisser Commands and Features sections in this wiki.
-
-## I need help
-Open a ticket (if available) or contact staff.`,
+    access: "public",
+    body: "# FAQ\n\n## How do I get access to member wiki pages?\nSign in with Discord using the **Sign in** button. You must be a member of The Den for member-gated pages.\n\n## Why can't I use a command?\nCommand permissions are controlled in the Botkisser dashboard. Some commands are staff/admin only.\n\n## How do I report someone or something?\nUse `/report` for a private report to staff, or `/ticket create` to open a support ticket.\n\n## How do I get my Den Debrief?\nUse `/debrieflink` (and `/debriefposter` for the poster). Staff may also post a debrief button.\n\n## What is Musical Memories?\nA Den ARG project. See [Musical Memories](/wiki/arg/musical-memories).\n\n## Who runs Botkisser?\nBotkisser is The Den's custom bot, managed by the Den admin team.\n\n## I found a bug or wrong wiki page.\nReport it to staff. If you have edit permission, you can also use the **Edit** button to propose a fix.\n",
   },
-
-  // ARG
   {
     slug: ["arg", "musical-memories"],
-    title: "Musical Memories (ARG Wiki)",
-    group: "ARG: Musical Memories",
-    summary: "Original Musical Memories wiki archive.",
+    title: "Musical Memories",
+    group: "ARG",
+    summary: "Overview of the Musical Memories ARG project.",
     access: "member",
-    body: `# Musical Memories (ARG Wiki)
-
-This is the archived Musical Memories wiki.
-
-Open the full archive page: [Open ARG Wiki archive](/wiki/arg/archive)`,
+    tags: ["arg"],
+    body: "# Musical Memories\n\n**Musical Memories** is an alternate-reality game (ARG) project for The Den.\n\nIt mixes story, puzzles, Discord community play, and web-based moments. Players follow clues, solve puzzles, and uncover story pieces over time.\n\n## Status\n\n- **Arc 1** — completed. See the [Arc 1 summary](/wiki/arg/arc-1) and [Archive](/wiki/arg/archive).\n- **Arc 2** — in active development/planning. See [Arc 2](/wiki/arg/arc-2).\n\n## How it works (general)\n\n- Clues may appear in Discord, on the site, or in other places.\n- Puzzles are meant to be solved by reasoning and collaboration.\n- The wiki keeps lore/records organized so players can catch up.\n\n## Archive\n\nThe original Arc 1 wiki is preserved as a static archive: [Open Arc 1 archive](/wiki-archive/musical-memories.html).\n\n## Notes for editors\n\nARG pages are admin-locked by default. Don't publish puzzle answers/spoilers in public pages unless the project lead says it's time.\n",
   },
   {
     slug: ["arg", "archive"],
-    title: "ARG Archive (Full Page)",
-    group: "ARG: Musical Memories",
-    summary: "Embedded original ARG wiki archive.",
+    title: "ARG Archive",
+    group: "ARG",
+    summary: "Archive of previous ARG materials.",
     access: "member",
-    body: `[[EMBED:/wiki/content.html]]`,
+    tags: ["arg", "archive"],
+    body: "# ARG Archive\n\nThis section preserves older ARG material for reference.\n\n## Musical Memories — Arc 1\n\nThe original Arc 1 wiki was a standalone static page. It is preserved here:\n\n- **[Open the Arc 1 static archive](/wiki-archive/musical-memories.html)**\n\n## What's in the archive\n\n- Arc 1 story/lore reference\n- Original puzzle/wiki structure\n- Historical material kept for continuity\n\n## Why it's an archive\n\nArc 1 content is historical. It may contain old links, old wording, and context from when the ARG was live. Treat it as a record, not as the current source of truth for Arc 2.\n\n> The archive is intentionally kept as a static page for preservation. The live wiki pages are the editable, Botkisser-managed versions.\n",
   },
   {
     slug: ["arg", "arc-1"],
-    title: "Arc 1 Summary",
-    group: "ARG: Musical Memories",
-    summary: "Arc 1 summary placeholder.",
+    title: "Arc 1",
+    group: "ARG",
+    summary: "Arc 1 summary and historical record.",
     access: "member",
-    body: `# Arc 1 Summary
-
-Musical Memories Arc 1 is the original Den ARG. See the full ARG archive for the detailed record.
-
-(Staff can expand this page with an approved summary.)`,
+    tags: ["arg"],
+    body: "# Arc 1\n\nArc 1 of *Musical Memories* is complete.\n\n## Summary\n\nArc 1 introduced the ARG format to The Den: clues, community puzzle-solving, and story reveals. The detailed historical record is preserved in the [ARG Archive](/wiki/arg/archive).\n\n## Key points\n\n- Arc 1 is **finished**.\n- The original wiki is preserved as a static archive.\n- Canon/history should be preserved; don't rewrite what players were told.\n\n## Where to read\n\n- [Arc 1 static archive](/wiki-archive/musical-memories.html)\n- [Musical Memories overview](/wiki/arg/musical-memories)\n",
   },
   {
     slug: ["arg", "arc-2"],
-    title: "Arc 2 (Planning/Project)",
-    group: "ARG: Musical Memories",
-    summary: "Arc 2 project page (restricted details as needed).",
-    access: "admin",
-    accessNote: "Limited to admins by default because Arc 2 contains unreleased/planning material.",
-    body: `# Arc 2 (Musical Memories)
-
-Arc 2 is an in-progress ARG/project. Planning docs and internal design material should remain staff-only unless explicitly published.
-
-Public/player-facing info should go in approved pages only.`,
+    title: "Arc 2",
+    group: "ARG",
+    summary: "Arc 2 status (spoiler-safe).",
+    access: "member",
+    tags: ["arg"],
+    body: "# Arc 2\n\nArc 2 is the next chapter of *Musical Memories*.\n\n## Status\n\nArc 2 is in development. Public/member wiki details are intentionally limited to avoid spoilers.\n\n## What can be shared here\n\n- high-level status updates\n- schedule info when announced\n- player-facing instructions when released\n\n## What should NOT be shared here\n\n- puzzle answers/solutions\n- hidden story reveals before release\n- internal design notes not meant for players\n\n## Staff / project leads\n\nUse the project docs and internal planning channels for real design/material. This wiki page is player-facing.\n",
   },
-
-  // Botkisser
   {
     slug: ["botkisser", "overview"],
     title: "Botkisser Overview",
     group: "Botkisser",
-    summary: "What Botkisser is and does.",
-    access: "member",
-    body: `# Botkisser
-
-Botkisser is The Den's Discord bot. It handles moderation, tickets, leveling, analytics, games, debriefs, arcade features, and dashboard-managed site/tools.
-
-## Main areas
-- Moderation & safety
-- Tickets & support
-- Leveling & profiles
-- Fun commands & games
-- Den Debrief / Arcade / Site tools
-- Admin dashboard`,
+    summary: "What Botkisser is and what it manages.",
+    access: "public",
+    body: "# Botkisser Overview\n\n**Botkisser** is The Den's custom Discord bot. It handles moderation, community features, games, analytics, and the systems that connect Discord to the Den website.\n\n## What Botkisser does\n\n| Area | Examples |\n| --- | --- |\n| Moderation | warnings, mutes, bans, purge, rules enforcement, reports |\n| Community | leveling, intros, fireboard, sticky messages, reaction roles |\n| Support | tickets, staff workflows |\n| Events / games | Den Arcade, fun commands, Minecraft controls |\n| Analytics | activity stats, debriefs |\n| Site | syncs Discord data to the site, manages wiki/site deployment flows |\n\n## Where it's managed\n\n- **Discord commands** — day-to-day usage.\n- **Dashboard** — bot config, permissions, site sync/deploy controls.\n- **This wiki** — documentation for features and commands.\n\n## Related pages\n\n- [Commands Reference](/wiki/botkisser/commands)\n- [Dashboard](/wiki/botkisser/dashboard)\n- [Privacy Policy](/wiki/botkisser/privacy-policy)\n",
   },
   {
-    slug: ["botkisser", "privacy-policy"],
-    title: "Privacy Policy",
+    slug: ["botkisser", "getting-started"],
+    title: "Getting Started",
     group: "Botkisser",
-    summary: "Botkisser privacy policy.",
-    access: "member",
-    body: `# Botkisser Privacy Policy
-
-_Last updated: 2026-12-27 (foundation draft; confirm before public/legal use)._
-
-## What Botkisser may process
-Depending on enabled features, Botkisser may process:
-- Discord user IDs, usernames/avatars, server IDs, role IDs, channel IDs
-- messages/content needed for moderation, tickets, logging, analytics, debriefs, or command functionality
-- usage/event data (e.g. command usage, activity analytics, level/XP data)
-- configuration data set by server admins
-
-## Why data is processed
-- to provide bot features (moderation, tickets, levels, games, debriefs, dashboards)
-- to keep the server safe and operate moderation tools
-- to generate analytics/debriefs and improve reliability
-
-## Storage
-- Bot data may be stored in local bot databases/files and/or configured services (e.g. Redis/Upstash for arcade data) depending on feature.
-- Some data may be included in logs for debugging/operations.
-
-## Access
-- Server staff/admins may access data through Discord commands or the admin dashboard as permitted.
-- Public website/wiki pages should not expose private member data.
-
-## Removal/requests
-For data removal or privacy questions, contact The Den staff/admins.
-
-## Notes
-This is a working policy page for the wiki. Review and approve final legal wording before treating it as official.`,
+    summary: "Quick start for using Botkisser.",
+    access: "public",
+    body: "# Getting Started\n\n## For members\n\n1. **Use slash commands** in Discord (`/`).\n2. **Check permissions** — if a command is missing, it may be staff-only.\n3. **Open a ticket** with `/ticket create` if you need help.\n4. **Report issues** with `/report`.\n\nUseful starter commands:\n\n- `/level` — check your level\n- `/leaderboard` — see leveling leaderboard\n- `/messages_leaderboard` — see message activity leaderboard\n- `/debrieflink` — get your Den Debrief link\n- `/arcade` — open Den Arcade\n\n## For staff\n\n- Use the [Staff Moderation Guide](/wiki/staff/moderation-guide)\n- Use the [Dashboard Guide](/wiki/staff/dashboard-guide)\n- Check command permissions in the dashboard before assuming a command is broken\n\n## For admins\n\n- Configure bot behavior in `config.json` / dashboard.\n- Manage site sync and deploy from dashboard or Pi commands.\n- Keep wiki content accurate; core pages are admin-locked.\n",
   },
   {
     slug: ["botkisser", "dashboard"],
     title: "Dashboard",
     group: "Botkisser",
-    summary: "Admin dashboard overview.",
+    summary: "The Botkisser control panel.",
     access: "admin",
-    accessNote: "Dashboard controls/admin data.",
-    body: `# Dashboard
-
-The Botkisser dashboard is the admin control panel for bot features, config, moderation data, logs, debriefs, and site management.
-
-## Includes
-- overview/config
-- moderation/tickets/rules
-- analytics/logs/data browser
-- debrief controls
-- site content/sync/deploy controls`,
+    accessNote: "Admin only.",
+    body: "# Dashboard\n\nThe Botkisser dashboard is the admin control panel for bot features and site management.\n\n## What the dashboard controls\n\n- **Command permissions** — set who can use commands (`Aspen Only`, `Admin`, `Mod`, `Helper`, `Public`, `Hidden`).\n- **Site content** — edit `site/content/site.json` content.\n- **Sync** — pull live Discord/config data into `site/content/generated.json`.\n- **Publish/Deploy** — deploy the site to Vercel.\n- **Debrief controls** — debrief render/progress related controls.\n\n## Typical workflow\n\n1. Edit content/config in dashboard.\n2. Save.\n3. Sync site data if needed.\n4. Publish/deploy.\n5. Verify on `theden.rens.place`.\n\n## Access\n\nDashboard access should be treated as admin-only. Do not share secrets, tokens, or private config values.\n\n## Troubleshooting\n\n- If site data looks stale, run Sync.\n- If deploy fails, check Vercel CLI auth/project link and env vars.\n- If Discord data is missing, confirm bot is in the server and has permissions.\n",
   },
-
-  // Features
+  {
+    slug: ["botkisser", "privacy-policy"],
+    title: "Privacy Policy",
+    group: "Botkisser",
+    summary: "How Botkisser handles data.",
+    access: "public",
+    body: "# Privacy Policy\n\nThis page explains, in plain language, what Botkisser stores and why.\n\n## What Botkisser may store\n\nDepending on enabled features, Botkisser may store:\n\n- **Discord IDs** (user, server, channel, message, role IDs) needed for features to work\n- **Moderation records** (warnings, notes, case history, durations)\n- **Leveling/activity data** (XP, message/activity counts)\n- **Ticket/debrief/interview state** needed for those features\n- **Configuration** (command permissions, feature settings)\n- **Wiki edit metadata** (Discord user identity, timestamp, edit summary, revision content)\n\n## Why data is stored\n\n- to provide bot features (leveling, moderation, tickets, debriefs, etc.)\n- to keep audit/history for staff actions\n- to operate the site/wiki and prevent abuse\n\n## Where data is stored\n\n- Bot data is stored in Botkisser's configured data stores (SQLite/Redis/files depending on feature).\n- Site/wiki revisions may be stored in Redis (Upstash) for the Vercel site.\n- Deploys go to Vercel.\n\n## What we don't do\n\n- We don't sell personal data.\n- We don't put secrets/tokens in git repos.\n- We don't expose private staff material in public pages.\n\n## Removal / questions\n\nIf you need data removed or have a privacy question, contact The Den admins/staff through Discord.\n\n> This is an operational transparency page, not formal legal advice.\n",
+  },
   {
     slug: ["botkisser", "features", "leveling"],
     title: "Leveling",
     group: "Botkisser Features",
-    summary: "XP and levels.",
-    access: "member",
-    body: `# Leveling
-
-Botkisser tracks XP/levels for members (when enabled).
-
-## Member commands
-- /level
-- /leaderboard
-
-## Admin commands
-- /level-admin set/add-xp/remove-xp/grant/revoke`,
+    summary: "XP and levels from chat activity.",
+    access: "public",
+    body: "# Leveling\n\nBotkisser tracks chat activity and awards XP/levels.\n\n## Member commands\n\n| Command | What it does |\n| --- | --- |\n| `/level` | Check your (or someone else's) level and XP. |\n| `/leaderboard` | View the server leveling leaderboard. |\n\n## Admin commands\n\n| Command | What it does |\n| --- | --- |\n| `/leveling set` | Set a user's level. |\n| `/leveling add-xp` | Add XP to a user. |\n| `/leveling remove-xp` | Remove XP from a user. |\n| `/leveling grant` | Grant levels to a user. |\n| `/leveling revoke` | Revoke levels from a user. |\n\n## Notes\n\n- Leveling settings/roles may be configured by admins.\n- If a command is unavailable, check dashboard permissions.\n",
   },
   {
     slug: ["botkisser", "features", "moderation"],
     title: "Moderation",
     group: "Botkisser Features",
-    summary: "Moderation and safety tools.",
+    summary: "Moderation tools and case tracking.",
     access: "staff",
-    body: `# Moderation
-
-Moderation tools include warnings, mutes, bans, channel locks, notes, cases, and rule enforcement.
-
-See Staff & Admin and command pages for details.`,
+    accessNote: "Staff-focused; some commands admin-only.",
+    body: "# Moderation\n\nBotkisser provides moderation commands and case/history tracking.\n\n## Core actions\n\n| Command | Purpose |\n| --- | --- |\n| `/warn` | Warn a member. |\n| `/mute` / `/unmute` | Mute or unmute a member. |\n| `/kick` | Kick a member. |\n| `/ban` / `/unban` | Ban or unban. |\n| `/softban` | Softban (ban/unban pattern) for cleanup. |\n| `/clean` | Clean up bot/mod messages. |\n| `/purge count/after/between` | Bulk message deletion tools. |\n\n## Records\n\n| Command | Purpose |\n| --- | --- |\n| `/modlog history` | View moderation history for a member. |\n| `/modlog view` | View a specific case. |\n| `/modlog stats` | Moderator stats. |\n| `/modlog reason` | Update case reason. |\n| `/warnings list/delete` | Manage warnings. |\n| `/notes add/list/edit/delete/clear` | Manage staff notes. |\n\n## Safety/utility\n\n- `/lock` / `/unlock` — lock/unlock channels.\n- `/lockdown start/end` — server lockdown controls.\n- `/slowmode` — channel slowmode (if enabled/configured).\n- `/report` — member-facing report command.\n\n> Use the least-invasive action that solves the problem. Record clear reasons.\n",
   },
   {
     slug: ["botkisser", "features", "tickets"],
     title: "Tickets",
     group: "Botkisser Features",
-    summary: "Support ticket system.",
-    access: "member",
-    body: `# Tickets
-
-Tickets provide private support channels.
-
-## Member commands
-- /ticket create
-- /ticket add
-- /ticket remove
-
-## Staff commands
-- /ticket-staff panel
-- /ticket-staff request-close`,
+    summary: "Private support tickets.",
+    access: "public",
+    body: "# Tickets\n\nTickets create private channels for support with staff.\n\n## Commands\n\n| Command | Who | Purpose |\n| --- | --- | --- |\n| `/ticket create` | Members | Open a support ticket. |\n| `/ticket add` | Staff/ticket context | Add a member to a ticket. |\n| `/ticket remove` | Staff/ticket context | Remove a member from a ticket. |\n| `/ticket panel` | Admin/Staff | Post a ticket panel. |\n| `/ticket request-close` | Ticket context | Request/handle closing flow. |\n\n## Good uses\n\n- reporting a problem privately\n- asking staff for help\n- account/access issues\n\nFor rule-breaking reports, `/report` may also be appropriate.\n",
   },
   {
     slug: ["botkisser", "features", "debrief"],
     title: "Den Debrief",
     group: "Botkisser Features",
-    summary: "Den Debrief system.",
+    summary: "Personal Den Debrief pages and posters.",
     access: "member",
-    body: `# Den Debrief
-
-Den Debrief generates member/server debrief experiences.
-
-## Member commands
-- /debrieflink
-- /debriefposter
-
-## Admin commands
-- /debrief-admin post/refresh/render`,
+    body: "# Den Debrief\n\nDen Debrief is The Den's year-in-review style feature.\n\n## Member commands\n\n| Command | Purpose |\n| --- | --- |\n| `/debrieflink` | DM yourself a link to your personal debrief page. |\n| `/debriefposter` | DM yourself your debrief poster image. |\n\n## Staff/admin controls\n\nDebrief generation/rendering is managed by admins (dashboard/scheduled jobs/commands as configured). Members should use the link/poster commands.\n\n## Privacy\n\nDebrief pages are personal. Don't share someone else's debrief link or poster without permission.\n",
   },
   {
     slug: ["botkisser", "features", "fireboard"],
     title: "Fireboard",
     group: "Botkisser Features",
-    summary: "Highlighted messages / fire reactions.",
-    access: "member",
-    body: `# Fireboard
-
-Fireboard tracks highlighted/reacted messages and leaderboard stats.
-
-## Commands
-- /fireleaderboard
-- /fireboard`,
+    summary: "Highlighted messages/react board.",
+    access: "public",
+    body: "# Fireboard\n\nFireboard highlights popular messages (reaction-based board).\n\n## Commands\n\n| Command | Purpose |\n| --- | --- |\n| `/fireboard` | View fireboard stats for a message. |\n| `/fireleaderboard` | View fireboard leaderboard. |\n\n## How it works\n\nWhen messages get enough qualifying reactions, Botkisser can feature them in the configured fireboard channel.\n\nExact emoji/threshold/channel are configured by admins.\n",
   },
   {
     slug: ["botkisser", "features", "sticky-messages"],
     title: "Sticky Messages",
     group: "Botkisser Features",
-    summary: "Sticky channel messages.",
+    summary: "Keep an important message at the bottom of a channel.",
     access: "staff",
-    body: `# Sticky Messages
-
-Sticky messages keep an important message visible in a channel.
-
-## Command
-- /sticky set`,
+    body: "# Sticky Messages\n\nSticky messages help keep important info visible in a channel.\n\n## Commands\n\n| Command | Purpose |\n| --- | --- |\n| `/sticky set` | Set a sticky message for the channel. |\n| `/sticky edit` | Edit the current sticky message. |\n| `/sticky remove` | Remove the sticky message. |\n\n## Use cases\n\n- channel rules/reminders\n- event info\n- links to forms/resources\n\nUse sparingly so channels don't feel noisy.\n",
   },
   {
     slug: ["botkisser", "features", "reaction-roles"],
     title: "Reaction Roles",
     group: "Botkisser Features",
-    summary: "Reaction role bindings.",
-    access: "staff",
-    body: `# Reaction Roles
-
-Reaction roles assign/remove roles when users react.
-
-## Commands
-- /reactionrole add
-- /reactionrole remove
-- /reactionrole list`,
+    summary: "Roles granted by reactions.",
+    access: "admin",
+    accessNote: "Admin/staff configuration.",
+    body: "# Reaction Roles\n\nReaction roles let members self-assign roles by reacting to a message.\n\n## Commands\n\n| Command | Purpose |\n| --- | --- |\n| `/reactionrole add` | Add a reaction->role mapping to a message. |\n| `/reactionrole remove` | Remove a reaction->role mapping. |\n| `/reactionrole list` | List configured reaction roles. |\n\n## Notes\n\n- Requires correct bot permissions/role hierarchy.\n- Use clear messages so members know what each reaction means.\n",
   },
   {
     slug: ["botkisser", "features", "rules-system"],
     title: "Rules System",
     group: "Botkisser Features",
-    summary: "Rules lookup and enforcement.",
-    access: "member",
-    body: `# Rules System
-
-Rules are stored/configured in Botkisser and can be shown/enforced via commands.
-
-## Commands
-- /rules show
-- /enforce (staff)
-- /report`,
+    summary: "Server rules and enforcement helpers.",
+    access: "staff",
+    body: "# Rules System\n\nBotkisser can show and enforce configured server rules.\n\n## Commands\n\n| Command | Purpose |\n| --- | --- |\n| `/rule show` | Show a server rule. |\n| `/rule enforce` | Enforce a rule against a member (staff flow). |\n| `/report` | Member report command. |\n\n## Configuration\n\nRules are configured in bot config (`moderation_rules`) and surfaced on the site. Keep rule text clear and consistent.\n",
   },
   {
     slug: ["botkisser", "features", "interviews"],
-    title: "Intro Interviews",
+    title: "Interviews / Intro DMs",
     group: "Botkisser Features",
-    summary: "Interview/intro flow.",
-    access: "staff",
-    accessNote: "Contains staff workflow details.",
-    body: `# Intro Interviews
-
-Interview tools help staff run intro Q&A flows.
-
-## Commands
-- /interview post-button
-- /interview close`,
+    summary: "Intro/interview DM flow.",
+    access: "admin",
+    accessNote: "Admin/staff.",
+    body: "# Interviews / Intro DMs\n\nBotkisser includes an intro/interview DM flow used for onboarding-style questions.\n\n## Commands\n\n| Command | Purpose |\n| --- | --- |\n| `/interview post-button` | Post a Q&A/start button in a channel. |\n| `/interview close` | Close an interview channel. |\n\n## Related\n\n- `/intro` can show stored intro content (see command page).\n\n## Access\n\nAdmin/staff only. Configure carefully and avoid collecting sensitive personal info.\n",
   },
   {
     slug: ["botkisser", "features", "site-sync"],
     title: "Site Sync & Deploy",
     group: "Botkisser Features",
-    summary: "Automatic site sync and deploy.",
+    summary: "How Botkisser syncs and deploys The Den site.",
     access: "admin",
-    body: `# Site Sync & Deploy
-
-Botkisser can sync live Discord data into site content and deploy the site.
-
-## Modes
-- Manual: dashboard Sync/Publish
-- Auto-sync: watches Discord changes and updates generated site data
-- Auto-deploy: optional deploy when synced data changes (env-controlled)`,
+    accessNote: "Admin only.",
+    body: "# Site Sync & Deploy\n\nBotkisser manages The Den site content and Vercel deploys.\n\n## How it works\n\n1. **Editable content** lives in `site/content/site.json`.\n2. **Generated data** lives in `site/content/generated.json` (synced from Discord/config).\n3. **Sync** updates generated data.\n4. **Deploy** stages `site/` and deploys via Vercel CLI.\n\n## Commands / controls\n\n- Dashboard: Site page (Save / Sync / Publish/Deploy)\n- Bot auto-sync: `cogs/site_sync.py` (optional, env-controlled)\n- Manual deploy: `python -m utils.site.deploy`\n\n## Env vars\n\n| Var | Purpose |\n| --- | --- |\n| `SITE_AUTO_SYNC` | Enable auto-sync on Pi bot. |\n| `SITE_AUTO_DEPLOY` | Enable auto-deploy after sync changes. |\n| `SITE_AUTO_SYNC_DEBOUNCE_SECONDS` | Debounce sync/deploy. |\n| `SITE_VERCEL_PROJECT` / `SITE_VERCEL_SCOPE` | Vercel project/scope for deploy. |\n\n## Notes\n\n- Vercel auto-deploy on commit is disabled; Botkisser controls deploys.\n- `generated.json` is runtime-synced on Pi; use skip-worktree on Pi to avoid pull conflicts.\n",
   },
-
-  // Arcade/games
+  {
+    slug: ["botkisser", "features", "analytics"],
+    title: "Analytics",
+    group: "Botkisser Features",
+    summary: "Activity and message analytics.",
+    access: "staff",
+    body: "# Analytics\n\nBotkisser tracks server activity for features like leaderboards and debriefs.\n\n## Commands\n\n| Command | Purpose |\n| --- | --- |\n| `/activity` | View user analytics (staff). |\n| `/messages_leaderboard` | Most active users by messages. |\n\n## Notes\n\n- Analytics are used for community features and Den Debrief.\n- Older analytics may be archived/condensed by maintenance jobs (per bot config).\n- Don't expose private analytics publicly.\n",
+  },
   {
     slug: ["botkisser", "games", "arcade"],
     title: "Den Arcade",
-    group: "Arcade & Games",
-    summary: "Discord Activity arcade.",
-    access: "member",
-    body: `# Den Arcade
-
-The Den Arcade is a Discord Activity with mini-games.
-
-## Games
-- Ladder
-- Words
-- Echo
-- Shoals
-- Fathom
-- Deep Dive
-
-Use /arcade in Discord to launch (if enabled).`,
+    group: "Botkisser Games",
+    summary: "Discord Activity games and arcade features.",
+    access: "public",
+    body: "# Den Arcade\n\nDen Arcade is The Den's collection of browser games and Discord Activities.\n\n## Launch\n\nUse `/arcade` in Discord to launch the Arcade activity.\n\n## What's inside\n\n- daily/community arcade games\n- Discord Activity integration\n- shared arcade backend (Botkisser/Vercel/Redis)\n\n## For developers/admins\n\nArcade routes are handled by `utils/arcade/web.py` and game files in `games/`.\n\nSee also: [Site Sync & Deploy](/wiki/botkisser/features/site-sync).\n",
   },
   {
     slug: ["botkisser", "games", "fun-commands"],
-    title: "Fun Commands",
-    group: "Arcade & Games",
-    summary: "Fun/games commands.",
-    access: "member",
-    body: `# Fun Commands
-
-## Commands
-- /fun roll
-- /fun flip
-- /fun rps
-- /fun pokemon
-- /fun dadjoke
-- /heart
-- /pic cat
-- /pic dog
-- /pic fox`,
+    title: "Fun & Social Commands",
+    group: "Botkisser Games",
+    summary: "Fun/social commands available in The Den.",
+    access: "public",
+    body: "# Fun & Social Commands\n\nBotkisser includes light social/fun commands.\n\n## Commands\n\n| Command | Purpose |\n| --- | --- |\n| `/heart` | A Den heart interaction. |\n| `/haj` | Give someone a custom Blåhaj totem. |\n| `/8ball` | Ask the magic 8-ball. |\n| `/roll` | Roll dice. |\n| `/flip` | Flip a coin. |\n| `/rps` | Rock, paper, scissors. |\n| `/trivia` | Trivia game. |\n| `/dadjoke` | Dad joke. |\n| `/cat` / `/dog` / `/fox` | Random animal pictures. |\n| `/meme` | Random meme. |\n| `/fact` | Random fact. |\n| `/say` | Make the bot say something (permission-controlled). |\n\nAvailability may depend on server config and command permissions.\n",
   },
   {
     slug: ["botkisser", "games", "minecraft"],
     title: "Minecraft",
-    group: "Arcade & Games",
+    group: "Botkisser Games",
     summary: "Minecraft server commands.",
     access: "member",
-    body: `# Minecraft
-
-## Commands
-- /mc start
-- /mc setup`,
+    body: "# Minecraft\n\nBotkisser includes Minecraft-related commands (when configured).\n\n## Commands\n\n| Command | Purpose |\n| --- | --- |\n| `/minecraft start` | Start the configured Minecraft server. |\n| `/minecraft stop` | Stop the configured Minecraft server. |\n| `/minecraft status` | Check server status. |\n| `/minecraft setup` | Show setup/join instructions. |\n\n## Notes\n\n- Start/stop may be admin-only.\n- Server availability depends on host/configuration.\n",
   },
-
-  // Staff/admin
   {
     slug: ["staff", "moderation-guide"],
     title: "Moderation Guide",
     group: "Staff & Admin",
-    summary: "Staff moderation guide.",
+    summary: "How to moderate with Botkisser.",
     access: "staff",
-    body: `# Moderation Guide
-
-Use moderation commands responsibly and log reasons clearly.
-
-## Common commands
-- /warn, /warnings list/delete
-- /mute, /unmute
-- /kick, /ban, /unban, /softban
-- /case history/view/reason/duration/active/stats
-- /channel lock/unlock, /lockdown start/end
-
-Follow server policy and escalation expectations.`,
+    accessNote: "Staff only.",
+    body: "# Moderation Guide\n\nThis is the practical guide for Den staff using Botkisser.\n\n## Principles\n\n- Be calm, clear, and fair.\n- Use the least-invasive action that works.\n- Record reasons for actions.\n- Escalate to admins when unsure.\n\n## Common flow\n\n1. **Assess** — what's happening, is anyone at risk?\n2. **De-escalate** — verbal/written guidance if appropriate.\n3. **Act** — warn/mute/kick/ban as needed.\n4. **Record** — make sure the case/note is clear.\n5. **Follow up** — tickets or staff discussion if needed.\n\n## Useful commands\n\n- `/report` (member-facing) / tickets for private context\n- `/warn`, `/mute`, `/unmute`\n- `/purge count/after/between`\n- `/lock` / `/unlock`\n- `/modlog history` / `/modlog view`\n- `/notes add/list`\n\n## When unsure\n\nAsk in staff chat. Don't guess on sensitive situations.\n",
   },
   {
     slug: ["staff", "dashboard-guide"],
     title: "Dashboard Guide",
     group: "Staff & Admin",
-    summary: "Admin dashboard guide.",
+    summary: "Using the Botkisser dashboard safely.",
     access: "admin",
-    body: `# Dashboard Guide
-
-Admin-only dashboard for bot operations.
-
-Check bot logs, config, command permissions, debrief controls, and site publish tools.`,
+    accessNote: "Admin only.",
+    body: "# Dashboard Guide\n\n## Before changing anything\n\n- Know what you're changing and why.\n- Don't paste secrets into wiki pages or public channels.\n- Prefer small changes; verify after deploy.\n\n## Site workflow\n\n1. Edit content.\n2. Save.\n3. Sync (if Discord-derived data should refresh).\n4. Deploy.\n5. Check the live site.\n\n## Command permissions\n\nUse the dashboard permissions UI to set command access:\n\n- `Aspen Only`\n- `Admin`\n- `Mod`\n- `Helper`\n- `Public`\n- `Hidden`\n\nWhen unsure, default to **Admin**.\n\n## Wiki operations\n\n- Core Botkisser/Den/ARG pages are admin-locked.\n- Use edit summaries.\n- Review history before overwriting important pages.\n",
   },
-
-  // Commands
-  { slug:["botkisser","commands","activity"], title:"/activity", group:"Botkisser Commands", summary:"User analytics.", access:"staff", accessNote:"Staff by default; adjust if permissions differ.", body:"# /activity\n\nUser analytics (server activity stats).\n\n## Usage\n/activity [user]\n\n## Access\nStaff (default).", tags:["command"] },
-  { slug:["botkisser","commands","messages-leaderboard"], title:"/messages_leaderboard", group:"Botkisser Commands", summary:"Most active users by messages.", access:"member", body:"# /messages_leaderboard\n\nMost active users by messages.\n\n## Usage\n/messages_leaderboard", tags:["command"] },
-  { slug:["botkisser","commands","artfight-link"], title:"/link (ArtFight)", group:"Botkisser Commands", summary:"Link your ArtFight RSS feed.", access:"member", body:"# /link (ArtFight)\n\nLink your ArtFight RSS feed to Discord.\n\n## Usage\n/link <feed>", tags:["command"] },
-  { slug:["botkisser","commands","artfight-pause"], title:"/pause (ArtFight)", group:"Botkisser Commands", summary:"Pause ArtFight polling.", access:"member", body:"# /pause (ArtFight)\n\nPause automatic polling of your ArtFight feed.\n\n## Usage\n/pause", tags:["command"] },
-  { slug:["botkisser","commands","artfight-resume"], title:"/resume (ArtFight)", group:"Botkisser Commands", summary:"Resume ArtFight polling.", access:"member", body:"# /resume (ArtFight)\n\nResume automatic polling of your ArtFight feed.\n\n## Usage\n/resume", tags:["command"] },
-  { slug:["botkisser","commands","artfight-unlink"], title:"/unlink (ArtFight)", group:"Botkisser Commands", summary:"Unlink ArtFight account.", access:"member", body:"# /unlink (ArtFight)\n\nUnlink your ArtFight account from Discord.\n\n## Usage\n/unlink", tags:["command"] },
-  { slug:["botkisser","commands","artfight-whois"], title:"/whois (ArtFight)", group:"Botkisser Commands", summary:"Look up linked ArtFight/Discord pair.", access:"staff", accessNote:"Staff/admin only.", body:"# /whois (ArtFight)\n\nLook up a linked ArtFight <-> Discord pair.\n\n## Usage\n/whois <user|name>\n\n## Access\nStaff/Admin.", tags:["command"] },
-  { slug:["botkisser","commands","artfight-sync"], title:"/sync (ArtFight)", group:"Botkisser Commands", summary:"Manually sync ArtFight feed.", access:"member", body:"# /sync (ArtFight)\n\nManually sync your ArtFight feed right now.\n\n## Usage\n/sync", tags:["command"] },
-  { slug:["botkisser","commands","debrieflink"], title:"/debrieflink", group:"Botkisser Commands", summary:"DM yourself a link to your Den Debrief page.", access:"member", body:"# /debrieflink\n\nDM yourself a link to your page.\n\n## Usage\n/debrieflink", tags:["command"] },
-  { slug:["botkisser","commands","debriefposter"], title:"/debriefposter", group:"Botkisser Commands", summary:"DM yourself your Den Debrief poster.", access:"member", body:"# /debriefposter\n\nDM yourself your Den Debrief poster.\n\n## Usage\n/debriefposter", tags:["command"] },
-  { slug:["botkisser","commands","debrief-admin-post"], title:"/debrief-admin post", group:"Botkisser Commands", summary:"Post a 12 Days launch button.", access:"admin", accessNote:"Admin only.", body:"# /debrief-admin post\n\nPost a 12 Days launch button in this channel.\n\n## Usage\n/debrief-admin post\n\n## Access\nAdmin only.", tags:["command"] },
-  { slug:["botkisser","commands","debrief-admin-refresh"], title:"/debrief-admin refresh", group:"Botkisser Commands", summary:"Force-reload open debrief windows.", access:"admin", accessNote:"Admin only.", body:"# /debrief-admin refresh\n\nForce-reload every open debrief window.\n\n## Usage\n/debrief-admin refresh\n\n## Access\nAdmin only.", tags:["command"] },
-  { slug:["botkisser","commands","debrief-admin-render"], title:"/debrief-admin render", group:"Botkisser Commands", summary:"Render the Den Debrief now.", access:"admin", accessNote:"Admin only.", body:"# /debrief-admin render\n\nRender the Den Debrief now.\n\n## Usage\n/debrief-admin render [options]\n\n## Access\nAdmin only.", tags:["command"] },
-  { slug:["botkisser","commands","fireleaderboard"], title:"/fireleaderboard", group:"Botkisser Commands", summary:"Fireboard leaderboard.", access:"member", body:"# /fireleaderboard\n\nView fireboard leaderboard.\n\n## Usage\n/fireleaderboard", tags:["command"] },
-  { slug:["botkisser","commands","fireboard"], title:"/fireboard", group:"Botkisser Commands", summary:"Fireboard stats for a message.", access:"member", body:"# /fireboard\n\nView fireboard stats for a message.\n\n## Usage\n/fireboard <message>", tags:["command"] },
-  { slug:["botkisser","commands","heart"], title:"/heart", group:"Botkisser Commands", summary:"Unit Heart.", access:"member", body:"# /heart\n\nUnit Heart.\n\n## Usage\n/heart", tags:["command"] },
-  { slug:["botkisser","commands","fun-roll"], title:"/fun roll", group:"Botkisser Commands", summary:"Roll dice.", access:"member", body:"# /fun roll\n\nRoll a dice. Format: NdM (e.g., 2d6).\n\n## Usage\n/fun roll <NdM>", tags:["command"] },
-  { slug:["botkisser","commands","fun-flip"], title:"/fun flip", group:"Botkisser Commands", summary:"Flip a coin.", access:"member", body:"# /fun flip\n\nFlip a coin.\n\n## Usage\n/fun flip", tags:["command"] },
-  { slug:["botkisser","commands","fun-rps"], title:"/fun rps", group:"Botkisser Commands", summary:"Rock, Paper, Scissors.", access:"member", body:"# /fun rps\n\nPlay Rock, Paper, Scissors.\n\n## Usage\n/fun rps <choice>", tags:["command"] },
-  { slug:["botkisser","commands","fun-pokemon"], title:"/fun pokemon", group:"Botkisser Commands", summary:"Who's That Pokémon?", access:"member", body:"# /fun pokemon\n\nPlay Who's That Pokémon?\n\n## Usage\n/fun pokemon", tags:["command"] },
-  { slug:["botkisser","commands","fun-dadjoke"], title:"/fun dadjoke", group:"Botkisser Commands", summary:"Tell a dad joke.", access:"member", body:"# /fun dadjoke\n\nTell a dad joke.\n\n## Usage\n/fun dadjoke", tags:["command"] },
-  { slug:["botkisser","commands","pic-cat"], title:"/pic cat", group:"Botkisser Commands", summary:"Random cat picture.", access:"member", body:"# /pic cat\n\nGet a random cat picture.\n\n## Usage\n/pic cat", tags:["command"] },
-  { slug:["botkisser","commands","pic-dog"], title:"/pic dog", group:"Botkisser Commands", summary:"Random dog picture.", access:"member", body:"# /pic dog\n\nGet a random dog picture.\n\n## Usage\n/pic dog", tags:["command"] },
-  { slug:["botkisser","commands","pic-fox"], title:"/pic fox", group:"Botkisser Commands", summary:"Random fox picture.", access:"member", body:"# /pic fox\n\nGet a random fox picture.\n\n## Usage\n/pic fox", tags:["command"] },
-  { slug:["botkisser","commands","mc-start"], title:"/mc start", group:"Botkisser Commands", summary:"Start Minecraft server.", access:"admin", accessNote:"Server control command; restricted.", body:"# /mc start\n\nStart the Season 3 Minecraft Server.\n\n## Usage\n/mc start\n\n## Access\nAdmin only.", tags:["command"] },
-  { slug:["botkisser","commands","mc-setup"], title:"/mc setup", group:"Botkisser Commands", summary:"Minecraft setup instructions.", access:"member", body:"# /mc setup\n\nSetup instructions for joining the Minecraft server.\n\n## Usage\n/mc setup", tags:["command"] },
-  { slug:["botkisser","commands","intro"], title:"/intro", group:"Botkisser Commands", summary:"Send your intro or someone else's.", access:"member", body:"# /intro\n\nSend your intro or someone else's.\n\n## Usage\n/intro [user]", tags:["command"] },
-  { slug:["botkisser","commands","refresh-intros"], title:"/refresh_intros", group:"Botkisser Commands", summary:"Refresh intro Excel file.", access:"admin", accessNote:"Admin only.", body:"# /refresh_intros\n\nRefresh the intro Excel file.\n\n## Usage\n/refresh_intros\n\n## Access\nAdmin only.", tags:["command"] },
-  { slug:["botkisser","commands","interview-post-button"], title:"/interview post-button", group:"Botkisser Commands", summary:"Post Q&A start button.", access:"staff", accessNote:"Staff only.", body:"# /interview post-button\n\nPost a Q&A start button in this channel.\n\n## Usage\n/interview post-button\n\n## Access\nStaff (Manage Channels).", tags:["command"] },
-  { slug:["botkisser","commands","interview-close"], title:"/interview close", group:"Botkisser Commands", summary:"Close interview channel.", access:"staff", accessNote:"Staff only.", body:"# /interview close\n\nClose interview channel.\n\n## Usage\n/interview close\n\n## Access\nStaff (Manage Channels).", tags:["command"] },
-  { slug:["botkisser","commands","level"], title:"/level", group:"Botkisser Commands", summary:"Check level and XP.", access:"member", body:"# /level\n\nCheck the level and XP of a user.\n\n## Usage\n/level [user]", tags:["command"] },
-  { slug:["botkisser","commands","leaderboard"], title:"/leaderboard", group:"Botkisser Commands", summary:"Server XP leaderboard.", access:"member", body:"# /leaderboard\n\nCheck the server's leaderboard.\n\n## Usage\n/leaderboard", tags:["command"] },
-  { slug:["botkisser","commands","level-admin-set"], title:"/level-admin set", group:"Botkisser Commands", summary:"Set a user's level.", access:"admin", accessNote:"Manage Guild.", body:"# /level-admin set\n\nSet a user's level.\n\n## Usage\n/level-admin set <user> <level>\n\n## Access\nAdmin (Manage Guild).", tags:["command"] },
-  { slug:["botkisser","commands","level-admin-add-xp"], title:"/level-admin add-xp", group:"Botkisser Commands", summary:"Add XP to a user.", access:"admin", accessNote:"Manage Guild.", body:"# /level-admin add-xp\n\nAdd XP to a user.\n\n## Usage\n/level-admin add-xp <user> <xp>", tags:["command"] },
-  { slug:["botkisser","commands","level-admin-remove-xp"], title:"/level-admin remove-xp", group:"Botkisser Commands", summary:"Remove XP from a user.", access:"admin", accessNote:"Manage Guild.", body:"# /level-admin remove-xp\n\nRemove XP from a user.\n\n## Usage\n/level-admin remove-xp <user> <xp>", tags:["command"] },
-  { slug:["botkisser","commands","level-admin-grant"], title:"/level-admin grant", group:"Botkisser Commands", summary:"Grant levels to a user.", access:"admin", accessNote:"Manage Guild.", body:"# /level-admin grant\n\nGrant levels to a user.\n\n## Usage\n/level-admin grant <user> <levels>", tags:["command"] },
-  { slug:["botkisser","commands","level-admin-revoke"], title:"/level-admin revoke", group:"Botkisser Commands", summary:"Revoke levels from a user.", access:"admin", accessNote:"Manage Guild.", body:"# /level-admin revoke\n\nRevoke levels from a user.\n\n## Usage\n/level-admin revoke <user> <levels>", tags:["command"] },
-  { slug:["botkisser","commands","clean"], title:"/clean", group:"Botkisser Commands", summary:"Clean up bot responses.", access:"staff", body:"# /clean\n\nClean up the bot's responses.\n\n## Usage\n/clean", tags:["command"] },
-  { slug:["botkisser","commands","voice-deafen"], title:"/voice deafen", group:"Botkisser Commands", summary:"Deafen a member in voice.", access:"staff", accessNote:"Deafen Members.", body:"# /voice deafen\n\nDeafen a member in voice channel.\n\n## Usage\n/voice deafen <user>", tags:["command"] },
-  { slug:["botkisser","commands","voice-undeafen"], title:"/voice undeafen", group:"Botkisser Commands", summary:"Undeafen a member in voice.", access:"staff", accessNote:"Deafen Members.", body:"# /voice undeafen\n\nUndeafen a member in voice channel.\n\n## Usage\n/voice undeafen <user>", tags:["command"] },
-  { slug:["botkisser","commands","crisis-start"], title:"/crisis start", group:"Botkisser Commands", summary:"Put member in crisis channel.", access:"staff", accessNote:"Moderate Members.", body:"# /crisis start\n\nPut a member in the Crisis Channel.\n\n## Usage\n/crisis start <user>", tags:["command"] },
-  { slug:["botkisser","commands","crisis-end"], title:"/crisis end", group:"Botkisser Commands", summary:"End crisis channel flow.", access:"staff", accessNote:"Moderate Members.", body:"# /crisis end\n\nAllow a member to move from Crisis Channel.\n\n## Usage\n/crisis end <user>", tags:["command"] },
-  { slug:["botkisser","commands","kick"], title:"/kick", group:"Botkisser Commands", summary:"Kick a member.", access:"staff", body:"# /kick\n\nKick a member from the server.\n\n## Usage\n/kick <user> [reason]", tags:["command"] },
-  { slug:["botkisser","commands","ban"], title:"/ban", group:"Botkisser Commands", summary:"Ban a member.", access:"staff", body:"# /ban\n\nBan a member from the server.\n\n## Usage\n/ban <user> [reason]", tags:["command"] },
-  { slug:["botkisser","commands","unban"], title:"/unban", group:"Botkisser Commands", summary:"Unban a user.", access:"staff", body:"# /unban\n\nUnban a user from the server.\n\n## Usage\n/unban <user_id>", tags:["command"] },
-  { slug:["botkisser","commands","softban"], title:"/softban", group:"Botkisser Commands", summary:"Softban a member.", access:"staff", body:"# /softban\n\nSoftban a member (kick with message deletion).\n\n## Usage\n/softban <user> [reason]", tags:["command"] },
-  { slug:["botkisser","commands","members"], title:"/members", group:"Botkisser Commands", summary:"List members in specified roles.", access:"staff", body:"# /members\n\nList members in specified roles.\n\n## Usage\n/members <roles>", tags:["command"] },
-  { slug:["botkisser","commands","announce"], title:"/announce", group:"Botkisser Commands", summary:"Send an announcement.", access:"admin", accessNote:"Admin/staff.", body:"# /announce\n\nSend an announcement with markdown formatting.\n\n## Usage\n/announce ...", tags:["command"] },
-  { slug:["botkisser","commands","temprole"], title:"/temprole", group:"Botkisser Commands", summary:"Assign a temporary role.", access:"staff", body:"# /temprole\n\nAssign a temporary role.\n\n## Usage\n/temprole <user> <role> <duration>", tags:["command"] },
-  { slug:["botkisser","commands","mute"], title:"/mute", group:"Botkisser Commands", summary:"Mute a member.", access:"staff", body:"# /mute\n\nMute a member.\n\n## Usage\n/mute <user> [duration] [reason]", tags:["command"] },
-  { slug:["botkisser","commands","unmute"], title:"/unmute", group:"Botkisser Commands", summary:"Unmute a member.", access:"staff", body:"# /unmute\n\nUnmute a member.\n\n## Usage\n/unmute <user>", tags:["command"] },
-  { slug:["botkisser","commands","warn"], title:"/warn", group:"Botkisser Commands", summary:"Warn a member.", access:"staff", body:"# /warn\n\nWarn a member.\n\n## Usage\n/warn <user> [reason]", tags:["command"] },
-  { slug:["botkisser","commands","warnings-list"], title:"/warnings list", group:"Botkisser Commands", summary:"View warnings for a member.", access:"staff", body:"# /warnings list\n\nView warnings for a member.\n\n## Usage\n/warnings list <user>", tags:["command"] },
-  { slug:["botkisser","commands","warnings-delete"], title:"/warnings delete", group:"Botkisser Commands", summary:"Delete a warning.", access:"staff", body:"# /warnings delete\n\nDelete a warning from a member.\n\n## Usage\n/warnings delete <user> <warning>", tags:["command"] },
-  { slug:["botkisser","commands","note-add"], title:"/note add", group:"Botkisser Commands", summary:"Add a staff note.", access:"staff", body:"# /note add\n\nAdd a note about a member.\n\n## Usage\n/note add <user> <note>", tags:["command"] },
-  { slug:["botkisser","commands","note-list"], title:"/note list", group:"Botkisser Commands", summary:"View staff notes.", access:"staff", body:"# /note list\n\nView notes for a member.\n\n## Usage\n/note list <user>", tags:["command"] },
-  { slug:["botkisser","commands","note-edit"], title:"/note edit", group:"Botkisser Commands", summary:"Edit a staff note.", access:"staff", body:"# /note edit\n\nEdit a note about a member.\n\n## Usage\n/note edit <user> <note> <new>", tags:["command"] },
-  { slug:["botkisser","commands","note-delete"], title:"/note delete", group:"Botkisser Commands", summary:"Delete a staff note.", access:"staff", body:"# /note delete\n\nDelete a note about a member.\n\n## Usage\n/note delete <user> <note>", tags:["command"] },
-  { slug:["botkisser","commands","note-clear"], title:"/note clear", group:"Botkisser Commands", summary:"Clear all notes for a member.", access:"staff", body:"# /note clear\n\nDelete all notes for a member.\n\n## Usage\n/note clear <user>", tags:["command"] },
-  { slug:["botkisser","commands","case-history"], title:"/case history", group:"Botkisser Commands", summary:"View moderation logs for a member.", access:"staff", body:"# /case history\n\nView moderation logs for a member.\n\n## Usage\n/case history <user>", tags:["command"] },
-  { slug:["botkisser","commands","case-view"], title:"/case view", group:"Botkisser Commands", summary:"View a moderation case.", access:"staff", body:"# /case view\n\nView details of a specific case.\n\n## Usage\n/case view <case_id>", tags:["command"] },
-  { slug:["botkisser","commands","case-reason"], title:"/case reason", group:"Botkisser Commands", summary:"Update case reason.", access:"staff", body:"# /case reason\n\nUpdate reason for a mod log case.\n\n## Usage\n/case reason <case_id> <reason>", tags:["command"] },
-  { slug:["botkisser","commands","case-active"], title:"/case active", group:"Botkisser Commands", summary:"View active moderations.", access:"staff", body:"# /case active\n\nView active moderations for a member.\n\n## Usage\n/case active <user>", tags:["command"] },
-  { slug:["botkisser","commands","case-stats"], title:"/case stats", group:"Botkisser Commands", summary:"View moderator stats.", access:"staff", body:"# /case stats\n\nView moderation statistics for a moderator.\n\n## Usage\n/case stats <moderator>", tags:["command"] },
-  { slug:["botkisser","commands","case-duration"], title:"/case duration", group:"Botkisser Commands", summary:"Change moderation duration.", access:"staff", body:"# /case duration\n\nChange duration of a timed moderation.\n\n## Usage\n/case duration <case_id> <duration>", tags:["command"] },
-  { slug:["botkisser","commands","ignored"], title:"/ignored", group:"Botkisser Commands", summary:"List ignored users/roles/channels.", access:"admin", body:"# /ignored\n\nList ignored users, roles, and channels.\n\n## Usage\n/ignored", tags:["command"] },
-  { slug:["botkisser","commands","channel-lock"], title:"/channel lock", group:"Botkisser Commands", summary:"Lock a text channel.", access:"staff", body:"# /channel lock\n\nLock a text channel.\n\n## Usage\n/channel lock [channel]", tags:["command"] },
-  { slug:["botkisser","commands","channel-unlock"], title:"/channel unlock", group:"Botkisser Commands", summary:"Unlock a text channel.", access:"staff", body:"# /channel unlock\n\nUnlock a previously locked channel.\n\n## Usage\n/channel unlock [channel]", tags:["command"] },
-  { slug:["botkisser","commands","lockdown-start"], title:"/lockdown start", group:"Botkisser Commands", summary:"Start server lockdown.", access:"admin", accessNote:"Manage Channels/Admin.", body:"# /lockdown start\n\nLock all text channels (except excluded).\n\n## Usage\n/lockdown start", tags:["command"] },
-  { slug:["botkisser","commands","lockdown-end"], title:"/lockdown end", group:"Botkisser Commands", summary:"End server lockdown.", access:"admin", accessNote:"Manage Channels/Admin.", body:"# /lockdown end\n\nEnd server lockdown and unlock affected channels.\n\n## Usage\n/lockdown end", tags:["command"] },
-  { slug:["botkisser","commands","purge-after"], title:"/purge after", group:"Botkisser Commands", summary:"Delete messages after a message.", access:"staff", body:"# /purge after\n\nDelete all messages after the given message ID or link.\n\n## Usage\n/purge after <message_id_or_link>", tags:["command"] },
-  { slug:["botkisser","commands","purge-between"], title:"/purge between", group:"Botkisser Commands", summary:"Delete messages between two messages.", access:"staff", body:"# /purge between\n\nDelete all messages between two message IDs or links.\n\n## Usage\n/purge between <id1> <id2>", tags:["command"] },
-  { slug:["botkisser","commands","purge-count"], title:"/purge count", group:"Botkisser Commands", summary:"Delete a number of recent messages.", access:"staff", body:"# /purge count\n\nDelete a number of recent messages.\n\n## Usage\n/purge count <number>", tags:["command"] },
-  { slug:["botkisser","commands","reactionrole-add"], title:"/reactionrole add", group:"Botkisser Commands", summary:"Add a reaction role.", access:"admin", accessNote:"Manage Roles/Admin.", body:"# /reactionrole add\n\nMake an emoji on a message give (and un-reacting remove) a role.\n\n## Usage\n/reactionrole add ...", tags:["command"] },
-  { slug:["botkisser","commands","reactionrole-remove"], title:"/reactionrole remove", group:"Botkisser Commands", summary:"Remove a reaction role.", access:"admin", accessNote:"Manage Roles/Admin.", body:"# /reactionrole remove\n\nStop an emoji on a message giving its role.\n\n## Usage\n/reactionrole remove ...", tags:["command"] },
-  { slug:["botkisser","commands","reactionrole-list"], title:"/reactionrole list", group:"Botkisser Commands", summary:"List reaction roles.", access:"staff", body:"# /reactionrole list\n\nShow this server's reaction roles.\n\n## Usage\n/reactionrole list", tags:["command"] },
-  { slug:["botkisser","commands","rules-show"], title:"/rules show", group:"Botkisser Commands", summary:"Show a server rule.", access:"member", body:"# /rules show\n\nShow information about a server rule.\n\n## Usage\n/rules show <rule>", tags:["command"] },
-  { slug:["botkisser","commands","enforce"], title:"/enforce", group:"Botkisser Commands", summary:"Enforce a rule against a member.", access:"staff", body:"# /enforce\n\nEnforce a server rule against a member (with confirmation).\n\n## Usage\n/enforce <rule> <member>", tags:["command"] },
-  { slug:["botkisser","commands","report"], title:"/report", group:"Botkisser Commands", summary:"Report an issue to staff privately.", access:"member", body:"# /report\n\nReport an issue to staff privately.\n\n## Usage\n/report ...", tags:["command"] },
-  { slug:["botkisser","commands","sticky-set"], title:"/sticky set", group:"Botkisser Commands", summary:"Stick a message to a channel.", access:"staff", body:"# /sticky set\n\nStick a message to the channel.\n\n## Usage\n/sticky set <message>", tags:["command"] },
-  { slug:["botkisser","commands","ticket-create"], title:"/ticket create", group:"Botkisser Commands", summary:"Create a support ticket.", access:"member", body:"# /ticket create\n\nCreate a ticket.\n\n## Usage\n/ticket create", tags:["command"] },
-  { slug:["botkisser","commands","ticket-add"], title:"/ticket add", group:"Botkisser Commands", summary:"Add member to ticket.", access:"member", body:"# /ticket add\n\nAdd member to ticket.\n\n## Usage\n/ticket add <user>", tags:["command"] },
-  { slug:["botkisser","commands","ticket-remove"], title:"/ticket remove", group:"Botkisser Commands", summary:"Remove member from ticket.", access:"member", body:"# /ticket remove\n\nRemove member from ticket.\n\n## Usage\n/ticket remove <user>", tags:["command"] },
-  { slug:["botkisser","commands","ticket-staff-panel"], title:"/ticket-staff panel", group:"Botkisser Commands", summary:"Post ticket panel.", access:"staff", body:"# /ticket-staff panel\n\nPost ticket panel.\n\n## Usage\n/ticket-staff panel", tags:["command"] },
-  { slug:["botkisser","commands","ticket-staff-request-close"], title:"/ticket-staff request-close", group:"Botkisser Commands", summary:"Request ticket close.", access:"staff", body:"# /ticket-staff request-close\n\nRequest ticket close (staff).\n\n## Usage\n/ticket-staff request-close", tags:["command"] },
-  { slug:["botkisser","commands","arcade"], title:"/arcade", group:"Botkisser Commands", summary:"Launch Den Arcade activity.", access:"member", body:"# /arcade\n\nLaunch the Den Arcade Discord Activity.\n\n## Usage\n/arcade", tags:["command"] },
+  {
+    slug: ["botkisser", "commands"],
+    title: "Commands Reference",
+    group: "Botkisser Commands",
+    summary: "Full list of Botkisser commands.",
+    access: "public",
+    body: "# Commands Reference\n\nThis is the full reference for Botkisser slash commands.\n\n> Access depends on dashboard permissions and Discord role checks. If a command is missing for you, it may be staff/admin only.\n\n## General / Analytics\n\n| Command | Access | Description |\n| --- | --- | --- |\n| `/activity [user]` | Staff | User analytics. |\n| `/messages_leaderboard` | Member | Most active users by messages. |\n\n## Den Debrief\n\n| Command | Access | Description |\n| --- | --- | --- |\n| `/debrieflink` | Member | DM yourself a link to your Den Debrief page. |\n| `/debriefposter` | Member | DM yourself your Den Debrief poster. |\n| `/debrief post` | Admin | Post a Debrief launch button in a channel. |\n| `/debrief refresh` | Admin | Refresh/calculate debrief data. |\n| `/debrief render` | Admin | Render debrief output. |\n\n## Leveling\n\n| Command | Access | Description |\n| --- | --- | --- |\n| `/level [user]` | Member | Check level and XP. |\n| `/leaderboard` | Member | Server leveling leaderboard. |\n| `/leveling set/add-xp/remove-xp/grant/revoke` | Admin | Manage levels/XP. |\n\n## Fun / Social\n\n| Command | Access | Description |\n| --- | --- | --- |\n| `/heart` | Member | Heart interaction. |\n| `/haj` | Member | Give someone a custom Blåhaj totem. |\n| `/8ball` | Member | Magic 8-ball. |\n| `/roll` | Member | Roll dice. |\n| `/flip` | Member | Flip a coin. |\n| `/rps` | Member | Rock paper scissors. |\n| `/trivia` | Member | Trivia game. |\n| `/dadjoke` | Member | Dad joke. |\n| `/cat` / `/dog` / `/fox` | Member | Random animal images. |\n| `/meme` | Member | Random meme. |\n| `/fact` | Member | Random fact. |\n| `/say` | Admin | Make the bot say something. |\n\n## Minecraft\n\n| Command | Access | Description |\n| --- | --- | --- |\n| `/minecraft start` | Admin | Start Minecraft server. |\n| `/minecraft stop` | Admin | Stop Minecraft server. |\n| `/minecraft status` | Member | Check status. |\n| `/minecraft setup` | Member | Setup/join instructions. |\n\n## ArtFight\n\n| Command | Access | Description |\n| --- | --- | --- |\n| `/link <feed>` | Member | Link your ArtFight RSS feed. |\n| `/pause` | Member | Pause ArtFight polling. |\n| `/resume` | Member | Resume ArtFight polling. |\n| `/unlink` | Member | Unlink ArtFight account. |\n| `/sync` | Member | Manually sync ArtFight feed. |\n| `/whois <user|name>` | Staff | Look up linked ArtFight/Discord pair. |\n\n## Intros / Interviews\n\n| Command | Access | Description |\n| --- | --- | --- |\n| `/intro [user]` | Member | Show an intro. |\n| `/refresh_intros` | Admin | Refresh intro Excel export. |\n| `/interview post-button` | Admin | Post Q&A start button. |\n| `/interview close` | Admin | Close interview channel. |\n\n## Moderation\n\n| Command | Access | Description |\n| --- | --- | --- |\n| `/warn` | Staff | Warn a member. |\n| `/warnings list/delete` | Staff | View/delete warnings. |\n| `/mute` / `/unmute` | Staff | Mute/unmute member. |\n| `/deafen` / `/undeafen` | Staff | Deafen/undeafen in voice. |\n| `/kick` | Staff | Kick member. |\n| `/ban` / `/unban` | Staff | Ban/unban. |\n| `/softban` | Staff | Softban a member. |\n| `/temprole` | Staff | Assign a temporary role. |\n| `/clean` | Staff | Clean bot/mod messages. |\n| `/purge count/after/between` | Staff | Bulk delete messages. |\n| `/lock` / `/unlock` | Staff | Lock/unlock a channel. |\n| `/lockdown start/end` | Admin | Server lockdown controls. |\n| `/slowmode` | Staff | Set channel slowmode. |\n| `/crisis start/end` | Staff | Move/return member from Crisis Channel. |\n| `/modlog history/view/stats/reason` | Staff | Moderation case tools. |\n| `/modlog active` | Staff | View active moderations. |\n| `/modlog duration` | Staff | Change timed moderation duration. |\n| `/notes add/list/edit/delete/clear` | Staff | Staff notes. |\n| `/members` | Staff | List members in roles. |\n| `/announce` | Staff | Send an announcement. |\n| `/ignored` | Staff | List ignored users/roles/channels. |\n\n## Rules / Reports\n\n| Command | Access | Description |\n| --- | --- | --- |\n| `/report` | Member | Report an issue to staff privately. |\n| `/rule show` | Member | Show a server rule. |\n| `/rule enforce` | Staff/Admin | Enforce a rule against a member. |\n\n## Tickets\n\n| Command | Access | Description |\n| --- | --- | --- |\n| `/ticket create` | Member | Create a support ticket. |\n| `/ticket add` | Staff | Add member to ticket. |\n| `/ticket remove` | Staff | Remove member from ticket. |\n| `/ticket panel` | Admin | Post ticket panel. |\n| `/ticket request-close` | Member/Staff | Request ticket close. |\n\n## Fireboard / Sticky / Roles\n\n| Command | Access | Description |\n| --- | --- | --- |\n| `/fireboard` | Member | View fireboard stats for a message. |\n| `/fireleaderboard` | Member | Fireboard leaderboard. |\n| `/sticky set/edit/remove` | Staff/Admin | Manage sticky messages. |\n| `/reactionrole add/remove/list` | Admin | Manage reaction roles. |\n\n## Arcade / Maintenance\n\n| Command | Access | Description |\n| --- | --- | --- |\n| `/arcade` | Member | Launch Den Arcade. |\n| `/cleanup_db` | Admin | Clean up old DB entries. |\n\nFor per-command details, use the pages in the **Botkisser Commands** sidebar group.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "activity"],
+    title: "/activity",
+    group: "Botkisser Commands",
+    summary: "User analytics.",
+    access: "staff",
+    accessNote: "Staff (default; dashboard-controlled).",
+    tags: ["command"],
+    body: "# /activity\n\nShows activity analytics for a user or server context.\n\n## Usage\n\n```text\n/activity [user]\n```\n\n## Access\n\nStaff (default; dashboard-controlled).\n\n## Notes\n\n- Useful for staff when checking engagement.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "messages-leaderboard"],
+    title: "/messages_leaderboard",
+    group: "Botkisser Commands",
+    summary: "Most active users by messages.",
+    access: "member",
+    tags: ["command"],
+    body: "# /messages_leaderboard\n\nShows the most active users by message count.\n\n## Usage\n\n```text\n/messages_leaderboard\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "debrieflink"],
+    title: "/debrieflink",
+    group: "Botkisser Commands",
+    summary: "DM yourself your Den Debrief link.",
+    access: "member",
+    tags: ["command"],
+    body: "# /debrieflink\n\nDMs you a personal link to your Den Debrief page.\n\n## Usage\n\n```text\n/debrieflink\n```\n\n## Access\n\nMember\n\n## Notes\n\n- Your debrief link is personal.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "debriefposter"],
+    title: "/debriefposter",
+    group: "Botkisser Commands",
+    summary: "DM yourself your Den Debrief poster.",
+    access: "member",
+    tags: ["command"],
+    body: "# /debriefposter\n\nDMs you your Den Debrief poster image.\n\n## Usage\n\n```text\n/debriefposter\n```\n\n## Access\n\nMember\n\n## Notes\n\n- Your poster is personal.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "debrief-post"],
+    title: "/debrief post",
+    group: "Botkisser Commands",
+    summary: "Post a Debrief launch button.",
+    access: "admin",
+    accessNote: "Admin (default).",
+    tags: ["command"],
+    body: "# /debrief post\n\nPosts a Den Debrief launch button in a channel.\n\n## Usage\n\n```text\n/debrief post\n```\n\n## Access\n\nAdmin (default).\n\n## Notes\n\n- Admin/staff tool.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "debrief-refresh"],
+    title: "/debrief refresh",
+    group: "Botkisser Commands",
+    summary: "Refresh debrief data.",
+    access: "admin",
+    accessNote: "Admin (default).",
+    tags: ["command"],
+    body: "# /debrief refresh\n\nRefreshes/calculates debrief data.\n\n## Usage\n\n```text\n/debrief refresh\n```\n\n## Access\n\nAdmin (default).\n\n## Notes\n\n- Use when data needs recalculation.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "debrief-render"],
+    title: "/debrief render",
+    group: "Botkisser Commands",
+    summary: "Render debrief output.",
+    access: "admin",
+    accessNote: "Admin (default).",
+    tags: ["command"],
+    body: "# /debrief render\n\nRenders Den Debrief output.\n\n## Usage\n\n```text\n/debrief render [render_only:true]\n```\n\n## Access\n\nAdmin (default).\n\n## Notes\n\n- Can be scheduled by bot config; manual render is for admins.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "level"],
+    title: "/level",
+    group: "Botkisser Commands",
+    summary: "Check level and XP.",
+    access: "member",
+    tags: ["command"],
+    body: "# /level\n\nShows a user's level and XP.\n\n## Usage\n\n```text\n/level [user]\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "leaderboard"],
+    title: "/leaderboard",
+    group: "Botkisser Commands",
+    summary: "Leveling leaderboard.",
+    access: "member",
+    tags: ["command"],
+    body: "# /leaderboard\n\nShows the server leveling leaderboard.\n\n## Usage\n\n```text\n/leaderboard\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "leveling-admin"],
+    title: "/leveling (admin)",
+    group: "Botkisser Commands",
+    summary: "Manage levels and XP.",
+    access: "admin",
+    accessNote: "Admin only.",
+    tags: ["command"],
+    body: "# /leveling (admin)\n\nAdmin subcommands for managing user levels/XP.\n\n## Usage\n\n```text\n/leveling set|add-xp|remove-xp|grant|revoke ...\n```\n\n## Access\n\nAdmin only.\n\n## Notes\n\n- Includes `set`, `add-xp`, `remove-xp`, `grant`, `revoke`.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "heart"],
+    title: "/heart",
+    group: "Botkisser Commands",
+    summary: "Den heart interaction.",
+    access: "member",
+    tags: ["command"],
+    body: "# /heart\n\nSends a Den heart interaction.\n\n## Usage\n\n```text\n/heart\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "haj"],
+    title: "/haj",
+    group: "Botkisser Commands",
+    summary: "Give a custom Blåhaj totem.",
+    access: "member",
+    tags: ["command"],
+    body: "# /haj\n\nGives someone a custom Blåhaj totem.\n\n## Usage\n\n```text\n/haj <user>\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "8ball"],
+    title: "/8ball",
+    group: "Botkisser Commands",
+    summary: "Magic 8-ball.",
+    access: "member",
+    tags: ["command"],
+    body: "# /8ball\n\nAsk the magic 8-ball a question.\n\n## Usage\n\n```text\n/8ball <question>\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "roll"],
+    title: "/roll",
+    group: "Botkisser Commands",
+    summary: "Roll dice.",
+    access: "member",
+    tags: ["command"],
+    body: "# /roll\n\nRolls dice.\n\n## Usage\n\n```text\n/roll [dice]\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "flip"],
+    title: "/flip",
+    group: "Botkisser Commands",
+    summary: "Flip a coin.",
+    access: "member",
+    tags: ["command"],
+    body: "# /flip\n\nFlips a coin.\n\n## Usage\n\n```text\n/flip\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "rps"],
+    title: "/rps",
+    group: "Botkisser Commands",
+    summary: "Rock paper scissors.",
+    access: "member",
+    tags: ["command"],
+    body: "# /rps\n\nPlay rock, paper, scissors.\n\n## Usage\n\n```text\n/rps <choice>\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "trivia"],
+    title: "/trivia",
+    group: "Botkisser Commands",
+    summary: "Trivia game.",
+    access: "member",
+    tags: ["command"],
+    body: "# /trivia\n\nStarts/plays a trivia prompt.\n\n## Usage\n\n```text\n/trivia\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "dadjoke"],
+    title: "/dadjoke",
+    group: "Botkisser Commands",
+    summary: "Get a dad joke.",
+    access: "member",
+    tags: ["command"],
+    body: "# /dadjoke\n\nTells a dad joke.\n\n## Usage\n\n```text\n/dadjoke\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "cat"],
+    title: "/cat",
+    group: "Botkisser Commands",
+    summary: "Random cat image.",
+    access: "member",
+    tags: ["command"],
+    body: "# /cat\n\nGets a random cat picture.\n\n## Usage\n\n```text\n/cat\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "dog"],
+    title: "/dog",
+    group: "Botkisser Commands",
+    summary: "Random dog image.",
+    access: "member",
+    tags: ["command"],
+    body: "# /dog\n\nGets a random dog picture.\n\n## Usage\n\n```text\n/dog\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "fox"],
+    title: "/fox",
+    group: "Botkisser Commands",
+    summary: "Random fox image.",
+    access: "member",
+    tags: ["command"],
+    body: "# /fox\n\nGets a random fox picture.\n\n## Usage\n\n```text\n/fox\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "meme"],
+    title: "/meme",
+    group: "Botkisser Commands",
+    summary: "Random meme.",
+    access: "member",
+    tags: ["command"],
+    body: "# /meme\n\nGets a random meme.\n\n## Usage\n\n```text\n/meme\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "fact"],
+    title: "/fact",
+    group: "Botkisser Commands",
+    summary: "Random fact.",
+    access: "member",
+    tags: ["command"],
+    body: "# /fact\n\nGets a random fact.\n\n## Usage\n\n```text\n/fact\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "say"],
+    title: "/say",
+    group: "Botkisser Commands",
+    summary: "Make the bot say something.",
+    access: "admin",
+    accessNote: "Admin only (default).",
+    tags: ["command"],
+    body: "# /say\n\nMakes Botkisser send a message.\n\n## Usage\n\n```text\n/say <message>\n```\n\n## Access\n\nAdmin only (default).\n\n## Notes\n\n- Use responsibly.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "minecraft"],
+    title: "/minecraft",
+    group: "Botkisser Commands",
+    summary: "Minecraft server controls.",
+    access: "member",
+    accessNote: "Mixed (see dashboard permissions).",
+    tags: ["command"],
+    body: "# /minecraft\n\nMinecraft server controls and setup info.\n\n## Usage\n\n```text\n/minecraft start|stop|status|setup\n```\n\n## Access\n\nMixed (see dashboard permissions).\n\n## Notes\n\n- `start`/`stop` are typically admin-only; `status`/`setup` are for members.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "artfight-link"],
+    title: "/link (ArtFight)",
+    group: "Botkisser Commands",
+    summary: "Link your ArtFight RSS feed.",
+    access: "member",
+    tags: ["command"],
+    body: "# /link (ArtFight)\n\nLinks your ArtFight RSS feed to Discord.\n\n## Usage\n\n```text\n/link <feed>\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "artfight-pause"],
+    title: "/pause (ArtFight)",
+    group: "Botkisser Commands",
+    summary: "Pause ArtFight polling.",
+    access: "member",
+    tags: ["command"],
+    body: "# /pause (ArtFight)\n\nPauses automatic polling of your ArtFight feed.\n\n## Usage\n\n```text\n/pause\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "artfight-resume"],
+    title: "/resume (ArtFight)",
+    group: "Botkisser Commands",
+    summary: "Resume ArtFight polling.",
+    access: "member",
+    tags: ["command"],
+    body: "# /resume (ArtFight)\n\nResumes automatic polling of your ArtFight feed.\n\n## Usage\n\n```text\n/resume\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "artfight-unlink"],
+    title: "/unlink (ArtFight)",
+    group: "Botkisser Commands",
+    summary: "Unlink ArtFight account.",
+    access: "member",
+    tags: ["command"],
+    body: "# /unlink (ArtFight)\n\nUnlinks your ArtFight account from Discord.\n\n## Usage\n\n```text\n/unlink\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "artfight-sync"],
+    title: "/sync (ArtFight)",
+    group: "Botkisser Commands",
+    summary: "Manually sync ArtFight feed.",
+    access: "member",
+    tags: ["command"],
+    body: "# /sync (ArtFight)\n\nManually syncs your ArtFight feed now.\n\n## Usage\n\n```text\n/sync\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "artfight-whois"],
+    title: "/whois (ArtFight)",
+    group: "Botkisser Commands",
+    summary: "Look up linked ArtFight/Discord pair.",
+    access: "staff",
+    accessNote: "Staff/Admin (default).",
+    tags: ["command"],
+    body: "# /whois (ArtFight)\n\nLooks up a linked ArtFight/Discord pair.\n\n## Usage\n\n```text\n/whois <user|name>\n```\n\n## Access\n\nStaff/Admin (default).\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n- /\n- A\n- d\n- m\n- i\n- n\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "intro"],
+    title: "/intro",
+    group: "Botkisser Commands",
+    summary: "Show an intro.",
+    access: "member",
+    tags: ["command"],
+    body: "# /intro\n\nShows your intro or another user's intro.\n\n## Usage\n\n```text\n/intro [user]\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "refresh-intros"],
+    title: "/refresh_intros",
+    group: "Botkisser Commands",
+    summary: "Refresh intro export.",
+    access: "admin",
+    accessNote: "Admin only.",
+    tags: ["command"],
+    body: "# /refresh_intros\n\nRefreshes the intro Excel export.\n\n## Usage\n\n```text\n/refresh_intros\n```\n\n## Access\n\nAdmin only.\n\n## Notes\n\n- A\n- d\n- m\n- i\n- n\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "interview"],
+    title: "/interview",
+    group: "Botkisser Commands",
+    summary: "Interview DM flow controls.",
+    access: "admin",
+    accessNote: "Admin/Staff (default).",
+    tags: ["command"],
+    body: "# /interview\n\nPosts interview start button or closes interview channel.\n\n## Usage\n\n```text\n/interview post-button | /interview close\n```\n\n## Access\n\nAdmin/Staff (default).\n\n## Notes\n\n- Used for onboarding/interview flow.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "warn"],
+    title: "/warn",
+    group: "Botkisser Commands",
+    summary: "Warn a member.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /warn\n\nWarns a member and records the case.\n\n## Usage\n\n```text\n/warn <member> [reason]\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "warnings"],
+    title: "/warnings",
+    group: "Botkisser Commands",
+    summary: "Manage warnings.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /warnings\n\nView or delete warnings.\n\n## Usage\n\n```text\n/warnings list|delete ...\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- Use `list` to review and `delete` for corrections.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "mute"],
+    title: "/mute",
+    group: "Botkisser Commands",
+    summary: "Mute a member.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /mute\n\nMutes a member.\n\n## Usage\n\n```text\n/mute <member> [duration] [reason]\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- u\n- p\n- p\n- o\n- r\n- t\n- s\n-  \n- t\n- i\n- m\n- e\n- d\n-  \n- m\n- u\n- t\n- e\n- s\n-  \n- w\n- h\n- e\n- r\n- e\n-  \n- c\n- o\n- n\n- f\n- i\n- g\n- u\n- r\n- e\n- d\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "unmute"],
+    title: "/unmute",
+    group: "Botkisser Commands",
+    summary: "Unmute a member.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /unmute\n\nUnmutes a member.\n\n## Usage\n\n```text\n/unmute <member> [reason]\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "deafen"],
+    title: "/deafen",
+    group: "Botkisser Commands",
+    summary: "Deafen a member in voice.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /deafen\n\nDeafens a member in voice channel.\n\n## Usage\n\n```text\n/deafen <member>\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "undeafen"],
+    title: "/undeafen",
+    group: "Botkisser Commands",
+    summary: "Undeafen a member in voice.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /undeafen\n\nUndeafens a member in voice channel.\n\n## Usage\n\n```text\n/undeafen <member>\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "kick"],
+    title: "/kick",
+    group: "Botkisser Commands",
+    summary: "Kick a member.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /kick\n\nKicks a member from the server.\n\n## Usage\n\n```text\n/kick <member> [reason]\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "ban"],
+    title: "/ban",
+    group: "Botkisser Commands",
+    summary: "Ban a member.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /ban\n\nBans a member from the server.\n\n## Usage\n\n```text\n/ban <member> [reason]\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "unban"],
+    title: "/unban",
+    group: "Botkisser Commands",
+    summary: "Unban a user.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /unban\n\nUnbans a user.\n\n## Usage\n\n```text\n/unban <user> [reason]\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "softban"],
+    title: "/softban",
+    group: "Botkisser Commands",
+    summary: "Softban a member.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /softban\n\nSoftbans a member (kick + message cleanup pattern).\n\n## Usage\n\n```text\n/softban <member> [reason]\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "temprole"],
+    title: "/temprole",
+    group: "Botkisser Commands",
+    summary: "Assign a temporary role.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /temprole\n\nAssigns a temporary role.\n\n## Usage\n\n```text\n/temprole <member> <role> <duration>\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "clean"],
+    title: "/clean",
+    group: "Botkisser Commands",
+    summary: "Clean bot/mod messages.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /clean\n\nCleans up bot/mod messages in a channel.\n\n## Usage\n\n```text\n/clean [count]\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "purge"],
+    title: "/purge",
+    group: "Botkisser Commands",
+    summary: "Bulk delete messages.",
+    access: "staff",
+    accessNote: "Staff/Admin.",
+    tags: ["command"],
+    body: "# /purge\n\nBulk message deletion tools.\n\n## Usage\n\n```text\n/purge count|after|between ...\n```\n\n## Access\n\nStaff/Admin.\n\n## Notes\n\n- Subcommands: `count`, `after`, `between`. Use carefully.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "lock"],
+    title: "/lock",
+    group: "Botkisser Commands",
+    summary: "Lock a channel.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /lock\n\nLocks a text channel.\n\n## Usage\n\n```text\n/lock [channel] [reason]\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "unlock"],
+    title: "/unlock",
+    group: "Botkisser Commands",
+    summary: "Unlock a channel.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /unlock\n\nUnlocks a previously locked channel.\n\n## Usage\n\n```text\n/unlock [channel]\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "lockdown"],
+    title: "/lockdown",
+    group: "Botkisser Commands",
+    summary: "Server lockdown controls.",
+    access: "admin",
+    accessNote: "Admin.",
+    tags: ["command"],
+    body: "# /lockdown\n\nStarts or ends a server lockdown.\n\n## Usage\n\n```text\n/lockdown start|end\n```\n\n## Access\n\nAdmin.\n\n## Notes\n\n- Admin only.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "slowmode"],
+    title: "/slowmode",
+    group: "Botkisser Commands",
+    summary: "Set channel slowmode.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /slowmode\n\nSets slowmode for a channel.\n\n## Usage\n\n```text\n/slowmode <seconds>\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "crisis"],
+    title: "/crisis",
+    group: "Botkisser Commands",
+    summary: "Crisis channel controls.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /crisis\n\nMoves a member to/from the Crisis Channel as configured.\n\n## Usage\n\n```text\n/crisis start|end <member>\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- Use with care and staff coordination.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "modlog"],
+    title: "/modlog",
+    group: "Botkisser Commands",
+    summary: "Moderation case tools.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /modlog\n\nView and manage moderation case records.\n\n## Usage\n\n```text\n/modlog history|view|stats|reason|active|duration ...\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- Subcommands include `history`, `view`, `stats`, `reason`, `active`, `duration`.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "notes"],
+    title: "/notes",
+    group: "Botkisser Commands",
+    summary: "Staff notes.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /notes\n\nManage private staff notes about members.\n\n## Usage\n\n```text\n/notes add|list|edit|delete|clear ...\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- Do not put sensitive personal info unnecessarily.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "members"],
+    title: "/members",
+    group: "Botkisser Commands",
+    summary: "List members by role.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /members\n\nLists members in specified roles.\n\n## Usage\n\n```text\n/members <roles...>\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "announce"],
+    title: "/announce",
+    group: "Botkisser Commands",
+    summary: "Send an announcement.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /announce\n\nSends an announcement with markdown formatting.\n\n## Usage\n\n```text\n/announce ...\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- Staff only.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "ignored"],
+    title: "/ignored",
+    group: "Botkisser Commands",
+    summary: "List ignored users/roles/channels.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /ignored\n\nLists users, roles, and channels ignored by bot systems.\n\n## Usage\n\n```text\n/ignored\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n-  \n- o\n- n\n- l\n- y\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "report"],
+    title: "/report",
+    group: "Botkisser Commands",
+    summary: "Report an issue to staff.",
+    access: "member",
+    tags: ["command"],
+    body: "# /report\n\nPrivately reports an issue to staff.\n\n## Usage\n\n```text\n/report ...\n```\n\n## Access\n\nMember\n\n## Notes\n\n- Use for safety/moderation issues.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "rule"],
+    title: "/rule",
+    group: "Botkisser Commands",
+    summary: "Show or enforce rules.",
+    access: "member",
+    accessNote: "Mixed.",
+    tags: ["command"],
+    body: "# /rule\n\nShows or enforces server rules.\n\n## Usage\n\n```text\n/rule show|enforce ...\n```\n\n## Access\n\nMixed.\n\n## Notes\n\n- `show` is informational; `enforce` is staff/admin.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "ticket-create"],
+    title: "/ticket create",
+    group: "Botkisser Commands",
+    summary: "Create a support ticket.",
+    access: "member",
+    tags: ["command"],
+    body: "# /ticket create\n\nCreates a support ticket channel.\n\n## Usage\n\n```text\n/ticket create\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "ticket-add"],
+    title: "/ticket add",
+    group: "Botkisser Commands",
+    summary: "Add member to ticket.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /ticket add\n\nAdds a member to a ticket.\n\n## Usage\n\n```text\n/ticket add <user>\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n- /\n- t\n- i\n- c\n- k\n- e\n- t\n-  \n- c\n- o\n- n\n- t\n- e\n- x\n- t\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "ticket-remove"],
+    title: "/ticket remove",
+    group: "Botkisser Commands",
+    summary: "Remove member from ticket.",
+    access: "staff",
+    accessNote: "Staff.",
+    tags: ["command"],
+    body: "# /ticket remove\n\nRemoves a member from a ticket.\n\n## Usage\n\n```text\n/ticket remove <user>\n```\n\n## Access\n\nStaff.\n\n## Notes\n\n- S\n- t\n- a\n- f\n- f\n- /\n- t\n- i\n- c\n- k\n- e\n- t\n-  \n- c\n- o\n- n\n- t\n- e\n- x\n- t\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "ticket-panel"],
+    title: "/ticket panel",
+    group: "Botkisser Commands",
+    summary: "Post ticket panel.",
+    access: "admin",
+    accessNote: "Admin.",
+    tags: ["command"],
+    body: "# /ticket panel\n\nPosts a ticket creation panel.\n\n## Usage\n\n```text\n/ticket panel\n```\n\n## Access\n\nAdmin.\n\n## Notes\n\n- A\n- d\n- m\n- i\n- n\n- /\n- s\n- t\n- a\n- f\n- f\n-  \n- s\n- e\n- t\n- u\n- p\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "ticket-request-close"],
+    title: "/ticket request-close",
+    group: "Botkisser Commands",
+    summary: "Request ticket close.",
+    access: "member",
+    accessNote: "Member/Staff.",
+    tags: ["command"],
+    body: "# /ticket request-close\n\nRequests closing a ticket.\n\n## Usage\n\n```text\n/ticket request-close\n```\n\n## Access\n\nMember/Staff.\n\n## Notes\n\n- U\n- s\n- e\n-  \n- w\n- h\n- e\n- n\n-  \n- t\n- h\n- e\n-  \n- i\n- s\n- s\n- u\n- e\n-  \n- i\n- s\n-  \n- r\n- e\n- s\n- o\n- l\n- v\n- e\n- d\n- .\n",
+  },
+  {
+    slug: ["botkisser", "commands", "fireboard"],
+    title: "/fireboard",
+    group: "Botkisser Commands",
+    summary: "View fireboard stats for a message.",
+    access: "member",
+    tags: ["command"],
+    body: "# /fireboard\n\nShows fireboard stats for a message.\n\n## Usage\n\n```text\n/fireboard <message>\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "fireleaderboard"],
+    title: "/fireleaderboard",
+    group: "Botkisser Commands",
+    summary: "Fireboard leaderboard.",
+    access: "member",
+    tags: ["command"],
+    body: "# /fireleaderboard\n\nShows the fireboard leaderboard.\n\n## Usage\n\n```text\n/fireleaderboard\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "sticky"],
+    title: "/sticky",
+    group: "Botkisser Commands",
+    summary: "Manage sticky messages.",
+    access: "staff",
+    accessNote: "Staff/Admin.",
+    tags: ["command"],
+    body: "# /sticky\n\nSets, edits, or removes a sticky message in a channel.\n\n## Usage\n\n```text\n/sticky set|edit|remove ...\n```\n\n## Access\n\nStaff/Admin.\n\n## Notes\n\n- Subcommands: `set`, `edit`, `remove`.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "reactionrole"],
+    title: "/reactionrole",
+    group: "Botkisser Commands",
+    summary: "Manage reaction roles.",
+    access: "admin",
+    accessNote: "Admin.",
+    tags: ["command"],
+    body: "# /reactionrole\n\nManages reaction role mappings.\n\n## Usage\n\n```text\n/reactionrole add|remove|list ...\n```\n\n## Access\n\nAdmin.\n\n## Notes\n\n- Subcommands: `add`, `remove`, `list`.\n",
+  },
+  {
+    slug: ["botkisser", "commands", "arcade"],
+    title: "/arcade",
+    group: "Botkisser Commands",
+    summary: "Launch Den Arcade.",
+    access: "member",
+    tags: ["command"],
+    body: "# /arcade\n\nLaunches the Den Arcade Discord Activity.\n\n## Usage\n\n```text\n/arcade\n```\n\n## Access\n\nMember\n",
+  },
+  {
+    slug: ["botkisser", "commands", "cleanup-db"],
+    title: "/cleanup_db",
+    group: "Botkisser Commands",
+    summary: "Clean old DB entries.",
+    access: "admin",
+    accessNote: "Admin only.",
+    tags: ["command"],
+    body: "# /cleanup_db\n\nCleans up old entries from the database.\n\n## Usage\n\n```text\n/cleanup_db\n```\n\n## Access\n\nAdmin only.\n\n## Notes\n\n- Maintenance command. Use with care.\n",
+  },
 ]
