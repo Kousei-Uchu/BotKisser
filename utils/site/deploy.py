@@ -46,7 +46,8 @@ def main() -> None:
 
     env = os.environ.copy()
     # Non-interactive deploy; --prod matches normal production publish.
-    cmd = ["vercel", "deploy", "--prod", "--yes"]
+    # --archive=tgz avoids Vercel CLI traversing/uploading unintended files.
+    cmd = ["vercel", "deploy", "--prod", "--yes", "--archive=tgz"]
     print("Deploying site/ to Vercel...")
     r = sp.run(cmd, cwd=str(SITE), env=env, text=True)
     if r.returncode:
