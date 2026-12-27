@@ -12,16 +12,56 @@
     "accentHue": 97
   },
   "rules": [
-    { "title": "Be Respectful", "description": "Treat all members with kindness. No harassment, discrimination, or hate speech of any kind (including toward yourself)." },
-    { "title": "Keep it SFW", "description": "Keep content appropriate for ages 13+. NSFW content must go elsewhere. If you see something off, report it." },
-    { "title": "No Spam", "description": "Avoid excessive messaging, pinging, or self-promotion. Use the right channels so everyone has a good time." },
-    { "title": "Listen to Staff", "description": "Respect moderator decisions and follow their instructions. We have processes for disputes if something feels off." },
-    { "title": "Be Yourself", "description": "Authentic expression is welcome here, while keeping the space safe and comfortable for everyone." },
-    { "title": "Privacy Matters", "description": "Don't share personal information about yourself or others. Keep private conversations private." }
+    {
+      "title": "Be Respectful",
+      "description": "Treat all members with kindness. No harassment, discrimination, or hate speech of any kind (including toward yourself)."
+    },
+    {
+      "title": "Keep it SFW",
+      "description": "Keep content appropriate for ages 13+. NSFW content must go elsewhere. If you see something off, report it."
+    },
+    {
+      "title": "No Spam",
+      "description": "Avoid excessive messaging, pinging, or self-promotion. Use the right channels so everyone has a good time."
+    },
+    {
+      "title": "Listen to Staff",
+      "description": "Respect moderator decisions and follow their instructions. We have processes for disputes if something feels off."
+    },
+    {
+      "title": "Be Yourself",
+      "description": "Authentic expression is welcome here, while keeping the space safe and comfortable for everyone."
+    },
+    {
+      "title": "Privacy Matters",
+      "description": "Don't share personal information about yourself or others. Keep private conversations private."
+    }
   ],
   "testimonials": [
-    { "userId": "616354877299490838", "name": "Imp", "memberSince": "Oct 2024", "quote": "This place has really helped me expand my horizons. Absolutely hoping it'll do the same for you.", "image": "https://cdn.discordapp.com/avatars/616354877299490838/21aab465b3d73dd983d50dbf69603fbc.webp?size=240" },
-    { "userId": "758392741284937780", "name": "Tyto", "memberSince": "Oct 2024", "quote": "I just love how this server has become such a safespace for young furs. It seems like every furry server is either wayyyy to big or 18+. I like that all the young furs get to hang out here and meet eachother. Thank you kousei <3", "image": "https://cdn.discordapp.com/avatars/758392741284937780/baa0a8efdd690b7a11c164610609b4b3.webp?size=240" },
-    { "userId": "729061691287011412", "name": "Synth", "memberSince": "Nov 2024", "quote": "This is one of the only few servers I stayed for a long time and be active, the den always felt so welcoming compared to other servers", "image": "https://cdn.discordapp.com/avatars/729061691287011412/666ff1ae2d9bf5c8ddb8691645ca8218.webp?size=240" }
-  ]
+    {
+      "userId": "616354877299490838",
+      "name": "Imp",
+      "memberSince": "Oct 2024",
+      "quote": "This place has really helped me expand my horizons. Absolutely hoping it'll do the same for you.",
+      "image": "https://cdn.discordapp.com/avatars/616354877299490838/21aab465b3d73dd983d50dbf69603fbc.webp?size=240"
+    },
+    {
+      "userId": "758392741284937780",
+      "name": "Tyto",
+      "memberSince": "Oct 2024",
+      "quote": "I just love how this server has become such a safespace for young furs. It seems like every furry server is either wayyyy to big or 18+. I like that all the young furs get to hang out here and meet eachother. Thank you kousei <3",
+      "image": "https://cdn.discordapp.com/avatars/758392741284937780/baa0a8efdd690b7a11c164610609b4b3.webp?size=240"
+    },
+    {
+      "userId": "729061691287011412",
+      "name": "Synth",
+      "memberSince": "Nov 2024",
+      "quote": "This is one of the only few servers I stayed for a long time and be active, the den always felt so welcoming compared to other servers",
+      "image": "https://cdn.discordapp.com/avatars/729061691287011412/666ff1ae2d9bf5c8ddb8691645ca8218.webp?size=240"
+    }
+  ],
+  "commandPermissions": {},
+  "bot": {
+    "name": "Botkisser"
+  }
 }

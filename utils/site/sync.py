@@ -60,16 +60,27 @@ def sync_site(bot: Any = None, *, guild_id: str | None = None) -> dict[str, Any]
     generated["server"] = server
     generated["theme"] = content.get("theme") or generated.get("theme") or {"mode": "adaptive", "accentHue": 97}
 
-    # Rules from config
+    # Rules + command permissions from config
+    cfg = _read_json(CONFIG_JSON, {})
+    if not isinstance(cfg, dict):
+        cfg = {}
     if (content.get("rules") or {}).get("mode", "config"):
-        cfg = _read_json(CONFIG_JSON, {})
-        mr = (cfg.get("moderation_rules") if isinstance(cfg, dict) else None) or {}
+        mr = cfg.get("moderation_rules") if isinstance(cfg.get("moderation_rules"), dict) else {}
         rules = []
         for r in mr.get("rules", []) if isinstance(mr, dict) else []:
             if isinstance(r, dict) and (r.get("title") or r.get("description")):
                 rules.append({"title": str(r.get("title") or "").strip(), "description": str(r.get("description") or "").strip()})
         if rules:
             generated["rules"] = rules
+    perms = cfg.get("command_permissions")
+    if isinstance(perms, dict):
+        # keep a simple string map for the site/wiki
+        generated["commandPermissions"] = {str(k): str(v) for k, v in perms.items() if isinstance(k, str) and isinstance(v, (str, int, float, bool))}
+    # small public-safe bot info
+    generated["bot"] = {
+        "name": "Botkisser",
+        "prefixConfigured": bool(cfg.get("prefix")),
+    }
 
     # Testimonials from cached users
     items = ((content.get("testimonials") or {}).get("items") or [])

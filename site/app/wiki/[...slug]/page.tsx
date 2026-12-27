@@ -4,6 +4,7 @@ import { wikiPages } from "@/content/wiki-data"
 import { getWikiUser } from "@/lib/wiki-auth"
 import { getWikiPageOverride } from "@/lib/wiki-store"
 import { WikiMarkdown } from "@/components/wiki-markdown"
+import generated from "@/content/generated.json"
 
 function levelFromUser(user: any) {
   if (!user || !user.guildMember) return "public"
@@ -34,7 +35,55 @@ export default async function WikiPage({ params }: { params: Promise<{ slug: str
     )
   }
   const override = await getWikiPageOverride(slug.join("/")).catch(() => null)
-  const body = override?.content || page.body
+  const slugStr = slug.join("/")
+  let body = override?.content || page.body
+
+  // Dynamic content from bot-synced config/data
+  if (!override?.content && slugStr === "the-den/rules") {
+    const rules = Array.isArray((generated as any).rules) ? (generated as any).rules : []
+    if (rules.length) {
+      const lines = [
+        "# Server Rules",
+        "",
+        "These rules keep The Den comfortable, safe, and fun. The short version: be kind, use common sense, and listen to staff.",
+        "",
+        "## Rules",
+        "",
+        ...rules.map((r: any, i: number) => `${i + 1}. **${String(r?.title || "Rule").trim()}** — ${String(r?.description || "").trim()}`),
+        "",
+        "## Enforcement",
+        "",
+        "Botkisser and the mod team handle enforcement. Actions can include warnings, mutes, kicks, bans, or other moderation steps depending on context.",
+        "",
+        "## Reporting",
+        "",
+        "If something happens:",
+        "",
+        "- Use `/report` to privately report an issue to staff.",
+        "- Use `/ticket create` to open a support ticket.",
+        "",
+        "_This page is synced from Botkisser's live rules config._",
+      ]
+      body = lines.join("\n")
+    }
+  }
+
+  if (!override?.content && slugStr === "botkisser/commands/permissions") {
+    const perms = ((generated as any).commandPermissions && typeof (generated as any).commandPermissions === "object") ? (generated as any).commandPermissions : {}
+    const entries = Object.entries(perms).sort((a,b)=>a[0].localeCompare(b[0]))
+    const lines = [
+      "# Command Permissions",
+      "",
+      "This page shows the current command permission levels configured for Botkisser.",
+      "",
+      entries.length ? "| Command | Permission |" : "No command permissions are synced yet.",
+      entries.length ? "| --- | --- |" : "",
+      ...entries.map(([k,v]) => `| \`${k}\` | ${String(v)} |`),
+      "",
+      "_This page is synced from Botkisser config._",
+    ]
+    body = lines.join("\n")
+  }
   return (
     <article>
       <div className="mb-6 flex items-start justify-between gap-4">
