@@ -63,12 +63,25 @@ vercel_items = [
     ("UPSTASH_REDIS_REST_TOKEN", env.get("UPSTASH_REDIS_REST_TOKEN","")),
 ]
 
+try:
+    _tty = open("/dev/tty")
+except Exception:
+    _tty = None
+def ask(prompt: str) -> str:
+    print(prompt, end="", flush=True)
+    if _tty:
+        line = _tty.readline()
+        if not line:
+            return ""
+        return line.rstrip("\n")
+    return input()
+
 print('== Pi .env ==')
 for k,default in pi_items:
     if env.get(k):
         print(f'skip {k} (already set in .env)')
         continue
-    val = input(f'{k} [default {default}]: ').strip()
+    val = ask(f'{k} [default {default}]: ').strip()
     save_env(k, val or default)
     print(f'  + set {k} in .env')
 
@@ -82,12 +95,12 @@ for k,default in vercel_items:
             print(f'  + also saved {k} to .env from default')
         continue
     if env.get(k):
-        val = input(f'{k} already in .env; press Enter to reuse it for Vercel, or type a different value: ').strip() or env[k]
+        val = ask(f'{k} already in .env; press Enter to reuse it for Vercel, or type a different value: ').strip() or env[k]
     else:
         prompt = f'{k}'
         if default: prompt += f' [Enter to use default/from .env: {"(set)" if default else ""}]'
         prompt += ': '
-        val = input(prompt).strip() or default
+        val = ask(prompt).strip() or default
     if not val:
         print(f'  - skipped {k} (no value)')
         continue
