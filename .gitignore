@@ -33,3 +33,6 @@ site/node_modules/
 site/.next/
 site/.vercel/
 site/out/
+
+# Vercel local link
+.vercel/
