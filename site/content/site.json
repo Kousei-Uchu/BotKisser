@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "theme": {
+    "mode": "adaptive",
+    "accentHue": 97,
+    "accentSaturation": 74,
+    "accentLightness": 74
+  },
+  "server": {
+    "guildId": "1071601574616498248",
+    "inviteUrl": "https://discord.gg/VARKBNRNz2",
+    "name": "The Den"
+  },
+  "hero": {
+    "eyebrow": "The Den community",
+    "title": "Welcome to The Den",
+    "subtitle": "A welcoming space for furs to chat, chill, and make friends. SFW, friendly, and actually active.",
+    "primaryCta": { "label": "Join The Den", "href": "#join" },
+    "secondaryCta": { "label": "Open the Wiki", "href": "/wiki" },
+    "memberCount": { "mode": "auto", "manual": 75, "roundTo": 25, "suffix": "+" },
+    "stats": [
+      { "label": "Active chat", "value": "24/7", "mode": "manual" },
+      { "label": "SFW", "value": "100%", "mode": "manual" }
+    ]
+  },
+  "about": {
+    "eyebrow": "About",
+    "title": "Built for good hangs",
+    "subtitle": "A welcoming space for furries to express themselves, share what they love, and meet new friends.",
+    "cards": [
+      { "title": "Community", "description": "A friendly, active community founded in 2024. Daily questions, weekly events, and special activities so there's always something to look forward to." },
+      { "title": "Creativity", "description": "Share art, writing, and fursuits in dedicated channels. We have #art for all mediums, #fursuit-friday, and plenty more." },
+      { "title": "Inclusivity", "description": "Welcoming to furries of all backgrounds, identities, and experience levels. Our mod team works to keep the space safe for everyone." }
+    ]
+  },
+  "features": {
+    "eyebrow": "Features",
+    "title": "Server things",
+    "subtitle": "What you can do in The Den.",
+    "cards": [
+      { "title": "Gaming Nights", "description": "Game nights whenever we remember (we have lives, crazy right). We play a whole range of games.", "tags": ["Minecraft", "Among Us", "Webfishing", "VRChat"] },
+      { "title": "Art Showcase", "description": "Dedicated channels for sharing artwork, getting feedback, and advertising commissions.", "tags": ["Digital Art", "Traditional", "Fursuits", "Commissions"] },
+      { "title": "Voice Channels", "description": "Hang out in VC with other goobers. Be silly, be unhinged, or just chill.", "tags": ["General VC", "Gaming", "SFW Roleplay", "AFK Lounge"] },
+      { "title": "Events", "description": "Semi-regular events including big VCs, art streams, game nights, and holiday celebrations.", "tags": ["Game Nights", "Art Streams", "XL VCs", "Holidays"] }
+    ]
+  },
+  "testimonials": {
+    "eyebrow": "Community",
+    "title": "What members say",
+    "mode": "featured",
+    "items": [
+      { "userId": "616354877299490838", "name": "Imp", "memberSince": "Oct 2024", "quote": "This place has really helped me expand my horizons. Absolutely hoping it'll do the same for you.", "image": "https://cdn.discordapp.com/avatars/616354877299490838/21aab465b3d73dd983d50dbf69603fbc.webp?size=240" },
+      { "userId": "758392741284937780", "name": "Tyto", "memberSince": "Oct 2024", "quote": "I just love how this server has become such a safespace for young furs. It seems like every furry server is either wayyyy to big or 18+. I like that all the young furs get to hang out here and meet eachother. Thank you kousei <3", "image": "https://cdn.discordapp.com/avatars/758392741284937780/baa0a8efdd690b7a11c164610609b4b3.webp?size=240" },
+      { "userId": "729061691287011412", "name": "Synth", "memberSince": "Nov 2024", "quote": "This is one of the only few servers I stayed for a long time and be active, the den always felt so welcoming compared to other servers", "image": "https://cdn.discordapp.com/avatars/729061691287011412/666ff1ae2d9bf5c8ddb8691645ca8218.webp?size=240" }
+    ]
+  },
+  "rules": {
+    "eyebrow": "Rules",
+    "title": "Community rules",
+    "subtitle": "A few simple rules to keep The Den safe and welcoming. Use common sense.",
+    "mode": "config",
+    "items": []
+  },
+  "join": {
+    "eyebrow": "Join",
+    "title": "Ready to join The Den?",
+    "subtitle": "Join our Discord and become part of a welcoming furry community where you can be yourself.",
+    "buttonLabel": "Join Our Discord",
+    "secondaryLabel": "Check Member Times",
+    "secondaryHref": "/time",
+    "note": "By joining, you agree to follow our community rules and Discord's Terms of Service."
+  }
+}

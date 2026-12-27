@@ -1181,10 +1181,199 @@
     ` : renderEmpty("No members have opened the debrief yet.");
   }
 
+  state.siteContent = null;
+  state.siteGenerated = null;
+  state.siteSection = "hero";
+
   async function loadSite() {
-    const data = await api("/api/site/status");
-    state.siteStatus = data;
+    const [status, contentResp] = await Promise.all([
+      api("/api/site/status"),
+      api("/api/site/content").catch(() => ({ content: null, generated: null })),
+    ]);
+    state.siteStatus = status;
+    if (contentResp) {
+      state.siteContent = contentResp.content || state.siteContent || {};
+      state.siteGenerated = contentResp.generated || state.siteGenerated || {};
+    }
     renderSite();
+    renderSiteEditor();
+  }
+
+  function siteSections() {
+    return [
+      ["hero", "Hero"],
+      ["about", "About"],
+      ["features", "Features"],
+      ["testimonials", "Testimonials"],
+      ["rules", "Rules"],
+      ["join", "Join"],
+      ["server", "Server & Theme"],
+      ["raw", "Raw JSON"],
+    ];
+  }
+
+  function renderSiteEditor() {
+    const content = state.siteContent || {};
+    const list = document.getElementById("site-section-list");
+    const editor = document.getElementById("site-section-editor");
+    if (!list || !editor) return;
+    list.innerHTML = siteSections().map(([id, label]) => `
+      <button type="button" class="button secondary ${state.siteSection===id?"active":""}" data-site-section="${id}" style="justify-content:flex-start;${state.siteSection===id?"border-color:var(--mint);color:var(--mint);":""}">${label}</button>
+    `).join("");
+
+    const s = content[state.siteSection] || {};
+    const esc = (v) => escapeHtml(String(v ?? ""));
+    const input = (label, path, value, type="text") => `<label class="field-label">${label}<input type="${type}" data-site-path="${esc(path)}" value="${esc(value)}"></label>`;
+    const area = (label, path, value, rows=4) => `<label class="field-label">${label}<textarea rows="${rows}" data-site-path="${esc(path)}">${esc(value)}</textarea></label>`;
+
+    const renderCards = (arrPath, cards, fields) => {
+      const arr = Array.isArray(cards) ? cards : [];
+      return `
+        <div class="stack" style="display:grid;gap:12px;">
+          ${arr.map((card, i) => `
+            <div class="panel" style="padding:12px;">
+              <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:8px;">
+                <strong>Item ${i+1}</strong>
+                <button type="button" class="button secondary" data-site-remove="${esc(arrPath)}:${i}">Remove</button>
+              </div>
+              <div class="form-grid" style="display:grid;gap:10px;">
+                ${fields.map(([label,key,kind]) => kind==="textarea"
+                  ? area(label, `${arrPath}.${i}.${key}`, card?.[key] ?? "")
+                  : input(label, `${arrPath}.${i}.${key}`, card?.[key] ?? "")).join("")}
+              </div>
+            </div>`).join("")}
+          <button type="button" class="button secondary" data-site-add="${esc(arrPath)}">+ Add item</button>
+        </div>`;
+    };
+
+    let html = "";
+    if (state.siteSection === "hero") {
+      const h = content.hero || {};
+      const stats = Array.isArray(h.stats) ? h.stats : [];
+      html = `
+        <div class="form-grid" style="display:grid;gap:12px;">
+          ${input("Eyebrow", "hero.eyebrow", h.eyebrow)}
+          ${input("Title", "hero.title", h.title)}
+          ${area("Subtitle", "hero.subtitle", h.subtitle, 3)}
+          ${input("Primary CTA label", "hero.primaryCta.label", h.primaryCta?.label)}
+          ${input("Primary CTA link", "hero.primaryCta.href", h.primaryCta?.href)}
+          ${input("Secondary CTA label", "hero.secondaryCta.label", h.secondaryCta?.label)}
+          ${input("Secondary CTA link", "hero.secondaryCta.href", h.secondaryCta?.href)}
+          ${input("Member count mode (auto/manual)", "hero.memberCount.mode", h.memberCount?.mode)}
+          ${input("Manual member count", "hero.memberCount.manual", h.memberCount?.manual, "number")}
+          ${input("Round to", "hero.memberCount.roundTo", h.memberCount?.roundTo ?? 25, "number")}
+          <h4>Stats</h4>
+          ${renderCards("hero.stats", stats, [["Label","label","text"],["Value","value","text"]])}
+        </div>`;
+    } else if (state.siteSection === "about" || state.siteSection === "features") {
+      const sec = content[state.siteSection] || {};
+      const fields = state.siteSection === "features"
+        ? [["Title","title","text"],["Description","description","textarea"],["Tags (comma separated)","tags","text"]]
+        : [["Title","title","text"],["Description","description","textarea"]];
+      const cards = (sec.cards || []).map((c) => ({...c, tags: Array.isArray(c.tags) ? c.tags.join(", ") : (c.tags || "")}));
+      html = `
+        <div class="form-grid" style="display:grid;gap:12px;">
+          ${input("Eyebrow", `${state.siteSection}.eyebrow`, sec.eyebrow)}
+          ${input("Title", `${state.siteSection}.title`, sec.title)}
+          ${area("Subtitle", `${state.siteSection}.subtitle`, sec.subtitle, 3)}
+          <h4>Cards</h4>
+          ${renderCards(`${state.siteSection}.cards`, cards, fields)}
+        </div>`;
+    } else if (state.siteSection === "testimonials") {
+      const sec = content.testimonials || {};
+      html = `
+        <div class="form-grid" style="display:grid;gap:12px;">
+          ${input("Eyebrow", "testimonials.eyebrow", sec.eyebrow)}
+          ${input("Title", "testimonials.title", sec.title)}
+          <p class="muted">Set a Discord User ID to auto-sync name/avatar on Publish/Sync. Quote and member-since are editable.</p>
+          <h4>Testimonials</h4>
+          ${renderCards("testimonials.items", sec.items || [], [["User ID","userId","text"],["Name (fallback)","name","text"],["Member since","memberSince","text"],["Quote","quote","textarea"],["Image URL (fallback)","image","text"]])}
+        </div>`;
+    } else if (state.siteSection === "rules") {
+      const sec = content.rules || {};
+      html = `
+        <div class="form-grid" style="display:grid;gap:12px;">
+          ${input("Eyebrow", "rules.eyebrow", sec.eyebrow)}
+          ${input("Title", "rules.title", sec.title)}
+          ${area("Subtitle", "rules.subtitle", sec.subtitle, 3)}
+          ${input("Mode (config/manual)", "rules.mode", sec.mode || "config")}
+          <p class="muted">Mode <code>config</code> pulls published rules from Bot Settings / Rules. Mode <code>manual</code> uses the items below.</p>
+          <h4>Manual rule items</h4>
+          ${renderCards("rules.items", sec.items || [], [["Title","title","text"],["Description","description","textarea"]])}
+        </div>`;
+    } else if (state.siteSection === "join") {
+      const sec = content.join || {};
+      html = `
+        <div class="form-grid" style="display:grid;gap:12px;">
+          ${input("Eyebrow", "join.eyebrow", sec.eyebrow)}
+          ${input("Title", "join.title", sec.title)}
+          ${area("Subtitle", "join.subtitle", sec.subtitle, 3)}
+          ${input("Button label", "join.buttonLabel", sec.buttonLabel)}
+          ${input("Secondary label", "join.secondaryLabel", sec.secondaryLabel)}
+          ${input("Secondary link", "join.secondaryHref", sec.secondaryHref)}
+          ${area("Note", "join.note", sec.note, 2)}
+        </div>`;
+    } else if (state.siteSection === "server") {
+      const srv = content.server || {};
+      const theme = content.theme || {};
+      html = `
+        <div class="form-grid" style="display:grid;gap:12px;">
+          ${input("Guild ID", "server.guildId", srv.guildId)}
+          ${input("Server name", "server.name", srv.name)}
+          ${input("Invite URL", "server.inviteUrl", srv.inviteUrl)}
+          ${input("Theme mode (adaptive/fixed)", "theme.mode", theme.mode || "adaptive")}
+          ${input("Accent hue (0-360)", "theme.accentHue", theme.accentHue ?? 97, "number")}
+          <p class="muted">Adaptive mode picks site accent from the synced server icon (like the dashboard). Fixed mode uses the accent hue.</p>
+          <p class="muted">Generated server data: ${esc(state.siteGenerated?.server?.name || "")} · members ${esc(state.siteGenerated?.server?.memberCountDisplay || "")} · icon ${state.siteGenerated?.server?.iconUrl ? "synced" : "none"}</p>
+        </div>`;
+    } else if (state.siteSection === "raw") {
+      html = `
+        <div class="form-grid" style="display:grid;gap:12px;">
+          <p class="muted">Advanced: edit full site content JSON.</p>
+          <textarea id="site-raw-json" rows="24" style="width:100%;font-family:ui-monospace,monospace;">${esc(JSON.stringify(content, null, 2))}</textarea>
+          <button type="button" class="button secondary" id="site-raw-apply">Apply JSON to editor</button>
+        </div>`;
+    }
+    editor.innerHTML = html;
+  }
+
+  function setByPath(obj, path, value) {
+    const parts = path.split(".");
+    let cur = obj;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const k = parts[i];
+      const next = parts[i+1];
+      const isIndex = /^\d+$/.test(next);
+      if (cur[k] == null || typeof cur[k] !== "object") cur[k] = isIndex ? [] : {};
+      cur = cur[k];
+    }
+    cur[parts[parts.length - 1]] = value;
+  }
+  function getByPath(obj, path) {
+    return path.split(".").reduce((a,k)=> (a==null?undefined:a[k]), obj);
+  }
+
+  function collectSiteEditor() {
+    const content = JSON.parse(JSON.stringify(state.siteContent || {}));
+    document.querySelectorAll("[data-site-path]").forEach((el) => {
+      const path = el.dataset.sitePath;
+      let value = el.value;
+      if (el.type === "number") value = value === "" ? null : Number(value);
+      if (path.endsWith(".tags")) value = String(value).split(",").map((s)=>s.trim()).filter(Boolean);
+      setByPath(content, path, value);
+    });
+    // normalize numeric fields
+    if (content.hero?.memberCount?.manual != null) content.hero.memberCount.manual = Number(content.hero.memberCount.manual);
+    if (content.hero?.memberCount?.roundTo != null) content.hero.memberCount.roundTo = Number(content.hero.memberCount.roundTo);
+    if (content.theme?.accentHue != null) content.theme.accentHue = Number(content.theme.accentHue);
+    state.siteContent = content;
+    return content;
+  }
+
+  async function saveSiteContent() {
+    const content = collectSiteEditor();
+    await api("/api/site/content", { method: "PUT", body: { content } });
+    showToast("Site content saved.");
   }
 
   function renderSite() {
@@ -2420,6 +2609,15 @@
   document.getElementById("db-prev")?.addEventListener("click", () => { state.dbOffset = Math.max(0, state.dbOffset - state.dbLimit); loadDbRows(); });
   document.getElementById("db-next")?.addEventListener("click", () => { if (state.dbOffset + state.dbLimit < state.dbTotal) { state.dbOffset += state.dbLimit; loadDbRows(); } });
 
+  async function pollSiteDeploy() {
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 5000));
+      if (!pageIsActive("site")) break;
+      await loadSite();
+      if (!state.siteStatus?.deploy?.running) break;
+    }
+  }
+
   document.getElementById("site-deploy-run")?.addEventListener("click", async () => {
     const status = document.getElementById("site-deploy-status");
     const btn = document.getElementById("site-deploy-run");
@@ -2429,16 +2627,107 @@
       await api("/api/site/deploy", { method: "POST", body: {} });
       showToast("Site deploy started.");
       await loadSite();
-      for (let i = 0; i < 60; i++) {
-        await new Promise((r) => setTimeout(r, 5000));
-        if (!pageIsActive("site")) break;
-        await loadSite();
-        if (!state.siteStatus?.deploy?.running) break;
-      }
+      await pollSiteDeploy();
     } catch (error) {
       status.textContent = error.message;
       showToast(error.message, true);
       btn.disabled = false;
+    }
+  });
+
+  document.getElementById("site-sync-run")?.addEventListener("click", async () => {
+    const btn = document.getElementById("site-sync-run");
+    btn.disabled = true;
+    try {
+      await saveSiteContent();
+      const res = await api("/api/site/sync", { method: "POST", body: {} });
+      state.siteGenerated = res.generated || state.siteGenerated;
+      showToast("Live data synced.");
+      await loadSite();
+    } catch (error) {
+      showToast(error.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("site-save-run")?.addEventListener("click", async () => {
+    const btn = document.getElementById("site-save-run");
+    btn.disabled = true;
+    try {
+      await saveSiteContent();
+    } catch (error) {
+      showToast(error.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("site-publish-run")?.addEventListener("click", async () => {
+    const btn = document.getElementById("site-publish-run");
+    const status = document.getElementById("site-deploy-status");
+    btn.disabled = true;
+    status.textContent = "Syncing and starting deploy…";
+    try {
+      await saveSiteContent();
+      const res = await api("/api/site/publish", { method: "POST", body: {} });
+      state.siteGenerated = res.generated || state.siteGenerated;
+      showToast("Site publish started (sync + deploy).");
+      await loadSite();
+      await pollSiteDeploy();
+    } catch (error) {
+      status.textContent = error.message;
+      showToast(error.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("site-section-list")?.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-site-section]");
+    if (!btn) return;
+    collectSiteEditor();
+    state.siteSection = btn.dataset.siteSection;
+    renderSiteEditor();
+  });
+
+  document.getElementById("site-section-editor")?.addEventListener("click", (event) => {
+    const add = event.target.closest("[data-site-add]");
+    const remove = event.target.closest("[data-site-remove]");
+    const apply = event.target.closest("#site-raw-apply");
+    if (apply) {
+      try {
+        state.siteContent = JSON.parse(document.getElementById("site-raw-json").value);
+        showToast("JSON applied.");
+        renderSiteEditor();
+      } catch (error) {
+        showToast("Invalid JSON: " + error.message, true);
+      }
+      return;
+    }
+    if (add) {
+      collectSiteEditor();
+      const path = add.dataset.siteAdd;
+      const arr = getByPath(state.siteContent, path);
+      const next = Array.isArray(arr) ? arr.slice() : [];
+      if (path.endsWith("stats")) next.push({ label: "", value: "" });
+      else if (path.endsWith("testimonials.items")) next.push({ userId: "", name: "", memberSince: "", quote: "", image: "" });
+      else if (path.endsWith("rules.items")) next.push({ title: "", description: "" });
+      else if (path.endsWith("features.cards")) next.push({ title: "", description: "", tags: [] });
+      else next.push({ title: "", description: "" });
+      setByPath(state.siteContent, path, next);
+      renderSiteEditor();
+    }
+    if (remove) {
+      collectSiteEditor();
+      const [path, idxStr] = remove.dataset.siteRemove.split(":");
+      const idx = Number(idxStr);
+      const arr = getByPath(state.siteContent, path);
+      if (Array.isArray(arr)) {
+        arr.splice(idx, 1);
+        setByPath(state.siteContent, path, arr);
+        renderSiteEditor();
+      }
     }
   });
 

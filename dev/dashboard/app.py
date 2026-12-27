@@ -1537,6 +1537,212 @@ def create_app(
         _audit("site.deploy", "started")
         return jsonify({"started": True, "command": "python -m utils.site.deploy"})
 
+    def _site_content_path() -> Path:
+        return ROOT / "site" / "content" / "site.json"
+
+    def _site_generated_path() -> Path:
+        return ROOT / "site" / "content" / "generated.json"
+
+    def _read_json_file(path: Path, default: Any) -> Any:
+        if not path.is_file():
+            return default
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return default
+
+    def _write_json_file(path: Path, data: Any) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    def _member_count_display(count: int | None, round_to: int = 25) -> str | None:
+        if count is None:
+            return None
+        try:
+            n = int(count)
+            step = max(1, int(round_to))
+        except Exception:
+            return None
+        if n <= 0:
+            return None
+        return f"{(n // step) * step}+"
+
+    def _sync_site_generated(content: dict[str, Any]) -> dict[str, Any]:
+        generated = _read_json_file(_site_generated_path(), {})
+        if not isinstance(generated, dict):
+            generated = {}
+        bot = app.config.get("BOT")
+        guild_id = str((content.get("server") or {}).get("guildId") or _selected_guild_id() or "").strip()
+        guild = None
+        if bot is not None and guild_id:
+            try:
+                guild = bot.get_guild(int(guild_id))
+            except Exception:
+                guild = None
+
+        server = generated.get("server") if isinstance(generated.get("server"), dict) else {}
+        server["guildId"] = guild_id or server.get("guildId")
+        server["name"] = (guild.name if guild else None) or (content.get("server") or {}).get("name") or server.get("name") or "The Den"
+        icon_url = None
+        if guild is not None and getattr(guild, "icon", None):
+            try:
+                icon_url = str(guild.icon.replace(size=256, format="png"))
+            except Exception:
+                try:
+                    icon_url = str(guild.icon.url)
+                except Exception:
+                    icon_url = None
+        if icon_url:
+            server["iconUrl"] = icon_url
+        member_count = getattr(guild, "member_count", None) if guild is not None else None
+        if member_count:
+            server["memberCount"] = int(member_count)
+            round_to = ((content.get("hero") or {}).get("memberCount") or {}).get("roundTo", 25)
+            server["memberCountDisplay"] = _member_count_display(int(member_count), round_to) or server.get("memberCountDisplay")
+        else:
+            # keep existing generated/manual values
+            manual = ((content.get("hero") or {}).get("memberCount") or {}).get("manual")
+            if manual and not server.get("memberCountDisplay"):
+                server["memberCountDisplay"] = f"{int(manual)}+"
+        generated["server"] = server
+
+        # Theme
+        generated["theme"] = content.get("theme") or generated.get("theme") or {"mode": "adaptive", "accentHue": 97}
+
+        # Rules from config (published rules) unless manual mode
+        rules_cfg_mode = (content.get("rules") or {}).get("mode", "config")
+        if rules_cfg_mode == "manual":
+            items = (content.get("rules") or {}).get("items") or []
+            generated["rules"] = [{"title": str(r.get("title", "")), "description": str(r.get("description", ""))} for r in items if isinstance(r, dict)]
+        else:
+            config = _read_json_file(app.config["CONFIG_PATH"], {})
+            rules = []
+            if isinstance(config, dict):
+                mr = config.get("moderation_rules")
+                if isinstance(mr, dict) and isinstance(mr.get("rules"), list):
+                    for r in mr.get("rules", []):
+                        if not isinstance(r, dict):
+                            continue
+                        title = str(r.get("title") or "").strip()
+                        desc = str(r.get("description") or "").strip()
+                        if title or desc:
+                            rules.append({"title": title, "description": desc})
+            if rules:
+                generated["rules"] = rules
+            elif not generated.get("rules"):
+                generated["rules"] = []
+
+        # Testimonials: refresh names/avatars from Discord when bot is available
+        items = ((content.get("testimonials") or {}).get("items") or [])
+        resolved = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            entry = {
+                "userId": str(item.get("userId") or "").strip(),
+                "name": str(item.get("name") or "").strip(),
+                "memberSince": str(item.get("memberSince") or "").strip(),
+                "quote": str(item.get("quote") or "").strip(),
+                "image": str(item.get("image") or "").strip(),
+            }
+            if bot is not None and entry["userId"]:
+                try:
+                    uid = int(entry["userId"])
+                    member = guild.get_member(uid) if guild is not None else None
+                    user = member or bot.get_user(uid)
+                    if user is not None:
+                        entry["name"] = getattr(user, "display_name", None) or getattr(user, "name", None) or entry["name"]
+                        avatar = getattr(user, "display_avatar", None) or getattr(user, "avatar", None)
+                        if avatar:
+                            try:
+                                entry["image"] = str(avatar.replace(size=256))
+                            except Exception:
+                                entry["image"] = str(getattr(avatar, "url", entry["image"]))
+                except Exception:
+                    pass
+            resolved.append(entry)
+        if resolved:
+            generated["testimonials"] = resolved
+        generated["generatedAt"] = datetime.now(timezone.utc).isoformat()
+        _write_json_file(_site_generated_path(), generated)
+        return generated
+
+    @app.get("/api/site/content")
+    def api_site_content():
+        content = _read_json_file(_site_content_path(), {})
+        generated = _read_json_file(_site_generated_path(), {})
+        return jsonify({"content": content, "generated": generated})
+
+    @app.put("/api/site/content")
+    def api_site_content_save():
+        payload = request.get_json(silent=True) or {}
+        if not isinstance(payload, dict):
+            raise DashboardError("Invalid JSON payload.")
+        content = payload.get("content", payload)
+        if not isinstance(content, dict):
+            raise DashboardError("Content must be a JSON object.")
+        _write_json_file(_site_content_path(), content)
+        _audit("site.content.save", "saved")
+        return jsonify({"ok": True})
+
+    @app.post("/api/site/sync")
+    def api_site_sync():
+        content = _read_json_file(_site_content_path(), {})
+        if not isinstance(content, dict):
+            content = {}
+        generated = _sync_site_generated(content)
+        _audit("site.sync", "generated.json updated")
+        return jsonify({"ok": True, "generated": generated})
+
+    @app.post("/api/site/publish")
+    def api_site_publish():
+        # sync then deploy
+        content = _read_json_file(_site_content_path(), {})
+        if not isinstance(content, dict):
+            content = {}
+        generated = _sync_site_generated(content)
+        # reuse deploy endpoint logic
+        site = _site_dir()
+        if not site.is_dir() or not (site / "package.json").is_file():
+            raise DashboardError("site/ is missing or incomplete.", 404)
+        with site_deploy_lock:
+            if site_deploy_state.get("running"):
+                raise DashboardError("A site deploy is already running.", 409)
+            site_deploy_state["running"] = True
+            site_deploy_state["started_at"] = datetime.now(timezone.utc).isoformat()
+            site_deploy_state["last"] = None
+
+        def run_deploy():
+            started = time.time()
+            cmd = [sys.executable, "-m", "utils.site.deploy"]
+            try:
+                r = sp.run(cmd, cwd=str(ROOT), text=True, capture_output=True, timeout=30 * 60)
+                output = ((r.stdout or "") + ("\n" + r.stderr if r.stderr else "")).strip()
+                result = {
+                    "ok": r.returncode == 0,
+                    "returncode": r.returncode,
+                    "command": " ".join(cmd),
+                    "output_tail": output[-8000:],
+                    "duration_s": round(time.time() - started, 2),
+                    "finished_at": datetime.now(timezone.utc).isoformat(),
+                }
+            except Exception as exc:
+                result = {
+                    "ok": False,
+                    "returncode": None,
+                    "command": " ".join(cmd),
+                    "output_tail": str(exc),
+                    "duration_s": round(time.time() - started, 2),
+                    "finished_at": datetime.now(timezone.utc).isoformat(),
+                }
+            with site_deploy_lock:
+                site_deploy_state["running"] = False
+                site_deploy_state["last"] = result
+
+        threading.Thread(target=run_deploy, name="site-deploy", daemon=True).start()
+        _audit("site.publish", "sync+deploy started")
+        return jsonify({"started": True, "generated": generated, "command": "python -m utils.site.deploy"})
+
     @app.get("/api/debrief/pages")
     def api_debrief_pages():
         guild_id = _selected_guild_id()

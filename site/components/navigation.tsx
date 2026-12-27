@@ -4,18 +4,25 @@ import { useState } from "react"
 import Link from "next/link"
 import { Menu, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { getServerIconUrl } from "@/lib/site-content"
 
 export function Navigation() {
   const [isOpen, setIsOpen] = useState(false)
+  const iconUrl = getServerIconUrl()
 
   return (
     <nav className="sticky top-0 z-50 bg-background/85 backdrop-blur-xl border-b border-border">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between min-h-16 py-3">
           <Link href="/" className="flex items-center gap-3 group">
-            <div className="grid w-10 h-10 place-content-center border border-primary/30 rounded-xl bg-primary text-primary-foreground text-xl font-extrabold tracking-[-2px] shadow-[0_6px_24px_rgba(188,242,139,0.18)] transition-transform group-hover:scale-[1.02]">
-              <span>D<span style={{ color: "#7153a5" }}>n</span></span>
-            </div>
+            {iconUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={iconUrl} alt="The Den" className="w-10 h-10 rounded-xl border border-primary/30 object-cover shadow-[0_6px_24px_rgba(188,242,139,0.12)]" />
+            ) : (
+              <div className="grid w-10 h-10 place-content-center border border-primary/30 rounded-xl bg-primary text-primary-foreground text-xl font-extrabold tracking-[-2px] shadow-[0_6px_24px_rgba(188,242,139,0.18)] transition-transform group-hover:scale-[1.02]">
+                <span>D<span style={{ color: "#7153a5" }}>n</span></span>
+              </div>
+            )}
             <div className="leading-none">
               <span className="block text-lg font-bold tracking-[-0.5px]">The Den</span>
               <span className="mt-1 block text-[11px] font-semibold tracking-[1.2px] text-muted-foreground uppercase">Community hub</span>

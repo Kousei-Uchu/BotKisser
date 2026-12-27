@@ -2,6 +2,7 @@ import type React from "react"
 import type { Metadata } from "next"
 import { Analytics } from "@vercel/analytics/next"
 import "./globals.css"
+import { ThemeSync } from "@/components/theme-sync"
 
 export const metadata: Metadata = {
   title: "The Den",
@@ -33,6 +34,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className="font-sans antialiased">
+        <ThemeSync />
         {children}
         <Analytics />
       </body>
