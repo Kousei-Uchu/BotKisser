@@ -1360,6 +1360,13 @@
   }
 
   function collectSiteEditor() {
+    if (state.siteSection === "raw") {
+      const raw = document.getElementById("site-raw-json");
+      if (raw) {
+        try { state.siteContent = JSON.parse(raw.value); } catch {}
+      }
+      return state.siteContent || {};
+    }
     const content = JSON.parse(JSON.stringify(state.siteContent || {}));
     document.querySelectorAll("[data-site-path]").forEach((el) => {
       const path = el.dataset.sitePath;
@@ -1377,9 +1384,16 @@
   }
 
   async function saveSiteContent() {
+    if (!state.siteContent || !Object.keys(state.siteContent).length) {
+      const contentResp = await api("/api/site/content").catch(() => null);
+      if (contentResp?.content && Object.keys(contentResp.content).length) {
+        state.siteContent = contentResp.content;
+        renderSiteEditor();
+      }
+    }
     const content = collectSiteEditor();
     if (!content || !content.hero) {
-      throw new Error("Site content is empty/invalid; refusing to save.");
+      throw new Error("Site content is empty/invalid; refusing to save. Reload the Site page.");
     }
     await api("/api/site/content", { method: "PUT", body: { content } });
     showToast("Site content saved.");
@@ -2648,7 +2662,7 @@
     const btn = document.getElementById("site-sync-run");
     btn.disabled = true;
     try {
-      await saveSiteContent();
+      try { await saveSiteContent(); } catch (e) { console.warn("Save skipped before sync:", e.message); }
       const res = await api("/api/site/sync", { method: "POST", body: {} });
       state.siteGenerated = res.generated || state.siteGenerated;
       showToast("Live data synced.");
@@ -2678,7 +2692,7 @@
     btn.disabled = true;
     status.textContent = "Syncing and starting deploy…";
     try {
-      await saveSiteContent();
+      try { await saveSiteContent(); } catch (e) { console.warn("Save skipped before publish:", e.message); }
       const res = await api("/api/site/publish", { method: "POST", body: {} });
       state.siteGenerated = res.generated || state.siteGenerated;
       showToast("Site publish started (sync + deploy).");
