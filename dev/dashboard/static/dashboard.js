@@ -1191,12 +1191,18 @@
     const data = state.siteStatus;
     if (!data) return;
     const link = data.vercel_link || {};
+    const envLocal = data.vercel_env_local || {};
     const deploy = data.deploy || {};
     const last = deploy.last || null;
     const linked = data.vercel_linked;
+    const linkMode = data.vercel_link_mode || "none";
+    const linkLabel = linked ? (linkMode === "project_json" ? "Linked" : "Linked (git/env)") : "Not linked";
+    const linkFoot = linked
+      ? (link.projectName || link.projectId || (linkMode === "git_or_env" ? "Vercel CLI env/token detected" : "project linked"))
+      : "Run vercel link in site/ on the Pi";
     const metrics = [
       { label: "Site folder", value: data.available ? "Present" : "Missing", foot: data.site_dir || "site/", icon: "▣" },
-      { label: "Vercel link", value: linked ? "Linked" : "Not linked", foot: linked ? (link.projectName || link.projectId || "project linked") : "Run vercel link in site/ on the Pi", icon: "◎" },
+      { label: "Vercel link", value: linkLabel, foot: linkFoot, icon: "◎" },
       { label: "Deploy status", value: deploy.running ? "Running" : (last ? (last.ok ? "Last OK" : "Last failed") : "Idle"), foot: last?.finished_at ? `Finished ${formatDate(last.finished_at, { year: undefined })}` : (deploy.started_at ? `Started ${formatDate(deploy.started_at, { year: undefined })}` : "No deploy yet"), icon: "↻" },
       { label: "Command", value: "site deploy", foot: data.deploy_command || "python -m utils.site.deploy", icon: "⌘" },
     ];
@@ -1205,9 +1211,11 @@
     const detailRows = [
       ["Package", escapeHtml(data.package_name || "(unknown)")],
       ["Site dir", `<code>${escapeHtml(data.site_dir || "")}</code>`],
-      ["Vercel project", escapeHtml(link.projectName || link.projectId || (linked ? "linked" : "not linked"))],
+      ["Vercel project", escapeHtml(link.projectName || link.projectId || (linked ? (linkMode === "git_or_env" ? "linked by git/env (no project.json)" : "linked") : "not linked"))],
       ["Vercel org", escapeHtml(link.orgId || "—")],
       ["Project ID", `<code>${escapeHtml(link.projectId || "—")}</code>`],
+      ["Link mode", escapeHtml(linkMode)],
+      [".env.local", envLocal.present ? `<code>${escapeHtml(envLocal.path || "")}</code>${envLocal.has_vercel_token ? " (Vercel token present)" : ""}` : "missing"],
       ["Deploy cwd", `<code>${escapeHtml(data.deploy_cwd || "")}</code>`],
       ["Deploy command", `<code>${escapeHtml(data.deploy_command || "")}</code>`],
     ];

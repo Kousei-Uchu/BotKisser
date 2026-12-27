@@ -1450,6 +1450,20 @@ def create_app(
             "projectName": data.get("projectName"),
         }
 
+    def _site_env_local_status() -> dict[str, Any]:
+        env_local = _site_dir() / ".env.local"
+        if not env_local.is_file():
+            return {"present": False, "path": str(env_local)}
+        try:
+            text = env_local.read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            return {"present": True, "path": str(env_local), "has_vercel_token": False}
+        return {
+            "present": True,
+            "path": str(env_local),
+            "has_vercel_token": ("VERCEL_OIDC_TOKEN" in text or "VERCEL_" in text),
+        }
+
     @app.get("/api/site/status")
     def api_site_status():
         site = _site_dir()
@@ -1461,15 +1475,20 @@ def create_app(
             except Exception:
                 package_name = None
         link = _site_vercel_link()
+        env_local = _site_env_local_status()
         integration = site / "INTEGRATION.md"
+        vercel_linked = bool(link and link.get("projectId"))
+        link_mode = "project_json" if vercel_linked else ("git_or_env" if env_local.get("has_vercel_token") else "none")
         return jsonify({
             "available": site.is_dir(),
             "site_dir": str(site),
             "package_name": package_name,
             "has_package_json": pkg.is_file(),
             "has_integration_md": integration.is_file(),
-            "vercel_linked": bool(link and link.get("projectId")),
+            "vercel_linked": vercel_linked or link_mode == "git_or_env",
+            "vercel_link_mode": link_mode,
             "vercel_link": link,
+            "vercel_env_local": env_local,
             "deploy_command": "python -m utils.site.deploy",
             "deploy_cwd": str(ROOT),
             "deploy": site_deploy_state,
