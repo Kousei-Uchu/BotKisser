@@ -5,10 +5,10 @@ import { getSiteContent, getMemberCountDisplay, getServerIconUrl } from "@/lib/s
 
 export function Hero() {
   const site = getSiteContent()
-  const hero = site.hero
+  const hero = site.hero || {}
   const memberCount = getMemberCountDisplay()
   const iconUrl = getServerIconUrl()
-  const stats = hero.stats || []
+  const stats = hero?.stats || []
 
   return (
     <section className="relative overflow-hidden border-b border-border">

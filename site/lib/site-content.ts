@@ -1,5 +1,8 @@
-import site from "@/content/site.json"
-import generated from "@/content/generated.json"
+import siteJson from "@/content/site.json"
+import generatedJson from "@/content/generated.json"
+
+const site: any = (siteJson as any).default ?? siteJson
+const generated: any = (generatedJson as any).default ?? generatedJson
 
 export type SiteContent = typeof site
 export type GeneratedContent = typeof generated
