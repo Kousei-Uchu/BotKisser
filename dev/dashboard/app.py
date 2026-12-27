@@ -1567,6 +1567,16 @@ def create_app(
             return None
         return f"{(n // step) * step}+"
 
+    def _run_bot_coro(coro, timeout: float = 10):
+        loop = app.config.get("BOT_LOOP")
+        if loop is None or not loop.is_running():
+            return None
+        try:
+            fut = asyncio.run_coroutine_threadsafe(coro, loop)
+            return fut.result(timeout=timeout)
+        except Exception:
+            return None
+
     def _sync_site_generated(content: dict[str, Any]) -> dict[str, Any]:
         generated = _read_json_file(_site_generated_path(), {})
         if not isinstance(generated, dict):
@@ -1579,10 +1589,15 @@ def create_app(
                 guild = bot.get_guild(int(guild_id))
             except Exception:
                 guild = None
+            if guild is None:
+                try:
+                    guild = _run_bot_coro(bot.fetch_guild(int(guild_id)))
+                except Exception:
+                    guild = None
 
         server = generated.get("server") if isinstance(generated.get("server"), dict) else {}
         server["guildId"] = guild_id or server.get("guildId")
-        server["name"] = (guild.name if guild else None) or (content.get("server") or {}).get("name") or server.get("name") or "The Den"
+        server["name"] = (getattr(guild, "name", None)) or (content.get("server") or {}).get("name") or server.get("name") or "The Den"
         icon_url = None
         if guild is not None and getattr(guild, "icon", None):
             try:
@@ -1600,7 +1615,6 @@ def create_app(
             round_to = ((content.get("hero") or {}).get("memberCount") or {}).get("roundTo", 25)
             server["memberCountDisplay"] = _member_count_display(int(member_count), round_to) or server.get("memberCountDisplay")
         else:
-            # keep existing generated/manual values
             manual = ((content.get("hero") or {}).get("memberCount") or {}).get("manual")
             if manual and not server.get("memberCountDisplay"):
                 server["memberCountDisplay"] = f"{int(manual)}+"
@@ -1650,8 +1664,10 @@ def create_app(
                     uid = int(entry["userId"])
                     member = guild.get_member(uid) if guild is not None else None
                     user = member or bot.get_user(uid)
+                    if user is None and bot is not None:
+                        user = _run_bot_coro(bot.fetch_user(uid), timeout=8)
                     if user is not None:
-                        entry["name"] = getattr(user, "display_name", None) or getattr(user, "name", None) or entry["name"]
+                        entry["name"] = getattr(user, "display_name", None) or getattr(user, "global_name", None) or getattr(user, "name", None) or entry["name"]
                         avatar = getattr(user, "display_avatar", None) or getattr(user, "avatar", None)
                         if avatar:
                             try:

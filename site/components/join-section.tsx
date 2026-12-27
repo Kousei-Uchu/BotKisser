@@ -9,8 +9,8 @@ export function JoinSection() {
   return (
     <section id="join" className="py-20">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <Card className="border border-primary/20 bg-card/80 overflow-hidden">
-          <div className="absolute inset-0 paw-pattern opacity-60" />
+        <Card className="relative border border-primary/20 bg-card/80 overflow-hidden">
+          <div className="absolute inset-0 paw-pattern opacity-60 pointer-events-none" />
           <CardContent className="relative p-10 md:p-14 space-y-6">
             <p className="text-xs font-semibold tracking-[1.4px] text-primary uppercase">{join?.eyebrow}</p>
             <h2 className="text-4xl md:text-5xl font-bold tracking-[-1px] max-w-2xl">{join?.title}</h2>
