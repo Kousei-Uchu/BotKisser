@@ -84,17 +84,17 @@ def main() -> None:
         shutil.copy2(link, staged_vercel / "project.json")
         print(f"Using existing Vercel project link: {link}")
     else:
-        project_id = env.get("VERCEL_PROJECT_ID", "").strip()
-        org_id = env.get("VERCEL_ORG_ID", "").strip()
+        project_id = (env.get("SITE_VERCEL_PROJECT_ID", "").strip() or env.get("VERCEL_PROJECT_ID", "").strip())
+        org_id = (env.get("SITE_VERCEL_ORG_ID", "").strip() or env.get("VERCEL_ORG_ID", "").strip())
         project_name = env.get("SITE_VERCEL_PROJECT", "").strip() or env.get("VERCEL_PROJECT", "").strip()
         scope = env.get("SITE_VERCEL_SCOPE", "").strip() or env.get("VERCEL_SCOPE", "").strip()
         if project_id and org_id:
             staged_vercel.mkdir(parents=True, exist_ok=True)
             (staged_vercel / "project.json").write_text(
-                '{"projectId":"%s","orgId":"%s"}\n' % (project_id, org_id),
+                '{"projectId":"%s","orgId":"%s","projectName":"%s"}\n' % (project_id, org_id, project_name),
                 encoding="utf-8",
             )
-            print("Using Vercel project link from VERCEL_PROJECT_ID/VERCEL_ORG_ID.")
+            print("Using Vercel project link from env project/org IDs.")
         elif project_name:
             cmd = ["vercel", "link", "--yes", "--project", project_name]
             if scope:
