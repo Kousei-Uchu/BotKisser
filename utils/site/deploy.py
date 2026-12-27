@@ -1,33 +1,70 @@
-"""Deploy The Den Site (Next.js) to Vercel.
+"""Deploy The Den Site (Next.js) to Vercel via CLI.
 
 Usage (on Pi):
   python -m utils.site.deploy
 
-This deploys the ./site directory as a Vercel project. To reuse an existing Vercel
-project (recommended: keeps domains/env vars/secrets on Vercel), link once on the Pi:
+CLI deploy route (recommended for this setup):
+- Deploys from a staged copy of ./site to avoid uploading unrelated repo files.
+- Reuse an existing Vercel project (keeps domains/env vars/secrets on Vercel).
 
-  cd site
-  vercel link --yes --project <existing-project-name> --scope <team-or-user>
+Project resolution (first match wins):
+1) site/.vercel/project.json (created by `vercel link` in site/)
+2) VERCEL_ORG_ID + VERCEL_PROJECT_ID env vars
+3) SITE_VERCEL_PROJECT (+ optional SITE_VERCEL_SCOPE) env vars, then `vercel link`
 
-Or set VERCEL_ORG_ID / VERCEL_PROJECT_ID in environment (or .vercel/project.json,
-which is gitignored).
+Link once on the Pi (creates site/.vercel/project.json, gitignored):
+  cd ~/code/The-Den-Bot/site
+  vercel link --yes --project the-den --scope <team-or-user>
 
 This script intentionally does not copy secrets into the repo.
 """
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess as sp
 from pathlib import Path
 
-SITE = Path("site")
+ROOT = Path(__file__).resolve().parents[2]
+SITE = ROOT / "site"
+STAGE = ROOT / "data" / "site-deploy"
+
+IGNORE_NAMES = {
+    "node_modules",
+    ".next",
+    ".git",
+    "__pycache__",
+    ".DS_Store",
+}
+IGNORE_SUFFIXES = {".log"}
 
 
-def sh(*cmd: str, cwd: Path, check: bool = True) -> sp.CompletedProcess[str]:
-    r = sp.run(cmd, cwd=str(cwd), text=True, capture_output=True)
-    if check and r.returncode:
-        raise SystemExit(f"{' '.join(cmd[:3])} failed:\n{r.stderr or r.stdout}")
-    return r
+def _ignore(name: str) -> bool:
+    if name in IGNORE_NAMES:
+        return True
+    return any(name.endswith(s) for s in IGNORE_SUFFIXES)
+
+
+def _copy_site(src: Path, dst: Path) -> None:
+    if dst.exists():
+        shutil.rmtree(dst)
+    dst.mkdir(parents=True, exist_ok=True)
+
+    def ignore(_dir: str, names: list[str]) -> set[str]:
+        ignored: set[str] = set()
+        for n in names:
+            if _ignore(n):
+                ignored.add(n)
+            # keep .vercel link if present, but never copy env files
+            if n.startswith(".env") and n != ".env.example":
+                ignored.add(n)
+        return ignored
+
+    shutil.copytree(src, dst, dirs_exist_ok=True, ignore=ignore)
+
+
+def _run(cmd: list[str], *, cwd: Path) -> sp.CompletedProcess[str]:
+    return sp.run(cmd, cwd=str(cwd), text=True)
 
 
 def main() -> None:
@@ -36,20 +73,44 @@ def main() -> None:
     if not (SITE / "package.json").exists():
         raise SystemExit("site/package.json not found")
 
-    # Use existing Vercel project link if present; otherwise rely on CLI context/env.
-    linked = SITE / ".vercel" / "project.json"
-    if linked.exists():
-        print(f"Using existing Vercel project link: {linked}")
-    else:
-        print("No site/.vercel/project.json found. Vercel CLI will use current login/scope.")
-        print("To reuse the existing Den Site Vercel project, run `vercel link` in site/ on the Pi.")
+    _copy_site(SITE, STAGE)
 
     env = os.environ.copy()
-    # Non-interactive deploy; --prod matches normal production publish.
-    # --archive=tgz avoids Vercel CLI traversing/uploading unintended files.
+    # Preserve Vercel project link from site/ if present.
+    link = SITE / ".vercel" / "project.json"
+    staged_vercel = STAGE / ".vercel"
+    if link.exists():
+        staged_vercel.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(link, staged_vercel / "project.json")
+        print(f"Using existing Vercel project link: {link}")
+    else:
+        project_id = env.get("VERCEL_PROJECT_ID", "").strip()
+        org_id = env.get("VERCEL_ORG_ID", "").strip()
+        project_name = env.get("SITE_VERCEL_PROJECT", "").strip() or env.get("VERCEL_PROJECT", "").strip()
+        scope = env.get("SITE_VERCEL_SCOPE", "").strip() or env.get("VERCEL_SCOPE", "").strip()
+        if project_id and org_id:
+            staged_vercel.mkdir(parents=True, exist_ok=True)
+            (staged_vercel / "project.json").write_text(
+                '{"projectId":"%s","orgId":"%s"}\n' % (project_id, org_id),
+                encoding="utf-8",
+            )
+            print("Using Vercel project link from VERCEL_PROJECT_ID/VERCEL_ORG_ID.")
+        elif project_name:
+            cmd = ["vercel", "link", "--yes", "--project", project_name]
+            if scope:
+                cmd += ["--scope", scope]
+            print(f"Linking staged site to Vercel project {project_name}...")
+            r = _run(cmd, cwd=STAGE)
+            if r.returncode:
+                raise SystemExit(r.returncode)
+        else:
+            print("No site/.vercel/project.json found.")
+            print("Set SITE_VERCEL_PROJECT (and optionally SITE_VERCEL_SCOPE) or run `vercel link` in site/ on the Pi.")
+
+    # Non-interactive deploy from staged directory.
     cmd = ["vercel", "deploy", "--prod", "--yes", "--archive=tgz"]
-    print("Deploying site/ to Vercel...")
-    r = sp.run(cmd, cwd=str(SITE), env=env, text=True)
+    print(f"Deploying staged site ({STAGE}) to Vercel...")
+    r = _run(cmd, cwd=STAGE)
     if r.returncode:
         raise SystemExit(r.returncode)
 
