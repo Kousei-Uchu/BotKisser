@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 import { wikiPages } from "@/content/wiki-data"
 import { getWikiUser } from "@/lib/wiki-auth"
+import { getWikiPageOverride } from "@/lib/wiki-store"
 import { WikiMarkdown } from "@/components/wiki-markdown"
 
 function levelFromUser(user: any) {
@@ -30,18 +31,21 @@ export default async function WikiPage({ params }: { params: Promise<{ slug: str
       </div>
     )
   }
+  const override = await getWikiPageOverride(slug.join("/")).catch(() => null)
+  const body = override?.content || page.body
   return (
     <article>
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold tracking-[1.4px] text-muted-foreground uppercase">{page.group}</p>
           <p className="mt-2 text-sm text-muted-foreground">{page.summary}</p>
+          {override?.updatedAt ? <p className="mt-1 text-xs text-muted-foreground">Last edited {new Date(override.updatedAt).toLocaleString()} by {override.author?.globalName || override.author?.username || "unknown"}</p> : null}
         </div>
         <span className="shrink-0 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground">{page.access}</span>
       </div>
-      <WikiMarkdown body={page.body} />
-      <div className="mt-8 pt-4 border-t border-border">
-        <a href={`/wiki/edit/${slug.join("/")}`} className="text-sm text-muted-foreground hover:text-primary">Edit page (staff/admin)</a>
+      <WikiMarkdown body={body} />
+      <div className="mt-8 pt-4 border-t border-border flex gap-4">
+        <a href={`/wiki/edit/${slug.join("/")}`} className="text-sm text-muted-foreground hover:text-primary">Edit page</a>
       </div>
     </article>
   )
