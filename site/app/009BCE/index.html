@@ -1,0 +1,239 @@
+<head>
+    <style>
+        @import url(https://fonts.googleapis.com/css?family=Khula:700);
+
+        body {
+            background: #111;
+            overflow: hidden;
+        }
+
+        .hidden {
+            opacity: 0;
+        }
+
+        .console-container {
+            font-family: Khula;
+            font-size: 4em;
+            text-align: center;
+            height: 200px;
+            width: 75vw;
+            display: block;
+            position: absolute;
+            color: white;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            margin: auto;
+            z-index: 1;
+        }
+
+        .console-underscore {
+            display: inline-block;
+            position: relative;
+            top: -0.14em;
+            left: 10px;
+        }
+
+        /* Floating link */
+        .memory-link {
+            position: fixed;
+            bottom: 20px;
+            right: 24px;
+            font-family: Khula;
+            font-size: 0.95em;
+            color: #aaa;
+            text-decoration: none;
+            opacity: 0.6;
+            transition: opacity 0.3s;
+            z-index: 9999;
+        }
+
+        .memory-link:hover {
+            opacity: 1;
+        }
+
+        /* Glitch effect */
+        @keyframes glitch {
+            0% { transform: translate(0); opacity: 1; }
+            20% { transform: translate(-1px, 1px); opacity: 0.4; }
+            40% { transform: translate(1px, -1px); opacity: 1; }
+            60% { transform: translate(-1px, 0); opacity: 0.3; }
+            80% { transform: translate(1px, 1px); opacity: 1; }
+            100% { transform: translate(0); opacity: 1; }
+        }
+
+        .glitch {
+            animation: glitch 0.15s steps(2) 2;
+        }
+    </style>
+</head>
+
+<div class="console-container">
+    <span id="text"></span>
+    <div class="console-underscore" id="console">&#95;</div>
+</div>
+
+<a
+    id="memoryLink"
+    class="memory-link"
+    href="https://open.spotify.com/playlist/2v92CS75xKdPr2QF4FI9MN?si=6b09d3a0372b4355"
+    target="_blank"
+>
+    Listen to the Musical Memories playlist
+</a>
+
+<script>
+    // === consoleText invocation unchanged ===
+        consoleText([
+        'Dear Den,',
+        'Thank you for your help.',
+        'My name is Nyvix. Thanks to your help, I remember who I was, who I am.',
+        'I was a Protogen. All I wanted was to be someone’s other half.',
+        'I loved music. It resonated with me… It was the language of my world… my universe.',
+        'You re-membered my story, retold it.',
+        'I suppose I owe you an explanation as to what you have just done.',
+        'I was a lonely man, desperate for love.',
+        'I never knew my maker, they died when I was very young.',
+        'This left a void in my heart, a negative space where love should be. I wanted to feel love.',
+        'This is the first piece of the puzzle that you just put back together: I need Somebody, by Verplex.',
+        'There came a time where I grew up. I became an adult. I found someone, a fox. He told me he loved me, and I believed him.',
+        'It still hurts to admit, but that sly fox did horrible things to me. Things no one should ever experience. I never realised what was happening, I thought this was love.',
+        'When I eventually realised, I would question him about why he did what he did. He always played off his abuse and said he knew how I felt. He would tell me, "I know too well how it feels." He would tell me this is how it’s meant to be.',
+        'This was the second memory you recovered: Infamous, by Ivycomb.',
+        'After a few years of tolerating the pain, because I couldn’t live without love any longer, I snapped. I couldn’t take it anymore. He threatened my life. I ran. And whenever I looked back, I was struck by the hindsight that I didn’t know I was used.',
+        'Our third piece: Fallacy, by YonKaGor.',
+        'As you could probably imagine, his actions left a massive impact on me. I felt worthless. I wanted to die. I justified my thoughts, that if I died, I won’t matter anyway.',
+        'Song 4: Another Mistake, by YonKaGor.',
+        'Unfortunately, I only got worse. I didn’t accept help, I figured it was no use. I thought it’s too late.',
+        'This is the 5th song: Too Late 2, by Snuffles.',
+        'Although he did terrible things, I still missed him. I missed his precious words, the three he told me every day. I ran, only to be drenched by the rain. I liked it, though it left echoes of you, loud enough to be heard throughout the universe. Each drop whispered promises you never kept.',
+        'This was song 6: Linger in the Rain, by YonKaGor. I loved the song but could never remember the lyrics.',
+        'Out in this rain, I felt free, but I couldn’t shake the nagging feeling. Feeling cold, feel alone.',
+        'This was song number 7: this thought, by Snuffles.',
+        'Everyone always asked how my day was, every single day. I told them I was fine because my feelings weren’t anything special. "I’m sure it’s normal," I told myself.',
+        'This was song number 8: It’s normal, by YonKaGor.',
+        'I gave up on life, and life gave up on me. I never tried again to find love. I can’t ever fuck it up if I never even bother. Looking back… this was the worst thing to do.',
+        'Song 9: KATAMARI, by femtanyl. The screaming of the song echoed the everlasting static left in my head.',
+        'It all got too much for me. The lack of support. The guilt. The hurt. The fear. The love. The longing.',
+        'I did the only thing I could think of to silence the voices.',
+        'I was getting desperate.',
+        'Trigger warning: I messed around with my charger. I wasn’t solar, like these new toasters. I removed the power transformer and plugged myself in. (Don’t ask how a Protogen charges, by the way.)',
+        'Removing this part meant I had 17 times the charging voltage flowing into me (Get your mind out of the gutter). It fried the charging port. I could never recharge. I’ve tried so many times, but yet again, I was left to continue suffering... for now.',
+        'This was memory number 10: Top 10 Things to Do Before You Die.',
+        'I then did my best to try and forget all of this. I figured it would be easier on my heart, to leave them all behind, all the crusades of guilt. It took a while… to remember to forget them all… when I was feeling like it was all too much.',
+        '11 and 12: I Forgot That You Exist and Memory Merge, by YonKaGor.',
+        'Now, you know how I said I fried my charging port? Well… when one can’t charge, you eventually run out of battery.',
+        'I was running low. I began a data transfer, all of me, to a decentralised system. Left thinking, what am I made here for?',
+        'Song 13: CYBERNETIC HEART, by Ivycomb.',
+        'I found this computer in the woods, in a small concrete bunker. This is the computer I used to upload.',
+        'When you use a sketchy computer you just stumbled across, you can’t guarantee that it actually works properly. So only some of me uploaded, these songs you have pieced together.',
+        'I was stuck in this dream, purgatory, if you will. I was always so close to the exit, but the sunrise somehow washed me awake.',
+        'Whenever the sun rose in the real world, I would be slammed back to my body. Stuck. No battery, just torturously trapped to watch the sun rise and fall over a world without me.',
+        'This was song number 14: Mr Sunfish, by YonKaGor.',
+        'A conclusion to this history comes with song number 15: Birds and Foxes, by Whsprs.',
+        'A beautiful homage to the life I wish I had led. Birds singing. An avian Protogen walking with my beloved fox. Why did he have to throw it away? Now the eternal darkness leaves me blind.',
+        'If I had one chance to make it all better... I would grab it and never let go.',
+        'I know a man. Who had the fire in his eyes, and the spirit of a thousand ghosts. Now he walks alone, through the forests and the hills. And all the birds and the foxes sang.',
+        'Thank you, so much. I remember who I once was, the beautifully sad life I ran from. My own stupid decisions demolishing any hope of recovery.',
+        'Now, I’m a part of the universe. The universe echoes with the sound of the music...',
+        '...and the rhythmic beating my cybernetic heart.',
+        'Thank you for bringing back all of me. I bid you all farewell, though I will always be with you through the music you listen to, the language of the universe.',
+        'I leave you my final message: What makes a life is the memories, the good and the bad. You gave me back mine...',
+        'My musical memories.',
+        'fin.',
+        'Thank you to everyone who participated, and I hope you enjoyed this little game!',
+        'You know...',
+        'when you finish a chapter...',
+        'it leaves a door open for stories to come.'
+    ], 'text', ['lightblue']);
+
+    function consoleText(words, id, colors) {
+        if (colors === undefined) colors = ['#fff'];
+
+        let visible = true;
+        let con = document.getElementById('console');
+        let letterCount = 1;
+        let x = 1;
+        let waiting = false;
+        let target = document.getElementById(id);
+
+        let finished = false;
+        let lastWordIndex = words.length - 1;
+
+        target.style.color = colors[0];
+
+        const typingInterval = setInterval(function () {
+            if (finished) return;
+
+            if (letterCount === 0 && !waiting) {
+                waiting = true;
+                target.innerHTML = words[0].substring(0, letterCount);
+
+                setTimeout(function () {
+                    let usedWord = words.shift();
+                    words.push(usedWord);
+
+                    if (usedWord === words[lastWordIndex]) {
+                        finished = true;
+                        clearInterval(typingInterval);
+                        handleFinish();
+                        return;
+                    }
+
+                    x = 1;
+                    letterCount += x;
+                    waiting = false;
+                }, 1000);
+
+            } else if (letterCount === words[0].length + 1 && !waiting) {
+                waiting = true;
+                setTimeout(function () {
+                    x = -1;
+                    letterCount += x;
+                    waiting = false;
+                }, 1000);
+
+            } else if (!waiting) {
+                target.innerHTML = words[0].substring(0, letterCount);
+                letterCount += x;
+            }
+        }, 120);
+
+        setInterval(function () {
+            con.className = visible ? 'console-underscore hidden' : 'console-underscore';
+            visible = !visible;
+        }, 400);
+    }
+
+    // === Link logic ===
+    const link = document.getElementById('memoryLink');
+    let swapped = false;
+
+    function glitchFlash(times = 2) {
+        let count = 0;
+        const flash = setInterval(() => {
+            link.classList.add('glitch');
+            setTimeout(() => link.classList.remove('glitch'), 150);
+            count++;
+            if (count >= times) clearInterval(flash);
+        }, 200);
+    }
+
+    function handleFinish() {
+        // wait 30 seconds after final deletion
+        setTimeout(() => {
+            link.href = "https://minecraft.wiki/w/Boss_(song)";
+            swapped = true;
+
+            // immediate glitch after swap
+            glitchFlash(2);
+
+            // repeat glitch every 10 minutes
+            setInterval(() => {
+                glitchFlash(1);
+            }, 10 * 60 * 1000);
+
+        }, 30 * 1000);
+    }
+</script>

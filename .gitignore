@@ -27,3 +27,9 @@ dashboard-cert.pem
 *.backup*
 *.bak*
 
+
+# Site (Next.js)
+site/node_modules/
+site/.next/
+site/.vercel/
+site/out/
