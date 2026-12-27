@@ -6,8 +6,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 :root{--bg:#0c100e;--fg:#eef4ed;--mut:#a0ada3;--line:#29352e;--side:#101512;--acc:#bcf28b;--code:#1b241f}
 @media(prefers-color-scheme:light){:root{--bg:#0c100e;--fg:#eef4ed;--mut:#a0ada3;--line:#29352e;--side:#101512;--acc:#bcf28b;--code:#1b241f}}
-*{box-sizing:border-box}html,body{margin:0}body{background:radial-gradient(ellipse at 70% -12%, rgba(188,242,139,.08), transparent 34rem),var(--bg);color:var(--fg);font:15px/1.65 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;min-height:100vh}
-nav{width:270px;flex:none;background:var(--side);border-right:1px solid var(--line);padding:18px 14px;position:sticky;top:0;height:100vh;overflow:auto}
+*{box-sizing:border-box}html,body{margin:0}body{background:radial-gradient(ellipse at 70% -12%, rgba(188,242,139,.08), transparent 34rem),var(--bg);color:var(--fg);font:15px/1.65 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;min-height:100vh}
+nav{width:270px;flex:none;background:var(--side);border-right:1px solid var(--line);padding:18px 14px;position:sticky;top:49px;height:calc(100vh - 49px);overflow:auto}
 nav h1{font-size:18px;margin:0 0 12px}nav h1 a{color:inherit;text-decoration:none}
 nav h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:18px 0 4px}
 nav a.p{display:block;padding:5px 10px;border-radius:8px;color:var(--mut);text-decoration:none;font-size:14px;border:1px solid transparent}
@@ -43,6 +43,11 @@ footer{margin-top:40px;color:var(--mut);font-size:13px;border-top:1px solid var(
 .locked-day{opacity:.75}
 .locked-msg{font-style:italic;opacity:.85}
 </style></head><body>
+<div style="position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:#101512;border-bottom:1px solid #29352e;font:13px/1.4 Inter,ui-sans-serif,system-ui,sans-serif">
+  <a href="/" style="display:flex;align-items:center;gap:10px;color:#eef4ed;text-decoration:none;font-weight:700"><span style="display:grid;width:28px;height:28px;place-content:center;border:1px solid rgba(188,242,139,.3);border-radius:8px;background:#bcf28b;color:#0c100e;font-size:14px;font-weight:800">Dn</span><span>The Den</span></a>
+  <div style="display:flex;gap:14px;align-items:center"><a href="/" style="color:#a0ada3;text-decoration:none">Home</a><a href="/time" style="color:#a0ada3;text-decoration:none">Member Times</a><a href="https://theden.rens.place" style="color:#bcf28b;text-decoration:none">theden.rens.place</a></div>
+</div>
+<div class="shell" style="display:flex;min-height:calc(100vh - 49px)">
 <button id="mb">Menu</button>
 <nav id="nav"><h1><a href="#overview">Musical Memories</a></h1><input id="q" type="search" placeholder="Search the wiki…" autocomplete="off"><div id="list"></div></nav>
 <main id="main"></main>

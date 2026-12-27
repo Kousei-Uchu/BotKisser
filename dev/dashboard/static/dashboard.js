@@ -1239,7 +1239,11 @@
             <div class="panel" style="padding:12px;">
               <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:8px;">
                 <strong>Item ${i+1}</strong>
-                <button type="button" class="button secondary" data-site-remove="${esc(arrPath)}:${i}">Remove</button>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="button secondary" data-site-move="${esc(arrPath)}:${i}:up">↑</button>
+                  <button type="button" class="button secondary" data-site-move="${esc(arrPath)}:${i}:down">↓</button>
+                  <button type="button" class="button secondary" data-site-remove="${esc(arrPath)}:${i}">Remove</button>
+                </div>
               </div>
               <div class="form-grid" style="display:grid;gap:10px;">
                 ${fields.map(([label,key,kind]) => kind==="textarea"
@@ -2717,6 +2721,7 @@
   document.getElementById("site-section-editor")?.addEventListener("click", (event) => {
     const add = event.target.closest("[data-site-add]");
     const remove = event.target.closest("[data-site-remove]");
+    const move = event.target.closest("[data-site-move]");
     const apply = event.target.closest("#site-raw-apply");
     if (apply) {
       try {
@@ -2740,6 +2745,20 @@
       else next.push({ title: "", description: "" });
       setByPath(state.siteContent, path, next);
       renderSiteEditor();
+    }
+    if (move) {
+      collectSiteEditor();
+      const [path, idxStr, dir] = move.dataset.siteMove.split(":");
+      const idx = Number(idxStr);
+      const arr = getByPath(state.siteContent, path);
+      if (Array.isArray(arr)) {
+        const j = dir === "up" ? idx - 1 : idx + 1;
+        if (j >= 0 && j < arr.length) {
+          [arr[idx], arr[j]] = [arr[j], arr[idx]];
+          setByPath(state.siteContent, path, arr);
+          renderSiteEditor();
+        }
+      }
     }
     if (remove) {
       collectSiteEditor();
