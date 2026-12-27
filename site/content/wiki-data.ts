@@ -590,4 +590,3 @@ Check bot logs, config, command permissions, debrief controls, and site publish 
   { slug:["botkisser","commands","ticket-staff-request-close"], title:"/ticket-staff request-close", group:"Botkisser Commands", summary:"Request ticket close.", access:"staff", body:"# /ticket-staff request-close\n\nRequest ticket close (staff).\n\n## Usage\n/ticket-staff request-close", tags:["command"] },
   { slug:["botkisser","commands","arcade"], title:"/arcade", group:"Botkisser Commands", summary:"Launch Den Arcade activity.", access:"member", body:"# /arcade\n\nLaunch the Den Arcade Discord Activity.\n\n## Usage\n/arcade", tags:["command"] },
 ]
-]
