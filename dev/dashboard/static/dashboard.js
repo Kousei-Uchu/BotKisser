@@ -1330,6 +1330,7 @@
           ${input("Accent hue (0-360)", "theme.accentHue", theme.accentHue ?? 97, "number")}
           <p class="muted">Adaptive mode picks site accent from the synced server icon (like the dashboard). Fixed mode uses the accent hue.</p>
           <p class="muted">Generated server data: ${esc(state.siteGenerated?.server?.name || "")} · members ${esc(state.siteGenerated?.server?.memberCountDisplay || "")} · icon ${state.siteGenerated?.server?.iconUrl ? "synced" : "none"}</p>
+          <p class="muted">Sync debug: <code>${esc(JSON.stringify(state.siteGenerated?._debug_sync || {}))}</code></p>
         </div>`;
     } else if (state.siteSection === "raw") {
       html = `

@@ -1584,16 +1584,22 @@ def create_app(
         bot = app.config.get("BOT")
         guild_id = str((content.get("server") or {}).get("guildId") or _selected_guild_id() or "").strip()
         guild = None
+        debug: dict[str, Any] = {"bot_available": bot is not None, "guild_id": guild_id}
         if bot is not None and guild_id:
             try:
                 guild = bot.get_guild(int(guild_id))
             except Exception:
                 guild = None
+            debug["cached_guild"] = guild is not None
             if guild is None:
                 try:
-                    guild = _run_bot_coro(bot.fetch_guild(int(guild_id)))
+                    guild = _run_bot_coro(bot.fetch_guild(int(guild_id), with_counts=True))
                 except Exception:
-                    guild = None
+                    try:
+                        guild = _run_bot_coro(bot.fetch_guild(int(guild_id)))
+                    except Exception:
+                        guild = None
+            debug["fetched_guild"] = guild is not None and not debug.get("cached_guild")
 
         server = generated.get("server") if isinstance(generated.get("server"), dict) else {}
         server["guildId"] = guild_id or server.get("guildId")
@@ -1609,7 +1615,12 @@ def create_app(
                     icon_url = None
         if icon_url:
             server["iconUrl"] = icon_url
-        member_count = getattr(guild, "member_count", None) if guild is not None else None
+        member_count = None
+        if guild is not None:
+            member_count = getattr(guild, "member_count", None) or getattr(guild, "approximate_member_count", None)
+        debug["member_count"] = member_count
+        debug["guild_name"] = getattr(guild, "name", None) if guild is not None else None
+        debug["has_icon"] = bool(getattr(guild, "icon", None)) if guild is not None else False
         if member_count:
             server["memberCount"] = int(member_count)
             round_to = ((content.get("hero") or {}).get("memberCount") or {}).get("roundTo", 25)
@@ -1680,6 +1691,7 @@ def create_app(
         if resolved:
             generated["testimonials"] = resolved
         generated["generatedAt"] = datetime.now(timezone.utc).isoformat()
+        generated["_debug_sync"] = debug
         _write_json_file(_site_generated_path(), generated)
         return generated
 
