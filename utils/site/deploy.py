@@ -103,6 +103,13 @@ def main() -> None:
             r = _run(cmd, cwd=STAGE)
             if r.returncode:
                 raise SystemExit(r.returncode)
+            # Persist link back to site/ so future staged deploys are non-interactive.
+            staged_link = STAGE / ".vercel" / "project.json"
+            site_link = SITE / ".vercel" / "project.json"
+            if staged_link.exists() and not site_link.exists():
+                site_link.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(staged_link, site_link)
+                print(f"Saved Vercel project link to {site_link}")
         else:
             print("No site/.vercel/project.json found.")
             print("Set SITE_VERCEL_PROJECT (and optionally SITE_VERCEL_SCOPE) or run `vercel link` in site/ on the Pi.")
