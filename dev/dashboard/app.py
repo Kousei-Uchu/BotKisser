@@ -1681,6 +1681,8 @@ def create_app(
         content = payload.get("content", payload)
         if not isinstance(content, dict):
             raise DashboardError("Content must be a JSON object.")
+        if not content or not isinstance(content.get("hero"), dict):
+            raise DashboardError("Refusing to save empty/invalid site content.")
         _write_json_file(_site_content_path(), content)
         _audit("site.content.save", "saved")
         return jsonify({"ok": True})

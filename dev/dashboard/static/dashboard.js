@@ -1192,7 +1192,12 @@
     ]);
     state.siteStatus = status;
     if (contentResp) {
-      state.siteContent = contentResp.content || state.siteContent || {};
+      const nextContent = contentResp.content;
+      if (nextContent && typeof nextContent === "object" && Object.keys(nextContent).length > 0) {
+        state.siteContent = nextContent;
+      } else if (!state.siteContent) {
+        state.siteContent = {};
+      }
       state.siteGenerated = contentResp.generated || state.siteGenerated || {};
     }
     renderSite();
@@ -1372,6 +1377,9 @@
 
   async function saveSiteContent() {
     const content = collectSiteEditor();
+    if (!content || !content.hero) {
+      throw new Error("Site content is empty/invalid; refusing to save.");
+    }
     await api("/api/site/content", { method: "PUT", body: { content } });
     showToast("Site content saved.");
   }
