@@ -1,73 +1,68 @@
 import { Button } from "@/components/ui/button"
-import { Sparkles, Users } from "lucide-react"
+import { ArrowRight, Clock, Users } from "lucide-react"
 import Link from "next/link"
 
 export function Hero() {
   return (
-    <section className="relative overflow-hidden paw-pattern">
-      <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-secondary/5 to-accent/5" />
+    <section className="relative overflow-hidden border-b border-border">
+      <div className="absolute inset-0 paw-pattern" />
+      <div className="absolute inset-0 bg-gradient-to-b from-primary/[0.06] via-transparent to-transparent" />
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 md:py-32">
-        <div className="text-center space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-1000">
-          <div className="inline-block">
-            <div className="flex items-center gap-2 px-4 py-2 bg-primary/10 rounded-full border border-primary/20 mb-6">
-              <Sparkles className="w-4 h-4 text-primary" />
-              <span className="text-sm font-medium text-primary">Founded in 2024</span>
-            </div>
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 md:py-28">
+        <div className="max-w-4xl space-y-8">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-primary/10 rounded-lg border border-primary/20">
+            <span className="w-1.5 h-1.5 rounded-full bg-primary shadow-[0_0_12px_rgba(188,242,139,0.55)]" />
+            <span className="text-xs font-semibold tracking-[0.8px] text-primary uppercase">The Den community</span>
           </div>
 
-          <h1 className="text-5xl md:text-7xl font-bold leading-tight" style={{ fontFamily: "var(--font-display)" }}>
-            <span className="text-balance">Welcome to </span>
-            <br />
-            <span className="gradient-text text-balance">The Den</span>
-          </h1>
+          <div className="space-y-5">
+            <p className="text-sm font-semibold tracking-[1.4px] text-muted-foreground uppercase">
+              A cozy furry community <span className="text-primary/70 px-1">/</span> est. 2024
+            </p>
+            <h1 className="text-5xl md:text-7xl font-bold leading-[1.02] tracking-[-1.5px]">
+              <span className="text-balance">Welcome to </span>
+              <span className="gradient-text text-balance">The Den</span>
+            </h1>
+            <p className="text-lg md:text-xl text-muted-foreground max-w-2xl leading-relaxed">
+              A welcoming space for furs to chat, chill, and make friends. SFW, friendly, and actually active.
+            </p>
+          </div>
 
-          <p className="text-xl md:text-2xl text-muted-foreground max-w-3xl mx-auto text-balance leading-relaxed">
-            A cozy community for furs to chat, chill, and make friends. We'd love to have you join us! 🌟
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
-            <Button
-              asChild
-              size="lg"
-              className="rounded-full shadow-lg hover:shadow-xl transition-all hover:scale-105 group"
-            >
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 pt-2">
+            <Button asChild size="lg" className="rounded-lg shadow-[0_4px_16px_rgba(188,242,139,0.10)]">
               <Link href="#join" className="flex items-center gap-2">
-                <Users className="w-5 h-5" />
-                <span>Join The Chaos</span>
+                <Users className="w-4 h-4" />
+                <span>Join The Den</span>
+                <ArrowRight className="w-4 h-4" />
               </Link>
             </Button>
-            <Button
-              asChild
-              size="lg"
-              variant="secondary"
-              className="rounded-full shadow-lg hover:shadow-xl transition-all hover:scale-105"
-            >
-              <Link href="#about">Learn More</Link>
+            <Button asChild size="lg" variant="secondary" className="rounded-lg border border-border">
+              <Link href="/wiki">Open the Wiki</Link>
             </Button>
           </div>
 
-          <div className="flex items-center justify-center gap-12 pt-8 text-sm text-muted-foreground">
-            <div className="text-center">
-              <div className="text-2xl font-bold text-foreground">75+</div>
+          <div className="flex flex-wrap items-center gap-x-10 gap-y-4 pt-6 text-sm text-muted-foreground">
+            <div>
+              <div className="text-2xl font-bold text-foreground tracking-tight">75+</div>
               <div>Members</div>
             </div>
-            <div className="h-8 w-px bg-border" />
-            <div className="text-center">
-              <div className="text-2xl font-bold text-foreground">24/7</div>
-              <div>Active</div>
+            <div className="hidden sm:block h-8 w-px bg-border" />
+            <div>
+              <div className="text-2xl font-bold text-foreground tracking-tight">24/7</div>
+              <div>Active chat</div>
             </div>
-            <div className="h-8 w-px bg-border" />
-            <div className="text-center">
-              <div className="text-2xl font-bold text-foreground">100%</div>
+            <div className="hidden sm:block h-8 w-px bg-border" />
+            <div>
+              <div className="text-2xl font-bold text-foreground tracking-tight">100%</div>
               <div>SFW</div>
+            </div>
+            <div className="hidden sm:block h-8 w-px bg-border" />
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-primary" />
+              <Link href="/time" className="hover:text-primary transition-colors">Check member times</Link>
             </div>
           </div>
         </div>
-
-        {/* Decorative blobs */}
-        <div className="absolute -top-40 -right-40 w-80 h-80 bg-primary/20 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-accent/20 rounded-full blur-3xl animate-pulse delay-1000" />
       </div>
     </section>
   )

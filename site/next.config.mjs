@@ -6,9 +6,15 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  async redirects() {
+    return [
+      { source: "/arg/wiki", destination: "/wiki", permanent: true },
+      { source: "/arg/wiki/", destination: "/wiki", permanent: true },
+    ]
+  },
   async rewrites() {
     return [
-      { source: "/arg/wiki", destination: "/arg/wiki/index.html" },
+      { source: "/wiki", destination: "/wiki/index.html" },
     ]
   },
 }

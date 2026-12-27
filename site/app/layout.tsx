@@ -4,9 +4,8 @@ import { Analytics } from "@vercel/analytics/next"
 import "./globals.css"
 
 export const metadata: Metadata = {
-  title: "The Den - A Cozy Furry Community",
-  description: "A welcoming space for furs to chat, chill, and make friends!",
-  generator: "v0.app",
+  title: "The Den",
+  description: "The Den — a cozy furry community. Chat, chill, and make friends.",
   icons: {
     icon: [
       {
@@ -32,7 +31,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" className="dark">
       <body className="font-sans antialiased">
         {children}
         <Analytics />

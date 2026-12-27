@@ -26,30 +26,30 @@ export function Testimonials() {
   ]
 
   return (
-    <section className="py-20 paw-pattern">
+    <section className="py-20 border-b border-border">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center mb-16 space-y-4">
-          <h2 className="text-4xl md:text-5xl font-bold" style={{ fontFamily: "var(--font-display)" }}>
-            <span className="gradient-text">What Members Say</span>
+        <div className="mb-14 space-y-4 max-w-3xl">
+          <p className="text-xs font-semibold tracking-[1.4px] text-primary uppercase">Community</p>
+          <h2 className="text-4xl md:text-5xl font-bold tracking-[-1px]">
+            What members <span className="gradient-text">say</span>
           </h2>
-          <div className="w-20 h-1 bg-gradient-to-r from-primary via-secondary to-accent mx-auto rounded-full" />
         </div>
 
-        <div className="grid md:grid-cols-3 gap-8">
+        <div className="grid md:grid-cols-3 gap-6">
           {testimonials.map((testimonial, index) => (
-            <Card key={index} className="hover:shadow-xl transition-all duration-300 hover:-translate-y-2">
-              <CardContent className="p-8 space-y-6">
-                <div className="flex items-center gap-4">
-                  <Avatar className="w-14 h-14 border-2 border-primary/20">
+            <Card key={index} className="bg-card/80 border-border">
+              <CardContent className="p-7 space-y-5">
+                <p className="text-muted-foreground leading-relaxed text-sm">"{testimonial.quote}"</p>
+                <div className="flex items-center gap-3 pt-2 border-t border-border">
+                  <Avatar className="w-10 h-10 border border-border">
                     <AvatarImage src={testimonial.image || "/placeholder.svg"} alt={testimonial.name} />
                     <AvatarFallback>{testimonial.name[0]}</AvatarFallback>
                   </Avatar>
                   <div>
-                    <h4 className="font-bold text-lg">{testimonial.name}</h4>
-                    <p className="text-sm text-muted-foreground">Member since {testimonial.memberSince}</p>
+                    <h4 className="font-semibold text-sm">{testimonial.name}</h4>
+                    <p className="text-xs text-muted-foreground">Member since {testimonial.memberSince}</p>
                   </div>
                 </div>
-                <p className="text-muted-foreground italic leading-relaxed">"{testimonial.quote}"</p>
               </CardContent>
             </Card>
           ))}

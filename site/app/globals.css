@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Fredoka:wght@300..700&family=Nunito:wght@300;400;600;700;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -8,82 +8,86 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Updated theme for light, bubbly furry community aesthetic */
+/* Botkisser-inspired dark theme */
 :root {
-  --background: oklch(0.98 0.01 85);
-  --foreground: oklch(0.25 0.02 280);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.25 0.02 280);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.25 0.02 280);
-  --primary: oklch(0.65 0.19 280);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.7 0.15 60);
-  --secondary-foreground: oklch(0.99 0 0);
-  --accent: oklch(0.75 0.18 340);
-  --accent-foreground: oklch(0.99 0 0);
-  --muted: oklch(0.95 0.01 280);
-  --muted-foreground: oklch(0.5 0.02 280);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(0.9 0.02 280);
-  --input: oklch(0.9 0.02 280);
-  --ring: oklch(0.65 0.19 280);
-  --chart-1: oklch(0.65 0.19 280);
-  --chart-2: oklch(0.7 0.15 60);
-  --chart-3: oklch(0.75 0.18 340);
-  --chart-4: oklch(0.6 0.16 180);
-  --chart-5: oklch(0.68 0.17 150);
-  --radius: 1.25rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.25 0.02 280);
-  --sidebar-primary: oklch(0.65 0.19 280);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.25 0.02 280);
-  --sidebar-border: oklch(0.9 0.02 280);
-  --sidebar-ring: oklch(0.65 0.19 280);
+  --background: #0c100e;
+  --foreground: #eef4ed;
+  --card: #151c18;
+  --card-foreground: #eef4ed;
+  --popover: #151c18;
+  --popover-foreground: #eef4ed;
+  --primary: #bcf28b;
+  --primary-foreground: #0c100e;
+  --secondary: #1b241f;
+  --secondary-foreground: #eef4ed;
+  --accent: #c1a8ff;
+  --accent-foreground: #0c100e;
+  --muted: #1b241f;
+  --muted-foreground: #a0ada3;
+  --destructive: #ff8291;
+  --destructive-foreground: #0c100e;
+  --border: #29352e;
+  --input: #29352e;
+  --ring: #bcf28b;
+  --chart-1: #bcf28b;
+  --chart-2: #c1a8ff;
+  --chart-3: #efc477;
+  --chart-4: #8ebdf7;
+  --chart-5: #7fb45a;
+  --radius: 0.75rem;
+  --sidebar: #101512;
+  --sidebar-foreground: #eef4ed;
+  --sidebar-primary: #bcf28b;
+  --sidebar-primary-foreground: #0c100e;
+  --sidebar-accent: #1b241f;
+  --sidebar-accent-foreground: #eef4ed;
+  --sidebar-border: #29352e;
+  --sidebar-ring: #bcf28b;
+  --mint: #bcf28b;
+  --mint-deep: #7fb45a;
+  --subtle: #718077;
+  --line-bright: #38473d;
 }
 
 .dark {
-  --background: oklch(0.18 0.02 280);
-  --foreground: oklch(0.98 0.01 85);
-  --card: oklch(0.22 0.02 280);
-  --card-foreground: oklch(0.98 0.01 85);
-  --popover: oklch(0.22 0.02 280);
-  --popover-foreground: oklch(0.98 0.01 85);
-  --primary: oklch(0.7 0.19 280);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.75 0.15 60);
-  --secondary-foreground: oklch(0.99 0 0);
-  --accent: oklch(0.8 0.18 340);
-  --accent-foreground: oklch(0.99 0 0);
-  --muted: oklch(0.25 0.02 280);
-  --muted-foreground: oklch(0.65 0.02 280);
-  --destructive: oklch(0.396 0.141 25.723);
-  --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(0.3 0.02 280);
-  --input: oklch(0.3 0.02 280);
-  --ring: oklch(0.7 0.19 280);
-  --chart-1: oklch(0.7 0.19 280);
-  --chart-2: oklch(0.75 0.15 60);
-  --chart-3: oklch(0.8 0.18 340);
-  --chart-4: oklch(0.65 0.16 180);
-  --chart-5: oklch(0.7 0.17 150);
-  --sidebar: oklch(0.22 0.02 280);
-  --sidebar-foreground: oklch(0.98 0.01 85);
-  --sidebar-primary: oklch(0.7 0.19 280);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.25 0.02 280);
-  --sidebar-accent-foreground: oklch(0.98 0.01 85);
-  --sidebar-border: oklch(0.3 0.02 280);
-  --sidebar-ring: oklch(0.7 0.19 280);
+  --background: #0c100e;
+  --foreground: #eef4ed;
+  --card: #151c18;
+  --card-foreground: #eef4ed;
+  --popover: #151c18;
+  --popover-foreground: #eef4ed;
+  --primary: #bcf28b;
+  --primary-foreground: #0c100e;
+  --secondary: #1b241f;
+  --secondary-foreground: #eef4ed;
+  --accent: #c1a8ff;
+  --accent-foreground: #0c100e;
+  --muted: #1b241f;
+  --muted-foreground: #a0ada3;
+  --destructive: #ff8291;
+  --destructive-foreground: #0c100e;
+  --border: #29352e;
+  --input: #29352e;
+  --ring: #bcf28b;
+  --chart-1: #bcf28b;
+  --chart-2: #c1a8ff;
+  --chart-3: #efc477;
+  --chart-4: #8ebdf7;
+  --chart-5: #7fb45a;
+  --sidebar: #101512;
+  --sidebar-foreground: #eef4ed;
+  --sidebar-primary: #bcf28b;
+  --sidebar-primary-foreground: #0c100e;
+  --sidebar-accent: #1b241f;
+  --sidebar-accent-foreground: #eef4ed;
+  --sidebar-border: #29352e;
+  --sidebar-ring: #bcf28b;
 }
 
 @theme inline {
-  --font-sans: "Nunito", "Geist", "Geist Fallback";
-  --font-display: "Fredoka", "Nunito", sans-serif;
-  --font-mono: "Geist Mono", "Geist Mono Fallback";
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -128,23 +132,29 @@
   }
   body {
     @apply bg-background text-foreground;
+    background-image:
+      radial-gradient(ellipse at 70% -12%, rgba(188, 242, 139, 0.08), transparent 34rem),
+      radial-gradient(ellipse at 100% 52%, rgba(144, 119, 215, 0.05), transparent 32rem);
   }
 }
 
-/* Adding paw print background pattern */
-.paw-pattern {
-  background-image: radial-gradient(circle at 20px 20px, oklch(0.9 0.05 280 / 0.15) 8px, transparent 8px),
-    radial-gradient(circle at 10px 35px, oklch(0.9 0.05 280 / 0.1) 5px, transparent 5px),
-    radial-gradient(circle at 30px 35px, oklch(0.9 0.05 280 / 0.1) 5px, transparent 5px),
-    radial-gradient(circle at 15px 48px, oklch(0.9 0.05 280 / 0.1) 5px, transparent 5px),
-    radial-gradient(circle at 25px 48px, oklch(0.9 0.05 280 / 0.1) 5px, transparent 5px);
-  background-size: 100px 100px;
-  background-position: 0 0, 0 0, 0 0, 0 0, 0 0;
+/* Botkisser-style utility */
+.gradient-text {
+  color: var(--primary);
+  background: linear-gradient(90deg, #bcf28b 0%, #d7ffb0 45%, #c1a8ff 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
 }
 
-.gradient-text {
-  background: linear-gradient(135deg, oklch(0.65 0.19 280), oklch(0.7 0.15 60), oklch(0.75 0.18 340));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+.paw-pattern {
+  background-image:
+    linear-gradient(to bottom, rgba(188, 242, 139, 0.03), transparent 18rem),
+    radial-gradient(circle at 1px 1px, rgba(188, 242, 139, 0.06) 1px, transparent 0);
+  background-size: auto, 28px 28px;
+}
+
+.panel-surface {
+  background: linear-gradient(135deg, rgba(255,255,255,0.03), transparent), var(--card);
+  border: 1px solid var(--border);
 }
