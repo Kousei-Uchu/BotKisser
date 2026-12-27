@@ -46,6 +46,7 @@
         <button class="nav-link" data-page="databrowser"><span class="nav-icon">▦</span>Data browser</button>
         <button class="nav-link" data-page="winter"><span class="nav-icon">❄</span>Winter Signal</button>
         <button class="nav-link" data-page="debrief"><span class="nav-icon">▤</span>Debrief progress</button>
+        <button class="nav-link" data-page="site"><span class="nav-icon">🌐</span>Site</button>
         <button class="nav-link" data-page="leveling"><span class="nav-icon">↑</span>Leveling</button>
         <button class="nav-link" data-page="commands"><span class="nav-icon">⌘</span>Commands & features</button>
         <button class="nav-link" data-page="hierarchy"><span class="nav-icon">≣</span>Role hierarchy</button>
@@ -578,6 +579,25 @@
             <button id="debrief-render-run" class="button primary" type="button">Run render</button>
           </div>
           <div id="debrief-render-status" class="result-count"></div>
+        </section>
+      </section>
+
+      <section id="page-site" class="page">
+        <div class="page-intro-row">
+          <div><p class="eyebrow">PUBLIC SITE</p><h2>The Den Site</h2><p class="muted">Manage the Botkisser-integrated Den Site (Vercel). Deploys run from the Pi using the linked Vercel project.</p></div>
+          <button class="button secondary" data-refresh="site" type="button">↻ Refresh status</button>
+        </div>
+        <section id="site-metrics" class="metric-grid"></section>
+        <section class="panel">
+          <div class="panel-heading case-heading">
+            <div><p class="eyebrow">VERCEL / DEPLOY</p><h3>Deploy site</h3><p class="muted">Runs <code>python -m utils.site.deploy</code> from the bot repo on the Pi. The Vercel project should be linked in <code>site/</code> and Root Directory should be <code>site</code>.</p></div>
+          </div>
+          <div class="log-toolbar">
+            <button id="site-deploy-run" class="button primary" type="button">Deploy site</button>
+            <span id="site-deploy-status" class="result-count"></span>
+          </div>
+          <div id="site-status-detail" class="data-table-wrap"></div>
+          <pre id="site-deploy-output" class="log-stream" aria-live="polite"></pre>
         </section>
       </section>
 

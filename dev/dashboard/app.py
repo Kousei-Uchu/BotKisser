@@ -9,6 +9,8 @@ import os
 import re
 import secrets
 import sqlite3
+import subprocess as sp
+import sys
 import threading
 import time
 from contextlib import contextmanager
@@ -1424,6 +1426,97 @@ def create_app(
             raise DashboardError(f"Could not remove reaction role: {exc}", 500) from exc
         _audit("reactionrole.delete", f"message={message_id} emoji={emoji} removed={removed}")
         return jsonify({"removed": removed})
+
+    site_deploy_state: dict[str, Any] = {"running": False, "last": None}
+    site_deploy_lock = threading.Lock()
+
+    def _site_dir() -> Path:
+        return ROOT / "site"
+
+    def _site_vercel_link() -> dict[str, Any] | None:
+        link = _site_dir() / ".vercel" / "project.json"
+        if not link.is_file():
+            return None
+        try:
+            data = json.loads(link.read_text(encoding="utf-8"))
+        except Exception:
+            return {"path": str(link), "error": "Could not read project.json"}
+        if not isinstance(data, dict):
+            return {"path": str(link), "error": "Invalid project.json"}
+        return {
+            "path": str(link),
+            "projectId": data.get("projectId"),
+            "orgId": data.get("orgId"),
+            "projectName": data.get("projectName"),
+        }
+
+    @app.get("/api/site/status")
+    def api_site_status():
+        site = _site_dir()
+        pkg = site / "package.json"
+        package_name = None
+        if pkg.is_file():
+            try:
+                package_name = (json.loads(pkg.read_text(encoding="utf-8")) or {}).get("name")
+            except Exception:
+                package_name = None
+        link = _site_vercel_link()
+        integration = site / "INTEGRATION.md"
+        return jsonify({
+            "available": site.is_dir(),
+            "site_dir": str(site),
+            "package_name": package_name,
+            "has_package_json": pkg.is_file(),
+            "has_integration_md": integration.is_file(),
+            "vercel_linked": bool(link and link.get("projectId")),
+            "vercel_link": link,
+            "deploy_command": "python -m utils.site.deploy",
+            "deploy_cwd": str(ROOT),
+            "deploy": site_deploy_state,
+        })
+
+    @app.post("/api/site/deploy")
+    def api_site_deploy():
+        site = _site_dir()
+        if not site.is_dir() or not (site / "package.json").is_file():
+            raise DashboardError("site/ is missing or incomplete.", 404)
+        with site_deploy_lock:
+            if site_deploy_state.get("running"):
+                raise DashboardError("A site deploy is already running.", 409)
+            site_deploy_state["running"] = True
+            site_deploy_state["started_at"] = datetime.now(timezone.utc).isoformat()
+            site_deploy_state["last"] = None
+
+        def run_deploy():
+            started = time.time()
+            cmd = [sys.executable, "-m", "utils.site.deploy"]
+            try:
+                r = sp.run(cmd, cwd=str(ROOT), text=True, capture_output=True, timeout=30 * 60)
+                output = ((r.stdout or "") + ("\n" + r.stderr if r.stderr else "")).strip()
+                result = {
+                    "ok": r.returncode == 0,
+                    "returncode": r.returncode,
+                    "command": " ".join(cmd),
+                    "output_tail": output[-8000:],
+                    "duration_s": round(time.time() - started, 2),
+                    "finished_at": datetime.now(timezone.utc).isoformat(),
+                }
+            except Exception as exc:
+                result = {
+                    "ok": False,
+                    "returncode": None,
+                    "command": " ".join(cmd),
+                    "output_tail": str(exc),
+                    "duration_s": round(time.time() - started, 2),
+                    "finished_at": datetime.now(timezone.utc).isoformat(),
+                }
+            with site_deploy_lock:
+                site_deploy_state["running"] = False
+                site_deploy_state["last"] = result
+
+        threading.Thread(target=run_deploy, name="site-deploy", daemon=True).start()
+        _audit("site.deploy", "started")
+        return jsonify({"started": True, "command": "python -m utils.site.deploy"})
 
     @app.get("/api/debrief/pages")
     def api_debrief_pages():

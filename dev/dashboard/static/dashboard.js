@@ -12,6 +12,7 @@
     databrowser: ["Data browser", "Browse all saved bot databases in read-only formatted view."],
     winter: ["Winter Signal", "See each member’s lantern progress in Hearthwild."],
     debrief: ["Debrief progress", "See how far each member has read the server and personal stories."],
+    site: ["The Den Site", "Manage the Botkisser-integrated Den Site and Vercel deploys."],
     reactionroles: ["Reaction roles", "Manage reaction role bindings."],
     moderation: ["Moderation", "Review cases and keep the server safe."],
     rules: ["Rules & enforcement", "Define server rules and the actions staff should take."],
@@ -60,6 +61,7 @@
     winterMembers: [],
     debriefMembers: [],
     debriefPages: { available: false, members: [] },
+    siteStatus: null,
     eventBefore: null,
     eventNextBefore: null,
     eventPrevious: [],
@@ -375,6 +377,7 @@
     databrowser: loadDataBrowser,
     winter: loadWinterProgress,
     debrief: loadDebriefProgress,
+    site: loadSite,
     reactionroles: loadReactionRoles,
     moderation: loadModeration,
     rules: loadRules,
@@ -1176,6 +1179,55 @@
         `).join("")}</tbody>
       </table>
     ` : renderEmpty("No members have opened the debrief yet.");
+  }
+
+  async function loadSite() {
+    const data = await api("/api/site/status");
+    state.siteStatus = data;
+    renderSite();
+  }
+
+  function renderSite() {
+    const data = state.siteStatus;
+    if (!data) return;
+    const link = data.vercel_link || {};
+    const deploy = data.deploy || {};
+    const last = deploy.last || null;
+    const linked = data.vercel_linked;
+    const metrics = [
+      { label: "Site folder", value: data.available ? "Present" : "Missing", foot: data.site_dir || "site/", icon: "▣" },
+      { label: "Vercel link", value: linked ? "Linked" : "Not linked", foot: linked ? (link.projectName || link.projectId || "project linked") : "Run vercel link in site/ on the Pi", icon: "◎" },
+      { label: "Deploy status", value: deploy.running ? "Running" : (last ? (last.ok ? "Last OK" : "Last failed") : "Idle"), foot: last?.finished_at ? `Finished ${formatDate(last.finished_at, { year: undefined })}` : (deploy.started_at ? `Started ${formatDate(deploy.started_at, { year: undefined })}` : "No deploy yet"), icon: "↻" },
+      { label: "Command", value: "site deploy", foot: data.deploy_command || "python -m utils.site.deploy", icon: "⌘" },
+    ];
+    document.getElementById("site-metrics").innerHTML = metricCards(metrics);
+
+    const detailRows = [
+      ["Package", escapeHtml(data.package_name || "(unknown)")],
+      ["Site dir", `<code>${escapeHtml(data.site_dir || "")}</code>`],
+      ["Vercel project", escapeHtml(link.projectName || link.projectId || (linked ? "linked" : "not linked"))],
+      ["Vercel org", escapeHtml(link.orgId || "—")],
+      ["Project ID", `<code>${escapeHtml(link.projectId || "—")}</code>`],
+      ["Deploy cwd", `<code>${escapeHtml(data.deploy_cwd || "")}</code>`],
+      ["Deploy command", `<code>${escapeHtml(data.deploy_command || "")}</code>`],
+    ];
+    document.getElementById("site-status-detail").innerHTML = `
+      <table class="data-table">
+        <thead><tr><th>Field</th><th>Value</th></tr></thead>
+        <tbody>${detailRows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</tbody>
+      </table>`;
+
+    const status = document.getElementById("site-deploy-status");
+    if (deploy.running) {
+      status.textContent = "Deploy running…";
+    } else if (last) {
+      status.textContent = last.ok ? `Deploy OK (${last.duration_s}s)` : `Deploy failed (${last.returncode ?? "error"})`;
+    } else {
+      status.textContent = "No deploy run yet.";
+    }
+    document.getElementById("site-deploy-output").textContent = last?.output_tail || (deploy.running ? "Deploy started…" : "No deploy output yet.");
+    const btn = document.getElementById("site-deploy-run");
+    if (btn) btn.disabled = !!deploy.running;
   }
 
   async function loadStickies() {
@@ -2359,6 +2411,28 @@
   document.getElementById("db-load")?.addEventListener("click", () => { state.dbOffset=0; loadDbRows(); });
   document.getElementById("db-prev")?.addEventListener("click", () => { state.dbOffset = Math.max(0, state.dbOffset - state.dbLimit); loadDbRows(); });
   document.getElementById("db-next")?.addEventListener("click", () => { if (state.dbOffset + state.dbLimit < state.dbTotal) { state.dbOffset += state.dbLimit; loadDbRows(); } });
+
+  document.getElementById("site-deploy-run")?.addEventListener("click", async () => {
+    const status = document.getElementById("site-deploy-status");
+    const btn = document.getElementById("site-deploy-run");
+    btn.disabled = true;
+    status.textContent = "Starting deploy…";
+    try {
+      await api("/api/site/deploy", { method: "POST", body: {} });
+      showToast("Site deploy started.");
+      await loadSite();
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 5000));
+        if (!pageIsActive("site")) break;
+        await loadSite();
+        if (!state.siteStatus?.deploy?.running) break;
+      }
+    } catch (error) {
+      status.textContent = error.message;
+      showToast(error.message, true);
+      btn.disabled = false;
+    }
+  });
 
   document.getElementById("run-maintenance-cleanup")?.addEventListener("click", async () => {
     const status = document.getElementById("maintenance-status");
