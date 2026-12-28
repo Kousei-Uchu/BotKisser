@@ -24,9 +24,11 @@ export default function Home() {
             <span className="mx-2 text-border">·</span>
             <span>A cozy furry community</span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 flex-wrap">
             <Link href="/wiki" className="hover:text-primary transition-colors">Wiki</Link>
             <Link href="/time" className="hover:text-primary transition-colors">Member Times</Link>
+            <Link href="/privacy" className="hover:text-primary transition-colors">Privacy</Link>
+            <Link href="/terms" className="hover:text-primary transition-colors">Terms</Link>
           </div>
         </div>
       </footer>
