@@ -76,37 +76,45 @@ async def main():
     msgs = await fetch_intro_messages(int(channel_id), token)
     print(f'Fetched {len(msgs)} messages from intro channel')
 
+    def norm_val(v):
+        s = str(v or '').strip().lower()
+        s = re.sub(r'\s+', ' ', s)
+        return s
+
     # build mention -> info
-    mention_map = {}  # uid -> {username, global_name, names...}
+    mention_map = {}  # uid -> {names:set, fields:dict}
     for m in msgs:
         content = m.get('content') or ''
         match = re.search(r"Here is <@!?(\d+)>'s intro!", content)
         if not match:
             continue
         uid = match.group(1)
-        # collect names from embed
         names = set()
+        fields = {}
         for emb in m.get('embeds') or []:
             for f in emb.get('fields') or []:
-                if norm(f.get('name')) in {'preferred name', "what's your preferred name?"}:
-                    names.add(norm(f.get('value')))
-                if norm(f.get('name')) == 'username':
-                    names.add(norm(f.get('value')))
-        mention_map[uid] = names
+                fname = norm(f.get('name'))
+                fval = str(f.get('value') or '').strip()
+                if fname:
+                    fields[fname] = fval
+                if fname in {'preferred name', "what's your preferred name?"}:
+                    names.add(norm_val(fval))
+                if fname == 'username':
+                    names.add(norm_val(fval))
+        mention_map[uid] = {'names': names, 'fields': fields}
 
     print(f'Found {len(mention_map)} intro posts with mentions')
 
     # resolve usernames for mentioned IDs (helps match sheet Username)
-    id_to_names = {}
-    for uid, names in mention_map.items():
+    id_to_info = {}
+    for uid, info in mention_map.items():
         user = await fetch_user(int(uid), token)
-        allnames = set(names)
+        allnames = set(info['names'])
         if user:
             allnames.add(norm(user.get('username')))
             allnames.add(norm(user.get('global_name')))
-            # also "username#discriminator" old style not needed
             print(f'  {uid} -> {user.get("username")} / {user.get("global_name")} names={allnames}')
-        id_to_names[uid] = allnames
+        id_to_info[uid] = {'names': allnames, 'fields': info['fields']}
 
     wb = openpyxl.load_workbook(excel_path)
     ws = wb["Responses"] if "Responses" in wb.sheetnames else wb.active
@@ -117,7 +125,71 @@ async def main():
     col = {h:i for i,h in enumerate(headers)}
     uid_col = col['User ID'] + 1
 
+    def norm_val(v):
+        s = str(v or '').strip().lower()
+        s = re.sub(r'\s+', ' ', s)
+        return s
+
+    # Map sheet column names to embed field names
+    field_map = {
+        'Preferred Name': ['preferred name', "what's your preferred name?"],
+        'Pronouns': ['pronouns'],
+        'Reddit Username': ['reddit username'],
+        'Pronouns Page': ['pronouns page'],
+        'About': ['about'],
+        'Age': ['age'],
+        'Birthday': ['birthday', 'age/birthday'],
+        'Favourite Quote': ['favourite quote', 'favorite quote'],
+        'Fursona Name': ['fursona name'],
+        'Fursona Species': ['fursona species'],
+        'About Fursona': ['about fursona'],
+        'Join Goals': ['join goals', 'what do you want from the den?'],
+        'Discovery Source': ['discovery source', 'how did you find us?'],
+    }
+
+    def content_score(row, info):
+        fields = info.get('fields') or {}
+        # normalize embed fields by name
+        emb = {norm_val(k): norm_val(v) for k, v in fields.items()}
+        score = 0
+        strong = 0
+        details = []
+        for sheet_col, embed_names in field_map.items():
+            sv = norm_val(row.get(sheet_col))
+            if not sv or len(sv) < 2:
+                continue
+            ev = ''
+            for en in embed_names:
+                if en in emb and emb[en]:
+                    ev = emb[en]; break
+            if not ev or len(ev) < 2:
+                continue
+            if sv == ev:
+                # weight stronger fields higher
+                if sheet_col in ('About', 'About Fursona', 'Favourite Quote', 'Reddit Username', 'Pronouns Page', 'Fursona Name'):
+                    score += 3; strong += 1; details.append(sheet_col+'=')
+                elif sheet_col in ('Preferred Name', 'Pronouns', 'Birthday', 'Fursona Species'):
+                    score += 2; details.append(sheet_col+'=')
+                else:
+                    score += 1; details.append(sheet_col+'=')
+            elif len(sv) >= 20 and (sv in ev or ev in sv):
+                # partial match for longer text
+                if sheet_col in ('About', 'About Fursona', 'Favourite Quote'):
+                    score += 2; strong += 1; details.append(sheet_col+'~')
+                else:
+                    score += 1; details.append(sheet_col+'~')
+        return score, strong, details
+
     updated = 0
+    matched_by_name = 0
+    matched_by_content = 0
+    used_uids = set()
+    # collect existing IDs to avoid duplicates
+    for row_idx in range(2, ws.max_row + 1):
+        existing = ws.cell(row=row_idx, column=uid_col).value
+        if str(existing or '').strip().isdigit():
+            used_uids.add(str(existing).strip())
+
     for row_idx in range(2, ws.max_row + 1):
         existing = ws.cell(row=row_idx, column=uid_col).value
         if str(existing or '').strip().isdigit():
@@ -125,30 +197,130 @@ async def main():
         row = {h: ws.cell(row=row_idx, column=col[h]+1).value for h in headers if h in col}
         sheet_username = norm(row.get('Username'))
         sheet_pref = norm(row.get('Preferred Name'))
+
         matched_uid = None
-        for uid, names in id_to_names.items():
-            # match by discord username/global name against sheet Username
+        match_reason = ''
+
+        # 1) name match
+        for uid, info in id_to_info.items():
+            if uid in used_uids:
+                continue
+            names = info['names']
             if sheet_username and sheet_username in names:
-                matched_uid = uid
-                break
-            # or match by preferred name
-            if sheet_pref and sheet_pref in names:
-                matched_uid = uid
-                break
+                matched_uid = uid; match_reason = 'username'; break
+        if not matched_uid:
+            for uid, info in id_to_info.items():
+                if uid in used_uids:
+                    continue
+                names = info['names']
+                if sheet_pref and len(sheet_pref) >= 3 and sheet_pref in names:
+                    matched_uid = uid; match_reason = 'preferred-name'; break
+
+        # 2) content match
+        if not matched_uid:
+            best = None  # (score,strong,uid,details)
+            for uid, info in id_to_info.items():
+                if uid in used_uids:
+                    continue
+                score, strong, details = content_score(row, info)
+                # confidence threshold: at least 2 strong matches, or 1 strong + 2 others (score>=7), or score>=8
+                confident = (strong >= 2) or (strong >= 1 and score >= 7) or (score >= 9)
+                if confident:
+                    cand = (score, strong, uid, details)
+                    if best is None or cand[:2] > best[:2]:
+                        # check ambiguity
+                        if best is not None and cand[:2] == best[:2]:
+                            best = ('AMBIGUOUS', 0, None, [])
+                        else:
+                            best = cand
+            if best and best[0] != 'AMBIGUOUS' and best[2]:
+                matched_uid = best[2]
+                match_reason = f'content score={best[0]} strong={best[1]} {best[3]}'
+            elif best and best[0] == 'AMBIGUOUS':
+                print(f'Row {row_idx}: AMBIGUOUS content match for {row.get("Username")} / {row.get("Preferred Name")}')
+
         if matched_uid:
             ws.cell(row=row_idx, column=uid_col, value=int(matched_uid))
+            used_uids.add(matched_uid)
             updated += 1
-            print(f'Row {row_idx}: {row.get("Username")} <- {matched_uid}')
+            if match_reason.startswith('content'):
+                matched_by_content += 1
+            else:
+                matched_by_name += 1
+            print(f'Row {row_idx}: {row.get("Username")} <- {matched_uid} ({match_reason})')
 
+    # 3) backfill missing sheet rows from intro messages (no matching row existed)
+    added = 0
+    # Build a lookup of uid -> discord user info we already fetched? we didn't store it; store minimal.
+    # We need to refetch/store during the earlier loop; easiest is to add a cache.
+    # (id_to_info already has names/fields; we can derive username from names we printed? no.)
+    # Instead, fetch missing-user info now only for unmatched UIDs.
+    for uid, info in id_to_info.items():
+        if uid in used_uids:
+            continue
+        fields = info.get('fields') or {}
+        emb = {norm(k): str(v or '').strip() for k, v in fields.items()}
+        def getf(*names):
+            for n in names:
+                v = emb.get(norm(n))
+                if v:
+                    return v
+            return ''
+        # get discord username
+        user = await fetch_user(int(uid), token)
+        username = ''
+        if user:
+            username = user.get('username') or ''
+        if not username:
+            # fallback to embed
+            username = getf('username') or ''
+        # build row
+        new_row = {
+            'Username': username,
+            'User ID': int(uid),
+            'Preferred Name': getf('preferred name', "what's your preferred name?"),
+            'Pronouns': getf('pronouns'),
+            'Reddit Username': getf('reddit username'),
+            'Pronouns Page': getf('pronouns page'),
+            'About': getf('about'),
+            'Age': getf('age'),
+            'Birthday': getf('birthday', 'age/birthday'),
+            'Favourite Quote': getf('favourite quote', 'favorite quote'),
+            'Fursona Name': getf('fursona name'),
+            'Fursona Species': getf('fursona species'),
+            'About Fursona': getf('about fursona'),
+            'Join Goals': getf('join goals', 'what do you want from the den?'),
+            'Discovery Source': getf('discovery source', 'how did you find us?'),
+        }
+        # only add if there's any meaningful content
+        if not any(str(new_row.get(k) or '').strip() for k in ('Preferred Name','About','Fursona Name','Pronouns')):
+            print(f'Skip {uid} ({username}): no meaningful embed content')
+            continue
+        # append
+        row_idx = ws.max_row + 1
+        for h, v in new_row.items():
+            if h in col:
+                ws.cell(row=row_idx, column=col[h]+1, value=v)
+            else:
+                # add column if missing
+                headers.append(h)
+                col[h] = len(headers) - 1
+                ws.cell(row=1, column=len(headers), value=h)
+                ws.cell(row=row_idx, column=len(headers), value=v)
+        used_uids.add(uid)
+        added += 1
+        print(f'Added row {row_idx}: {username} ({uid}) from intro message')
+
+    print(f'Matched by name: {matched_by_name}, by content: {matched_by_content}, total matched: {updated}, added new: {added}')
     if args.inplace:
         backup = excel_path.with_suffix('.xlsx.bak')
         shutil.copy2(excel_path, backup)
         wb.save(excel_path)
-        print(f'Saved inplace (backup: {backup}). Updated {updated} rows.')
+        print(f'Saved inplace (backup: {backup}). Updated {updated} rows, added {added} rows.')
     else:
         out = excel_path.with_name(excel_path.stem + '.with_ids.xlsx')
         wb.save(out)
-        print(f'Saved {out}. Updated {updated} rows. Review then replace original if happy.')
+        print(f'Saved {out}. Updated {updated} rows, added {added} rows. Review then replace original if happy.')
 
 if __name__ == '__main__':
     asyncio.run(main())
