@@ -66,6 +66,78 @@ class ApplicationsCog(commands.Cog):
 
     def _pending_key(self, uid): return f"lr:review:{uid}"
 
+    def _calc_age(self, value):
+        from datetime import datetime
+        try:
+            val = int(str(value).strip())
+            year = datetime.now().year
+            if 1900 <= val <= year: return year - val
+            if 8 <= val <= 100: return val
+        except Exception:
+            pass
+        return None
+
+    def _age_bracket(self, age):
+        if age < 16: return "13-15"
+        if age < 18: return "16-17"
+        if age < 21: return "18-20"
+        if age < 31: return "21-30"
+        if age < 41: return "31-40"
+        return "40+"
+
+    async def _post_intro_from_application(self, interaction: discord.Interaction, uid: str, app: dict):
+        answers = app.get("answers") or {}
+        cfg = (ConfigManager('config.json').load_config() or {})
+        intro_cfg = cfg.get("intro") or {}
+        channel_id = intro_cfg.get("channel_id")
+        guild = interaction.guild
+        if not guild or not channel_id:
+            return
+        channel = guild.get_channel(int(channel_id))
+        member = guild.get_member(int(uid))
+        if not channel or not member:
+            return
+
+        # Same style as IntroSystem: "Get to know me!" embed with fields
+        embed = discord.Embed(title="Get to know me!", color=discord.Color.blue())
+        # map form ids to display names like intro sheet headers
+        label_map = [
+            ("Preferred Name", "preferredName"),
+            ("Pronouns", "pronouns"),
+            ("Reddit Username", "redditUsername"),
+            ("Pronouns Page", "pronounsPage"),
+            ("About", "about"),
+            ("Fursona Name", "fursonaName"),
+            ("Fursona Species", "fursonaSpecies"),
+            ("About Fursona", "aboutFursona"),
+            ("Favourite Quote", "favouriteQuote"),
+        ]
+        skip = {"discoverySource", "age", "birthday", "joinGoals"}
+        for name, key in label_map:
+            val = str(answers.get(key) or "").strip()
+            if val and val.lower() not in {"", "n/a", "skipped"}:
+                embed.add_field(name=name, value=val[:1024], inline=False)
+        # include any extra non-empty fields (except skipped ones)
+        for k, v in answers.items():
+            if k in skip or any(k == kk for _, kk in label_map): continue
+            val = str(v or "").strip()
+            if val and val.lower() not in {"", "n/a", "skipped"}:
+                embed.add_field(name=k, value=val[:1024], inline=False)
+
+        # Age role (same as intro system)
+        age = self._calc_age(answers.get("age"))
+        if age is not None:
+            role_id = (intro_cfg.get("age_roles") or {}).get(self._age_bracket(age))
+            if role_id:
+                role = guild.get_role(int(role_id))
+                if role:
+                    try:
+                        await member.add_roles(role, reason="Age role from application")
+                    except Exception:
+                        pass
+
+        await channel.send(content=f"Here is {member.mention}'s intro!", embed=embed)
+
     async def handle_decision(self, interaction: discord.Interaction, *, accepted: bool):
         if not interaction.guild or not interaction.user.guild_permissions.manage_roles:
             await interaction.response.send_message("No permission.", ephemeral=True)
@@ -88,20 +160,40 @@ class ApplicationsCog(commands.Cog):
         _set(self._pending_key(uid), "done")
         pushed = await _push_metadata(session, is_member=accepted, submitted=True)
 
-        # Do not auto-grant Denmate/Member role; Denmate is handled by the normal flow.
-        # If you explicitly want a role granted on accept, set applications.grant_role_on_accept=true in config.
-        try:
-            cfg = (ConfigManager('config.json').load_config() or {}).get('applications') or {}
-        except Exception:
-            cfg = {}
-        if accepted and interaction.guild and cfg.get('grant_role_on_accept'):
+        if accepted and interaction.guild:
             member = interaction.guild.get_member(int(uid))
-            role = interaction.guild.get_role(self.member_role_id) if self.member_role_id else None
-            if member and role:
+            # Grant member role like the old DM interview accept flow (default on)
+            try:
+                cfg = (ConfigManager('config.json').load_config() or {}).get('applications') or {}
+            except Exception:
+                cfg = {}
+            grant_role = cfg.get('grant_role_on_accept', True)
+            if grant_role:
+                role = interaction.guild.get_role(self.member_role_id) if self.member_role_id else None
+                if member and role:
+                    try:
+                        await member.add_roles(role, reason=f"Den application accepted by {interaction.user}")
+                    except Exception:
+                        pass
+            # Post intro to intro channel (ported intro process)
+            try:
+                await self._post_intro_from_application(interaction, uid, app)
+            except Exception as e:
+                logger.warning("Failed to post intro from application: %s", e)
+            # DM the user (like old flow)
+            if member:
                 try:
-                    await member.add_roles(role, reason=f"Den application accepted by {interaction.user}")
+                    await member.send("Your application has been accepted! Welcome to The Den!")
                 except Exception:
                     pass
+        elif not accepted and interaction.guild:
+            member = interaction.guild.get_member(int(uid))
+            if member:
+                try:
+                    await member.send("Your application was not accepted this time. You can apply again later.")
+                except Exception:
+                    pass
+
         status = "Accepted" if accepted else "Denied"
         color = discord.Color.green() if accepted else discord.Color.red()
         embed = interaction.message.embeds[0] if interaction.message.embeds else discord.Embed(title="Application")
