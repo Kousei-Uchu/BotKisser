@@ -267,7 +267,7 @@ class MusicCog(commands.Cog):
             query = resolve_to_query(item)
             resolved = await asyncio.to_thread(ytdlp_stream_url, query)
             if not resolved:
-                logger.warning("direct play: could not resolve %s", query)
+                log.warning("direct play: could not resolve %s", query)
                 return
             if not discord.opus.is_loaded():
                 try:
@@ -295,9 +295,9 @@ class MusicCog(commands.Cog):
             )
             def _after(err):
                 if err:
-                    logger.warning("player error: %s", err)
+                    log.warning("player error: %s", err)
             vc.play(source, after=_after)
-            logger.info("direct play started: %s", now.get("title"))
+            log.info("direct play started: %s", now.get("title"))
 
     @tasks.loop(seconds=5)
     async def player_loop(self):
@@ -401,9 +401,9 @@ class MusicCog(commands.Cog):
         if not discord.opus.is_loaded():
             try:
                 discord.opus._load_default()
-                logger.info("Opus loaded before play")
+                log.info("Opus loaded before play")
             except Exception as e:
-                logger.warning("Opus load failed before play: %s", e)
+                log.warning("Opus load failed before play: %s", e)
         source = discord.FFmpegPCMAudio(
             resolved["stream_url"],
             before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin",
@@ -512,7 +512,7 @@ class MusicCog(commands.Cog):
                     await self._play_item_direct(interaction.guild, vc, item)
                     direct_started = True
         except Exception as e:
-            logger.warning("direct play failed: %s", e)
+            log.warning("direct play failed: %s", e)
             direct_started = False
         if not direct_started:
             try:
