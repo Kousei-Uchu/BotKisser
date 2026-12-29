@@ -279,24 +279,13 @@ async def main():
                     return v
             return ''
         username = info.get('username') or getf('username') or ''
-        # build row
+        # build row (use field_map aliases)
         new_row = {
             'Username': username,
             'User ID': str(uid),
-            'Preferred Name': getf('preferred name', "what's your preferred name?"),
-            'Pronouns': getf('pronouns'),
-            'Reddit Username': getf('reddit username'),
-            'Pronouns Page': getf('pronouns page'),
-            'About': getf('about'),
-            'Age': getf('age'),
-            'Birthday': getf('birthday', 'age/birthday'),
-            'Favourite Quote': getf('favourite quote', 'favorite quote'),
-            'Fursona Name': getf('fursona name'),
-            'Fursona Species': getf('fursona species'),
-            'About Fursona': getf('about fursona'),
-            'Join Goals': getf('join goals', 'what do you want from the den?'),
-            'Discovery Source': getf('discovery source', 'how did you find us?'),
         }
+        for col_name, aliases in field_map.items():
+            new_row[col_name] = getf(*aliases)
         # only add if there's any meaningful content at all
         has_content = any(str(new_row.get(k) or '').strip() for k in (
             'Preferred Name','About','Fursona Name','Pronouns','Fursona Species','About Fursona','Favourite Quote','Discovery Source','Join Goals','Reddit Username'))
