@@ -532,7 +532,6 @@ class MusicCog(commands.Cog):
                     pass
                 except Exception:
                     pass
-            self._wake.set()
 
     @app_commands.command(name="music_skip", description="Skip the current track")
     async def music_skip(self, interaction: discord.Interaction):
