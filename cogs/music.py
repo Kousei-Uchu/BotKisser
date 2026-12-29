@@ -267,15 +267,15 @@ class MusicCog(commands.Cog):
                 await asyncio.sleep(5)
 
     async def _tick(self):
-        st = _state()
+        st = await asyncio.to_thread(_state)
         # handle skip
-        skip = cmd("GET", "music:skip")
+        skip = await asyncio.to_thread(cmd, "GET", "music:skip")
         if skip and self._voice and (self._voice.is_playing() or self._voice.is_paused()):
-            cmd("DEL", "music:skip")
+            await asyncio.to_thread(cmd, "DEL", "music:skip")
             self._voice.stop()
             return
 
-        pause_flag = cmd("GET", "music:pause")
+        pause_flag = await asyncio.to_thread(cmd, "GET", "music:pause")
         if self._voice:
             if pause_flag == "1" and self._voice.is_playing():
                 self._voice.pause()
@@ -286,10 +286,10 @@ class MusicCog(commands.Cog):
             return
 
         # nothing playing; get next item
-        item = _queue_pop()
+        item = await asyncio.to_thread(_queue_pop)
         if not item:
-            if _now():
-                _set_now(None)
+            if await asyncio.to_thread(_now):
+                await asyncio.to_thread(_set_now, None)
             return
 
         # Expand unexpanded spotify album/playlist items
@@ -300,15 +300,15 @@ class MusicCog(commands.Cog):
                 # push rest back in front (reverse so first plays next)
                 rest = [tr.to_item() for tr in tracks[1:200]]
                 # prepend rest in order: easiest rebuild
-                existing = cmd("LRANGE", "music:queue", 0, 499) or []
-                cmd("DEL", "music:queue")
+                existing = await asyncio.to_thread(cmd, "LRANGE", "music:queue", 0, 499) or []
+                await asyncio.to_thread(cmd, "DEL", "music:queue")
                 for t in rest:
                     t["id"] = f"{int(time.time()*1000)}-{abs(hash(t['source_url']+t.get('title','')))%100000}"
                     t["requested_by"] = item.get("requested_by")
                     t["added_at"] = int(time.time())
-                    cmd("RPUSH", "music:queue", json.dumps(t))
+                    await asyncio.to_thread(cmd, "RPUSH", "music:queue", json.dumps(t))
                 for e in existing:
-                    cmd("RPUSH", "music:queue", e)
+                    await asyncio.to_thread(cmd, "RPUSH", "music:queue", e)
                 first = tracks[0].to_item()
                 first["requested_by"] = item.get("requested_by")
                 item = first
@@ -318,8 +318,8 @@ class MusicCog(commands.Cog):
         channel_id = st.get("voice_channel_id")
         if not guild_id or not channel_id:
             # no target VC configured; put it back at front
-            cmd("LPUSH", "music:queue", json.dumps(item))
-            _set_now(None)
+            await asyncio.to_thread(cmd, "LPUSH", "music:queue", json.dumps(item))
+            await asyncio.to_thread(_set_now, None)
             return
 
         guild = self.bot.get_guild(int(guild_id))
@@ -348,8 +348,8 @@ class MusicCog(commands.Cog):
             "webpage_url": resolved.get("webpage_url"),
             "started_at": int(time.time()),
         })
-        _set_now(now)
-        _add_history(now)
+        await asyncio.to_thread(_set_now, now)
+        await asyncio.to_thread(_add_history, now)
 
         source = discord.FFmpegPCMAudio(
             resolved["stream_url"],
@@ -382,7 +382,7 @@ class MusicCog(commands.Cog):
         if not vc:
             await interaction.followup.send("Couldn't join voice channel.", ephemeral=True)
             return
-        _set_state(voice_channel_id=str(ch.id), guild_id=str(interaction.guild.id))
+        await asyncio.to_thread(_set_state, voice_channel_id=str(ch.id), guild_id=str(interaction.guild.id))
         await interaction.followup.send(f"Joined {ch.mention}.", ephemeral=True)
 
     @app_commands.command(name="music_leave", description="Leave the voice channel")
@@ -393,7 +393,7 @@ class MusicCog(commands.Cog):
         vc = interaction.guild.voice_client
         if vc:
             await vc.disconnect(force=True)
-        _set_now(None)
+        await asyncio.to_thread(_set_now, None)
         await interaction.response.send_message("Left voice channel.", ephemeral=True)
 
     @app_commands.command(name="music_play", description="Add a Spotify/YouTube URL or search to the music queue")
@@ -410,7 +410,7 @@ class MusicCog(commands.Cog):
                     item["requested_by"] = str(interaction.user.id)
                     item["added_at"] = int(time.time())
                     _queue_push(item)
-                cmd("SET", "music:wake", str(int(time.time())))
+                await asyncio.to_thread(cmd, "SET", "music:wake", str(int(time.time())))
                 if len(tracks) == 1:
                     t = tracks[0]
                     await interaction.followup.send(f"Queued: **{t.title}** — {t.artist}", ephemeral=True)
@@ -450,12 +450,12 @@ class MusicCog(commands.Cog):
             "added_at": int(time.time()),
         }
         _queue_push(item)
-        cmd("SET", "music:wake", str(int(time.time())))
+        await asyncio.to_thread(cmd, "SET", "music:wake", str(int(time.time())))
         await interaction.followup.send(f"Queued: **{title}**", ephemeral=True)
 
     @app_commands.command(name="music_skip", description="Skip the current track")
     async def music_skip(self, interaction: discord.Interaction):
-        cmd("SET", "music:skip", str(int(time.time())))
+        await asyncio.to_thread(cmd, "SET", "music:skip", str(int(time.time())))
         if interaction.guild and interaction.guild.voice_client:
             vc = interaction.guild.voice_client
             if vc.is_playing() or vc.is_paused():
@@ -464,8 +464,8 @@ class MusicCog(commands.Cog):
 
     @app_commands.command(name="music_queue", description="Show the music queue")
     async def music_queue(self, interaction: discord.Interaction):
-        now = _now()
-        raw = cmd("LRANGE", "music:queue", 0, 19) or []
+        now = await asyncio.to_thread(_now)
+        raw = await asyncio.to_thread(cmd, "LRANGE", "music:queue", 0, 19) or []
         lines = []
         if now:
             lines.append(f"**Now:** {now.get('title') or now.get('source_url')}")
@@ -483,7 +483,7 @@ class MusicCog(commands.Cog):
     async def music_panel(self, interaction: discord.Interaction):
         import secrets
         token = secrets.token_urlsafe(18)
-        cmd("SET", f"music:token:{token}", str(interaction.user.id), "EX", 60*60*24*7)
+        await asyncio.to_thread(cmd, "SET", f"music:token:{token}", str(interaction.user.id), "EX", 60*60*24*7)
         host = ""
         try:
             host = open("data/arcade_host.txt").read().strip()

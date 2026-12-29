@@ -213,19 +213,21 @@ class Arcade(commands.Cog):
     async def queue(self):
         failed = []
         try:
-            while item := cmd("LPOP", "queue"):
+            item = await asyncio.to_thread(cmd, "LPOP", "queue")
+            while item:
                 job = json.loads(item)
                 if job["slug"] in games():
                     async with lock(job["slug"]):
                         send = self.share if job.get("kind") == "share" else self.announce
                         if not await send(job, job["slug"]):
                             failed.append(job)
+                item = await asyncio.to_thread(cmd, "LPOP", "queue")
         except Exception as e:
             print("Arcade queue failed:", e)
         for job in failed:  # retried on the next pass, up to 10 times
             job["tries"] = job.get("tries", 0) + 1
             if job["tries"] <= 10:
-                cmd("RPUSH", "queue", json.dumps(job))
+                await asyncio.to_thread(cmd, "RPUSH", "queue", json.dumps(job))
 
     @queue.before_loop
     async def alive(self):
