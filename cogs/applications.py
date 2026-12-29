@@ -4,12 +4,19 @@ from discord import app_commands
 from discord.ext import commands, tasks
 import aiohttp
 from utils.arcade.store import cmd as store_cmd
+from utils.config_manager import ConfigManager
 
 logger = logging.getLogger("applications")
 GUILD_ID = int(os.environ.get("DISCORD_GUILD_ID") or os.environ.get("DISCORD_GUILD") or os.environ.get("ARCADE_SERVER_ID") or "0")
-REVIEW_CHANNEL_ID = int(os.environ.get("DEN_APPLY_REVIEW_CHANNEL_ID") or "0")
-MEMBER_ROLE_ID = int(os.environ.get("DEN_MEMBER_ROLE_ID") or "1388159784221413472")
 APP_ID = os.environ.get("DISCORD_CLIENT_ID") or os.environ.get("DISCORD_APP_ID")
+
+def _load_ids():
+    cfg = ConfigManager('config.json').load_config() or {}
+    app_cfg = cfg.get('applications') or cfg.get('introdms') or cfg.get('intro_dms') or {}
+    # fall back to intro DMs hardcoded IDs
+    review = app_cfg.get('review_channel_id') or app_cfg.get('target_channel_id') or 1071601578181664910
+    member = app_cfg.get('member_role_id') or 1388159784221413472
+    return int(review), int(member)
 
 def _get(key):
     raw = store_cmd("GET", key)
@@ -50,6 +57,7 @@ class ReviewView(discord.ui.View):
 class ApplicationsCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        self.review_channel_id, self.member_role_id = _load_ids()
         self.bot.add_view(ReviewView(self))
         self.poll.start()
 
@@ -82,7 +90,7 @@ class ApplicationsCog(commands.Cog):
 
         if accepted and interaction.guild:
             member = interaction.guild.get_member(int(uid))
-            role = interaction.guild.get_role(MEMBER_ROLE_ID) if MEMBER_ROLE_ID else None
+            role = interaction.guild.get_role(self.member_role_id) if self.member_role_id else None
             if member and role:
                 try:
                     await member.add_roles(role, reason=f"Den application accepted by {interaction.user}")
@@ -102,9 +110,9 @@ class ApplicationsCog(commands.Cog):
             ids = store_cmd("LRANGE", "lr:apps", 0, 50) or []
         except Exception:
             return
-        if not REVIEW_CHANNEL_ID:
+        if not self.review_channel_id:
             return
-        channel = self.bot.get_channel(REVIEW_CHANNEL_ID)
+        channel = self.bot.get_channel(self.review_channel_id)
         if not isinstance(channel, discord.TextChannel):
             return
         for uid in ids:

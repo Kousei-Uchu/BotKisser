@@ -67,6 +67,7 @@ def build_args(*, render_only: bool = False, year: int | None = None, rescan_day
         year=year,
         tz=tz,
         tz_file=_env("DEN_TZ_FILE") or (str(HERE / "den_timezones.csv") if (HERE / "den_timezones.csv").exists() else None),
+        tz_db=_env("DEN_TZ_DB") or (str(BOT_ROOT / "data" / "bot.db") if (BOT_ROOT / "data" / "bot.db").exists() else "data/bot.db"),
         tz_min_confidence=_env("DEN_TZ_MIN_CONFIDENCE", "low"),
         db=default_db_path(),
         out=default_out_dir(),

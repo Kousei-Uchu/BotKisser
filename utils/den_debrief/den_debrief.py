@@ -1638,9 +1638,13 @@ def compute(db, args):
     tz = ZoneInfo(args.tz)  # the server's own clock: year boundaries, calendar days, "today"
     # Each person's own clock, for hour-of-day and weekday. Server-wide hour charts count every message at
     # its sender's local hour. Without a sheet (or for anyone not in it) this is just the server timezone.
-    resolver = TzResolver(tz, args.tz_file, args.tz_min_confidence) if TzResolver else None
-    if resolver and args.tz_file:
-        print(f"Timezones: {resolver.summary()} from {args.tz_file}; everyone else uses {args.tz}.")
+    tz_db = getattr(args, "tz_db", None) or (str(HERE / "../../data/bot.db") if (HERE / "../../data/bot.db").exists() else ("data/bot.db" if Path("data/bot.db").exists() else None))
+    resolver = TzResolver(tz, args.tz_file, args.tz_min_confidence, db_path=tz_db) if TzResolver else None
+    if resolver and (args.tz_file or tz_db):
+        src = []
+        if tz_db: src.append(f"db {tz_db}")
+        if args.tz_file: src.append(str(args.tz_file))
+        print(f"Timezones: {resolver.summary()} from {', '.join(src)}; everyone else uses {args.tz}.")
         for uid, name, text in resolver.problems:
             print(f"  could not read the timezone for {uid} ({name}): {text!r}; using {args.tz}")
     user_tz = {}
@@ -2532,6 +2536,8 @@ def parse_args(argv=None):
                         str(HERE / "den_timezones.csv") if (HERE / "den_timezones.csv").exists() else None),
                     help="timezone sheet (.csv, .xlsx or .numbers) giving each person their own timezone, so hour-of-day "
                          "stats use their local time. Default: den_timezones.csv next to this script, if present")
+    ap.add_argument("--tz-db", default=os.environ.get("DEN_TZ_DB") or None,
+                    help="SQLite DB path containing user_timezones table (preferred over sheet when present)")
     ap.add_argument("--tz-min-confidence", choices=["low", "medium", "high"], default="low",
                     help="lowest confidence of an inferred (not overridden) timezone to trust; weaker guesses use --tz")
     ap.add_argument("--db", default="den_debrief.db", type=Path)

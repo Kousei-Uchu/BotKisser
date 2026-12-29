@@ -97,15 +97,39 @@ def describe(z):
 class TzResolver:
     """resolver.for_user(user_id) -> tzinfo. Falls back to `default` for anyone not in the sheet."""
 
-    def __init__(self, default, sheet=None, min_confidence="low"):
+    def __init__(self, default, sheet=None, min_confidence="low", db_path=None):
         self.default = default
         self.by_user = {}   # id -> (tzinfo, source)
         self.problems = []  # (id, name, text) for sheet cells that couldn't be read
+        # DB first (preferred source when present)
+        if db_path:
+            try:
+                self._load_db(db_path)
+            except Exception as e:
+                self.problems.append((None, None, f"could not load timezone db {db_path}: {e}"))
         if sheet:
             try:
                 self._load(sheet, CONFIDENCE_RANK.get(str(min_confidence).lower(), 1))
             except Exception as e:
                 self.problems.append((None, None, f"could not load timezone sheet {sheet}: {e}"))
+
+    def _load_db(self, db_path):
+        import sqlite3
+        con = sqlite3.connect(db_path)
+        con.row_factory = sqlite3.Row
+        try:
+            rows = con.execute("SELECT user_id, timezone, source, confidence FROM user_timezones").fetchall()
+        except Exception:
+            con.close()
+            return
+        con.close()
+        for r in rows:
+            uid = int(r["user_id"])
+            if uid in self.by_user:
+                continue
+            z = parse_zone(str(r["timezone"] or ""))
+            if z:
+                self.by_user[uid] = (z, r["source"] or "db")
 
     def _load(self, sheet, min_rank):
         rows = _rows(sheet)
@@ -126,6 +150,8 @@ class TzResolver:
             uid = _uid(cell(r, c_id))
             if uid is None:
                 continue
+            if uid in self.by_user:
+                continue  # DB entry already exists; prefer it
             name = cell(r, c_name)
             for src, i in (("override", c_ovr), ("evidence", c_evi)):
                 text = cell(r, i)

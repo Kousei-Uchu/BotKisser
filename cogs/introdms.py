@@ -1,4 +1,5 @@
 import discord
+import os
 from discord import Interaction, app_commands
 from discord.ext import commands
 import asyncio
@@ -113,31 +114,36 @@ class InterviewButton(BaseQNAButton):
 
 class StartQNAButton(discord.ui.Button):
     def __init__(self, cog):
-        super().__init__(label="Start Q&A in DMs", style=discord.ButtonStyle.green, custom_id=START_QNA_BUTTON_ID)
+        super().__init__(label="Apply / Verify", style=discord.ButtonStyle.green, custom_id=START_QNA_BUTTON_ID)
         self.cog = cog
 
     async def callback(self, interaction: Interaction):
         guild = self.cog.bot.get_guild(self.cog.TARGET_SERVER_ID)
-        member = guild.get_member(interaction.user.id)
-        if self.cog.MEMBER_ROLE_ID in [r.id for r in member.roles]:
+        member = guild.get_member(interaction.user.id) if guild else None
+        if member and self.cog.MEMBER_ROLE_ID in [r.id for r in member.roles]:
             await interaction.response.send_message("You are already in The Den!", ephemeral=True)
             return
-
-        try:
-            await interaction.response.send_message("DM sent, please check your messages.", ephemeral=True)
-            await self.cog.run_qna(member)
-        except discord.Forbidden:
-            await interaction.response.send_message("I can't DM you. Open your DMs and try again.", ephemeral=True)
+        url = os.environ.get("DEN_VERIFY_URL", "https://theden.rens.place/verify")
+        await interaction.response.send_message(
+            f"Apply here: {url}\n\nConnect your Discord account, submit the form, and staff will review it. You’ll get access after acceptance.",
+            ephemeral=True,
+        )
 
 class QNACog(commands.Cog):
     interview_grp = app_commands.Group(name="interview", description="Intro interviews", guild_only=True, default_permissions=discord.Permissions(manage_channels=True))
 
     def __init__(self, bot):
         self.bot = bot
-        self.TARGET_CHANNEL_ID = 1071601578181664910
-        self.TARGET_SERVER_ID = 1071601574616498248
-        self.INTERVIEW_CATEGORY_ID = 1369630301235445820
-        self.MEMBER_ROLE_ID = 1388159784221413472
+        cfg = {}
+        try:
+            from utils.config_manager import ConfigManager
+            cfg = (ConfigManager('config.json').load_config() or {}).get('introdms') or (ConfigManager('config.json').load_config() or {}).get('applications') or {}
+        except Exception:
+            cfg = {}
+        self.TARGET_CHANNEL_ID = int(cfg.get('target_channel_id', 1071601578181664910))
+        self.TARGET_SERVER_ID = int(cfg.get('target_server_id', 1071601574616498248))
+        self.INTERVIEW_CATEGORY_ID = int(cfg.get('interview_category_id', 1369630301235445820))
+        self.MEMBER_ROLE_ID = int(cfg.get('member_role_id', 1388159784221413472))
         self.MAX_FIELD_LENGTH = 1024
 
         # Questions setup
