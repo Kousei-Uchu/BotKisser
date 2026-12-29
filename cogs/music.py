@@ -231,6 +231,7 @@ class MusicCog(commands.Cog):
         self._voice: Optional[discord.VoiceClient] = None
         self._skip_requested = False
         self._lock = asyncio.Lock()
+        self._last_store_error = 0.0
         self.player_loop.start()
 
     def cog_unload(self):
@@ -251,7 +252,7 @@ class MusicCog(commands.Cog):
         self._voice = vc
         return vc
 
-    @tasks.loop(seconds=2)
+    @tasks.loop(seconds=5)
     async def player_loop(self):
         if self._lock.locked():
             return
@@ -259,7 +260,11 @@ class MusicCog(commands.Cog):
             try:
                 await self._tick()
             except Exception as e:
-                log.warning("music tick failed: %s", e)
+                now = time.time()
+                if now - self._last_store_error > 60:
+                    log.warning("music tick failed: %s", e)
+                    self._last_store_error = now
+                await asyncio.sleep(5)
 
     async def _tick(self):
         st = _state()
