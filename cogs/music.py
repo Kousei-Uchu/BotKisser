@@ -260,6 +260,45 @@ class MusicCog(commands.Cog):
         self._voice = vc
         return vc
 
+    async def _play_item_direct(self, guild: discord.Guild, vc: discord.VoiceClient, item: dict):
+        async with self._lock:
+            if vc.is_playing() or vc.is_paused():
+                return
+            query = resolve_to_query(item)
+            resolved = await asyncio.to_thread(ytdlp_stream_url, query)
+            if not resolved:
+                logger.warning("direct play: could not resolve %s", query)
+                return
+            if not discord.opus.is_loaded():
+                try:
+                    discord.opus._load_default()
+                except Exception:
+                    pass
+            now = dict(item)
+            now.update({
+                "title": resolved.get("title") or item.get("title"),
+                "artist": resolved.get("artist") or item.get("artist"),
+                "thumb": resolved.get("thumb") or item.get("thumb"),
+                "duration": resolved.get("duration") or item.get("duration"),
+                "webpage_url": resolved.get("webpage_url"),
+                "started_at": int(time.time()),
+            })
+            try:
+                await asyncio.to_thread(_set_now, now)
+                await asyncio.to_thread(_add_history, now)
+            except Exception:
+                pass
+            source = discord.FFmpegPCMAudio(
+                resolved["stream_url"],
+                before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin",
+                options="-vn",
+            )
+            def _after(err):
+                if err:
+                    logger.warning("player error: %s", err)
+            vc.play(source, after=_after)
+            logger.info("direct play started: %s", now.get("title"))
+
     @tasks.loop(seconds=5)
     async def player_loop(self):
         if self._lock.locked():
@@ -359,6 +398,12 @@ class MusicCog(commands.Cog):
         await asyncio.to_thread(_set_now, now)
         await asyncio.to_thread(_add_history, now)
 
+        if not discord.opus.is_loaded():
+            try:
+                discord.opus._load_default()
+                logger.info("Opus loaded before play")
+            except Exception as e:
+                logger.warning("Opus load failed before play: %s", e)
         source = discord.FFmpegPCMAudio(
             resolved["stream_url"],
             before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin",
@@ -457,9 +502,37 @@ class MusicCog(commands.Cog):
             "requested_by": str(interaction.user.id),
             "added_at": int(time.time()),
         }
-        _queue_push(item)
-        await asyncio.to_thread(cmd, "SET", "music:wake", str(int(time.time())))
-        await interaction.followup.send(f"Queued: **{title}**", ephemeral=True)
+        # try direct start when idle (most reliable, avoids redis flakiness)
+        direct_started = False
+        try:
+            if interaction.guild:
+                vc = interaction.guild.voice_client
+                if vc and not vc.is_playing() and not vc.is_paused():
+                    await interaction.followup.send(f"Playing: **{title}**", ephemeral=True)
+                    await self._play_item_direct(interaction.guild, vc, item)
+                    direct_started = True
+        except Exception as e:
+            logger.warning("direct play failed: %s", e)
+            direct_started = False
+        if not direct_started:
+            try:
+                _queue_push(item)
+            except Exception:
+                pass
+            try:
+                await asyncio.to_thread(cmd, "SET", "music:wake", str(int(time.time())))
+            except Exception:
+                pass
+            if not interaction.response.is_done():
+                await interaction.followup.send(f"Queued: **{title}**", ephemeral=True)
+            else:
+                # already sent "Playing" only on direct path; send queued if not sent
+                try:
+                    # if we didn't send playing message above, send queued
+                    pass
+                except Exception:
+                    pass
+            self._wake.set()
 
     @app_commands.command(name="music_skip", description="Skip the current track")
     async def music_skip(self, interaction: discord.Interaction):
