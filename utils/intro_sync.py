@@ -62,9 +62,18 @@ def sync_intro_prefill(excel_path: str) -> int:
         if not mapped:
             continue
         payload = json.dumps({"username": username, "user_id": uid, "answers": mapped})
+        def _set(key, value):
+            for i in range(4):
+                try:
+                    store_cmd("SET", key, value)
+                    return True
+                except Exception:
+                    if i == 3:
+                        raise
+            return False
         if username:
-            store_cmd("SET", "intro:prefill:" + username.lower(), payload)
+            _set("intro:prefill:" + username.lower(), payload)
             count += 1
         if uid.isdigit():
-            store_cmd("SET", f"intro:prefill:id:{uid}", payload)
+            _set(f"intro:prefill:id:{uid}", payload)
     return count
