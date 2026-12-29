@@ -5,7 +5,14 @@ Run once (with DISCORD_TOKEN and DISCORD_CLIENT_ID/APP_ID set):
 """
 import os
 import json
+import urllib.error
 import urllib.request
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except Exception:
+    pass
 
 TOKEN = os.environ.get("DISCORD_TOKEN") or os.environ.get("BOT_TOKEN")
 APP_ID = os.environ.get("DISCORD_CLIENT_ID") or os.environ.get("DISCORD_APP_ID")
@@ -43,6 +50,10 @@ req = urllib.request.Request(
     },
     method="PUT",
 )
-with urllib.request.urlopen(req) as resp:
-    print(resp.status)
-    print(resp.read().decode())
+try:
+    with urllib.request.urlopen(req) as resp:
+        print(resp.status)
+        print(resp.read().decode())
+except urllib.error.HTTPError as e:
+    body = e.read().decode() if e.fp else ""
+    raise SystemExit(f"HTTP {e.code} {e.reason}\n{body}")
