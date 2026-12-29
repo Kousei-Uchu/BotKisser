@@ -241,6 +241,11 @@ class MusicCog(commands.Cog):
         self.player_loop.cancel()
 
     async def _ensure_voice(self, guild: discord.Guild, channel: discord.VoiceChannel) -> Optional[discord.VoiceClient]:
+        if not discord.opus.is_loaded():
+            try:
+                discord.opus._load_default()
+            except Exception:
+                pass
         vc = guild.voice_client
         if vc and vc.is_connected():
             if vc.channel.id != channel.id:

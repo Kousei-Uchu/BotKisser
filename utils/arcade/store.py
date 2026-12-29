@@ -8,7 +8,7 @@ def _cmd(*args):
     token = os.environ["UPSTASH_REDIS_REST_TOKEN"].strip()
     data = json.dumps([str(a) for a in args]).encode()
     req = urllib.request.Request(url, data=data, headers={"Authorization": "Bearer " + token})
-    with urllib.request.urlopen(req, timeout=15) as r:
+    with urllib.request.urlopen(req, timeout=8) as r:
         return json.load(r)["result"]
 
 def cmd(*args):

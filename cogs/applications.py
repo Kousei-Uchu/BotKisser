@@ -350,13 +350,13 @@ class ApplicationsCog(commands.Cog):
     @tasks.loop(seconds=30)
     async def poll(self):
         try:
-            ids = store_cmd("LRANGE", "lr:apps", 0, 50) or []
+            ids = await asyncio.to_thread(store_cmd, "LRANGE", "lr:apps", 0, 50) or []
         except Exception:
             return
         for uid in ids:
             try:
                 if not uid or not str(uid).isdigit(): continue
-                app = _get(f"lr:app:{uid}")
+                app = await asyncio.to_thread(_get, f"lr:app:{uid}")
                 if not app: continue
 
                 # Accepted intro edits: update intro message, no staff notification.
@@ -373,7 +373,7 @@ class ApplicationsCog(commands.Cog):
                 channel = self.bot.get_channel(self.review_channel_id)
                 if not isinstance(channel, discord.TextChannel):
                     continue
-                marker = _get(self._pending_key(str(uid)))
+                marker = await asyncio.to_thread(_get, self._pending_key(str(uid)))
                 if marker: continue
                 answers = app.get("answers") or {}
                 embed = discord.Embed(title="New Den Application", color=discord.Color.blurple())
