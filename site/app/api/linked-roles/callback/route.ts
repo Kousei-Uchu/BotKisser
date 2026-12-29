@@ -28,6 +28,7 @@ export async function GET(request: NextRequest) {
       platform_name: "The Den",
       platform_username: session.username,
       metadata: {
+        verified: 1,
         is_member: existing?.status === "accepted" ? 1 : 0,
         application_submitted: existing ? 1 : 0,
       },

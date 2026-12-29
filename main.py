@@ -44,6 +44,7 @@ setup_logging()
 log = logging.getLogger(__name__)
 
 GUILD_ID = 1071601574616498248
+ALLOWED_GUILD_IDS = {int(x) for x in (os.getenv("ALLOWED_GUILD_IDS") or str(GUILD_ID)).replace(";", ",").split(",") if x.strip().isdigit()}
 
 intents = discord.Intents.all()
 bot = commands.Bot(
@@ -55,6 +56,24 @@ bot = commands.Bot(
     help_command=None,
     activity=discord.Activity(type=discord.ActivityType.watching, name="You")
 )
+
+@bot.check
+async def _guild_allowlist(ctx):
+    if ctx.guild is None:
+        return False
+    return ctx.guild.id in ALLOWED_GUILD_IDS
+
+@bot.tree.interaction_check
+async def _interaction_allowlist(interaction: discord.Interaction) -> bool:
+    if interaction.guild_id is None:
+        return False
+    return interaction.guild_id in ALLOWED_GUILD_IDS
+
+@bot.event
+async def on_guild_join(guild: discord.Guild):
+    if guild.id not in ALLOWED_GUILD_IDS:
+        log.warning("Leaving unauthorized guild %s (%s)", guild.id, guild.name)
+        await guild.leave()
 
 config_manager = ConfigManager('config.json')
 config = config_manager.load_config()

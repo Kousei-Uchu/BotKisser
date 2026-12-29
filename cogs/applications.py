@@ -31,7 +31,7 @@ async def _push_metadata(session: dict, *, is_member: bool, submitted: bool):
     body = {
         "platform_name": "The Den",
         "platform_username": session.get("username") or "member",
-        "metadata": {"is_member": 1 if is_member else 0, "application_submitted": 1 if submitted else 0},
+        "metadata": {"verified": 1, "is_member": 1 if is_member else 0, "application_submitted": 1 if submitted else 0},
     }
     async with aiohttp.ClientSession() as s:
         async with s.put(
@@ -88,7 +88,13 @@ class ApplicationsCog(commands.Cog):
         _set(self._pending_key(uid), "done")
         pushed = await _push_metadata(session, is_member=accepted, submitted=True)
 
-        if accepted and interaction.guild:
+        # Do not auto-grant Denmate/Member role; Denmate is handled by the normal flow.
+        # If you explicitly want a role granted on accept, set applications.grant_role_on_accept=true in config.
+        try:
+            cfg = (ConfigManager('config.json').load_config() or {}).get('applications') or {}
+        except Exception:
+            cfg = {}
+        if accepted and interaction.guild and cfg.get('grant_role_on_accept'):
             member = interaction.guild.get_member(int(uid))
             role = interaction.guild.get_role(self.member_role_id) if self.member_role_id else None
             if member and role:
@@ -133,7 +139,7 @@ class ApplicationsCog(commands.Cog):
                 embed.add_field(name="Goals", value=answers.get("goals","-")[:1024], inline=False)
                 if answers.get("source"):
                     embed.add_field(name="Source", value=answers.get("source","-")[:256], inline=False)
-                embed.set_footer(text="Accept grants member role and sets Linked Role metadata (is_member=true).")
+                embed.set_footer(text="Accept/deny records review status and updates Botkisser metadata. Denmate role is not auto-granted.")
                 await channel.send(embed=embed, view=ReviewView(self))
                 _set(self._pending_key(str(uid)), "posted")
             except Exception as e:

@@ -15,6 +15,12 @@ if not TOKEN or not APP_ID:
 
 body = [
     {
+        "key": "verified",
+        "name": "Botkisser Verified",
+        "description": "Has connected their Discord account to Botkisser",
+        "type": 7,  # boolean_eq
+    },
+    {
         "key": "application_submitted",
         "name": "Application Submitted",
         "description": "Has submitted a Den application",

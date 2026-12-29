@@ -36,6 +36,7 @@ export async function POST(request: NextRequest) {
     platform_name: "The Den",
     platform_username: app.answers.preferredName || session.username,
     metadata: {
+      verified: 1,
       is_member: 0,
       application_submitted: 1,
     },

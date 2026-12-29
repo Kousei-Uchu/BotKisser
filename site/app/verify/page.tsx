@@ -36,18 +36,18 @@ export default function VerifyPage() {
       <Navigation />
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <p className="text-xs font-semibold tracking-[1.4px] text-primary uppercase">The Den</p>
-        <h1 className="mt-3 text-4xl font-bold tracking-[-1px]">Verify & Apply</h1>
+        <h1 className="mt-3 text-4xl font-bold tracking-[-1px]">Connect Botkisser</h1>
         <p className="mt-3 text-muted-foreground">
-          Connect your Discord account and submit your Den application. This replaces the old DM interview flow.
+          Connect your Discord account to Botkisser. This verifies your account and can give you the Botkisser Verified linked role.
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
-          Submitting the form does not grant access by itself. The linked/member access is granted only after staff review and acceptance.
+          Existing members can connect too. Connecting is separate from the Denmate role.
         </p>
 
         {!connected ? (
           <div className="mt-8 border border-border rounded-xl bg-card/40 p-6">
-            <h2 className="text-xl font-semibold">1. Connect Discord</h2>
-            <p className="mt-2 text-muted-foreground">We use Discord to confirm who you are and to link your application to your account.</p>
+            <h2 className="text-xl font-semibold">Connect Discord</h2>
+            <p className="mt-2 text-muted-foreground">We use Discord to confirm who you are and link your account to Botkisser.</p>
             <a href="/api/linked-roles" className="mt-4 inline-flex items-center justify-center rounded-lg bg-[#5865F2] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#4752C4] transition-colors">
               Connect Discord
             </a>
@@ -57,6 +57,7 @@ export default function VerifyPage() {
             <div className="border border-border rounded-xl bg-card/40 p-6">
               <h2 className="text-xl font-semibold">Connected</h2>
               <p className="mt-2 text-muted-foreground">Signed in as <span className="text-foreground font-medium">{status?.user?.username}</span> ({status?.user?.id}).</p>
+              <p className="mt-2 text-sm text-muted-foreground">Your account is connected. If the Botkisser Verified linked role is configured, it should be available in Discord.</p>
             </div>
 
             {app && app.status !== "denied" ? (
@@ -64,13 +65,14 @@ export default function VerifyPage() {
                 <h2 className="text-xl font-semibold">Application status</h2>
                 <p className="mt-2 text-muted-foreground">Status: <span className="text-foreground font-medium capitalize">{app.status}</span></p>
                 <p className="text-sm text-muted-foreground mt-1">Submitted {new Date(app.submittedAt).toLocaleString()}</p>
-                {app.status === "submitted" && <p className="text-sm text-muted-foreground mt-3">Your application is waiting for staff review. Access/linked role is granted only after acceptance.</p>}
-                {app.status === "accepted" && <p className="text-sm text-muted-foreground mt-3">You’ve been accepted. If the server uses a Linked Role, it should now be available.</p>}
-                {app.status === "denied" && <p className="text-sm text-muted-foreground mt-3">Your application was not accepted this time. You can submit a new one.</p>}
+                {app.status === "submitted" && <p className="text-sm text-muted-foreground mt-3">Your application is waiting for staff review.</p>}
+                {app.status === "accepted" && <p className="text-sm text-muted-foreground mt-3">Your application was accepted. (Denmate/role access is handled by the normal server process.)</p>}
+                {app.status === "denied" && <p className="text-sm text-muted-foreground mt-3">Your application was not accepted this time. You can submit a new one if you want.</p>}
               </div>
             ) : (
               <form onSubmit={submit} className="border border-border rounded-xl bg-card/40 p-6 space-y-4">
-                <h2 className="text-xl font-semibold">2. Application</h2>
+                <h2 className="text-xl font-semibold">Application (optional)</h2>
+                <p className="text-sm text-muted-foreground -mt-2">If you’re applying to join The Den, you can also submit this form. Denmate access is still handled by staff/the normal process.</p>
                 <Field label="Preferred name *" value={form.preferredName} onChange={v => setForm({ ...form, preferredName: v })} />
                 <Field label="Pronouns *" value={form.pronouns} onChange={v => setForm({ ...form, pronouns: v })} />
                 <Field label="Age *" value={form.age} onChange={v => setForm({ ...form, age: v })} />
