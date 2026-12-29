@@ -85,6 +85,36 @@ class ApplicationsCog(commands.Cog):
         if age < 41: return "31-40"
         return "40+"
 
+    def _build_intro_embed(self, answers: dict) -> discord.Embed:
+        # Public-facing intro embed (staff-review style layout, public fields only)
+        embed = discord.Embed(title="Get to know me!", color=discord.Color.blue())
+        public_fields = [
+            ("Preferred Name", "preferredName", True),
+            ("Pronouns", "pronouns", True),
+            ("Reddit", "redditUsername", True),
+            ("Pronouns Page", "pronounsPage", True),
+            ("About", "about", False),
+            ("Fursona Name", "fursonaName", True),
+            ("Fursona Species", "fursonaSpecies", True),
+            ("About Fursona", "aboutFursona", False),
+            ("Favourite Quote", "favouriteQuote", False),
+            ("My Timezone", "timezone", True),
+        ]
+        skip = {"discoverySource", "age", "birthday", "joinGoals"}
+        for name, key, inline in public_fields:
+            val = str(answers.get(key) or "").strip()
+            if val and val.lower() not in {"", "n/a", "skipped"}:
+                embed.add_field(name=name, value=val[:1024], inline=inline)
+        # include any extra non-empty public custom fields
+        known = {k for _, k, _ in public_fields} | skip
+        for k, v in answers.items():
+            if k in known:
+                continue
+            val = str(v or "").strip()
+            if val and val.lower() not in {"", "n/a", "skipped"}:
+                embed.add_field(name=k, value=val[:1024], inline=False)
+        return embed
+
     async def _post_intro_from_application(self, interaction: discord.Interaction, uid: str, app: dict):
         answers = app.get("answers") or {}
         cfg = (ConfigManager('config.json').load_config() or {})
@@ -92,37 +122,21 @@ class ApplicationsCog(commands.Cog):
         channel_id = intro_cfg.get("channel_id")
         guild = interaction.guild
         if not guild or not channel_id:
-            return
+            return None
         channel = guild.get_channel(int(channel_id))
+        if channel is None:
+            try:
+                channel = await guild.fetch_channel(int(channel_id))
+            except Exception:
+                channel = None
         member = guild.get_member(int(uid))
+        if member is None:
+            try:
+                member = await guild.fetch_member(int(uid))
+            except Exception:
+                member = None
         if not channel or not member:
-            return
-
-        # Same style as IntroSystem: "Get to know me!" embed with fields
-        embed = discord.Embed(title="Get to know me!", color=discord.Color.blue())
-        # map form ids to display names like intro sheet headers
-        label_map = [
-            ("Preferred Name", "preferredName"),
-            ("Pronouns", "pronouns"),
-            ("Reddit Username", "redditUsername"),
-            ("Pronouns Page", "pronounsPage"),
-            ("About", "about"),
-            ("Fursona Name", "fursonaName"),
-            ("Fursona Species", "fursonaSpecies"),
-            ("About Fursona", "aboutFursona"),
-            ("Favourite Quote", "favouriteQuote"),
-        ]
-        skip = {"discoverySource", "age", "birthday", "joinGoals"}
-        for name, key in label_map:
-            val = str(answers.get(key) or "").strip()
-            if val and val.lower() not in {"", "n/a", "skipped"}:
-                embed.add_field(name=name, value=val[:1024], inline=False)
-        # include any extra non-empty fields (except skipped ones)
-        for k, v in answers.items():
-            if k in skip or any(k == kk for _, kk in label_map): continue
-            val = str(v or "").strip()
-            if val and val.lower() not in {"", "n/a", "skipped"}:
-                embed.add_field(name=k, value=val[:1024], inline=False)
+            return None
 
         # Age role (same as intro system)
         age = self._calc_age(answers.get("age"))
@@ -136,7 +150,9 @@ class ApplicationsCog(commands.Cog):
                     except Exception:
                         pass
 
-        await channel.send(content=f"Here is {member.mention}'s intro!", embed=embed)
+        embed = self._build_intro_embed(answers)
+        msg = await channel.send(content=f"Here is {member.mention}'s intro!", embed=embed)
+        return msg.id
 
     async def handle_decision(self, interaction: discord.Interaction, *, accepted: bool):
         if not interaction.guild or not interaction.user.guild_permissions.manage_roles:
@@ -162,22 +178,33 @@ class ApplicationsCog(commands.Cog):
 
         if accepted and interaction.guild:
             member = interaction.guild.get_member(int(uid))
+            if member is None:
+                try:
+                    member = await interaction.guild.fetch_member(int(uid))
+                except Exception:
+                    member = None
             # Grant member role like the old DM interview accept flow (default on)
             try:
                 cfg = (ConfigManager('config.json').load_config() or {}).get('applications') or {}
             except Exception:
                 cfg = {}
             grant_role = cfg.get('grant_role_on_accept', True)
+            role_given = False
             if grant_role:
                 role = interaction.guild.get_role(self.member_role_id) if self.member_role_id else None
                 if member and role:
                     try:
                         await member.add_roles(role, reason=f"Den application accepted by {interaction.user}")
-                    except Exception:
-                        pass
+                        role_given = True
+                    except Exception as e:
+                        logger.warning("Failed to grant denmate role: %s", e)
             # Post intro to intro channel (ported intro process)
             try:
-                await self._post_intro_from_application(interaction, uid, app)
+                intro_msg_id = await self._post_intro_from_application(interaction, uid, app)
+                if intro_msg_id:
+                    app["introMessageId"] = str(intro_msg_id)
+                    app["introChannelId"] = str((ConfigManager('config.json').load_config() or {}).get('intro', {}).get('channel_id') or '')
+                    _set(f"lr:app:{uid}", app)
             except Exception as e:
                 logger.warning("Failed to post intro from application: %s", e)
             # DM the user (like old flow)
@@ -202,22 +229,98 @@ class ApplicationsCog(commands.Cog):
         await interaction.message.edit(embeds=[embed, action], view=None)
         await interaction.response.send_message(f"{status} <@{uid}>.", ephemeral=True)
 
+    async def _update_intro_message(self, app: dict, uid: str):
+        cfg = (ConfigManager('config.json').load_config() or {})
+        intro_cfg = cfg.get("intro") or {}
+        guild_id = int(cfg.get("applications", {}).get("target_server_id") or cfg.get("introdms", {}).get("target_server_id") or self.bot.guilds[0].id if self.bot.guilds else 0)
+        guild = self.bot.get_guild(guild_id) if guild_id else (self.bot.guilds[0] if self.bot.guilds else None)
+        if guild is None:
+            return False
+        channel_id = app.get("introChannelId") or intro_cfg.get("channel_id")
+        msg_id = app.get("introMessageId")
+        answers = app.get("answers") or {}
+        member = guild.get_member(int(uid))
+        if member is None:
+            try:
+                member = await guild.fetch_member(int(uid))
+            except Exception:
+                member = None
+        # update age role too
+        if member:
+            age = self._calc_age(answers.get("age"))
+            if age is not None:
+                role_id = (intro_cfg.get("age_roles") or {}).get(self._age_bracket(age))
+                if role_id:
+                    role = guild.get_role(int(role_id))
+                    if role:
+                        try:
+                            await member.add_roles(role, reason="Age role from application edit")
+                        except Exception:
+                            pass
+        if not channel_id or not msg_id:
+            # No existing intro message to edit; if accepted and missing, post a new one.
+            if member and channel_id:
+                channel = guild.get_channel(int(channel_id)) or await guild.fetch_channel(int(channel_id))
+                embed = self._build_intro_embed(answers)
+                msg = await channel.send(content=f"Here is {member.mention}'s intro!", embed=embed)
+                app["introMessageId"] = str(msg.id)
+                app["introChannelId"] = str(channel_id)
+                app["introNeedsUpdate"] = False
+                _set(f"lr:app:{uid}", app)
+                return True
+            return False
+        channel = guild.get_channel(int(channel_id))
+        if channel is None:
+            try:
+                channel = await guild.fetch_channel(int(channel_id))
+            except Exception:
+                return False
+        try:
+            msg = await channel.fetch_message(int(msg_id))
+        except Exception:
+            # message missing; create new one
+            if member:
+                embed = self._build_intro_embed(answers)
+                msg = await channel.send(content=f"Here is {member.mention}'s intro!", embed=embed)
+                app["introMessageId"] = str(msg.id)
+                app["introChannelId"] = str(channel_id)
+                app["introNeedsUpdate"] = False
+                _set(f"lr:app:{uid}", app)
+                return True
+            return False
+        embed = self._build_intro_embed(answers)
+        content = f"Here is {member.mention}'s intro!" if member else (msg.content or "Intro")
+        await msg.edit(content=content, embed=embed)
+        app["introNeedsUpdate"] = False
+        _set(f"lr:app:{uid}", app)
+        return True
+
     @tasks.loop(seconds=30)
     async def poll(self):
         try:
             ids = store_cmd("LRANGE", "lr:apps", 0, 50) or []
         except Exception:
             return
-        if not self.review_channel_id:
-            return
-        channel = self.bot.get_channel(self.review_channel_id)
-        if not isinstance(channel, discord.TextChannel):
-            return
         for uid in ids:
             try:
                 if not uid or not str(uid).isdigit(): continue
                 app = _get(f"lr:app:{uid}")
-                if not app or app.get("status") != "submitted": continue
+                if not app: continue
+
+                # Accepted intro edits: update intro message, no staff notification.
+                if app.get("status") == "accepted" and app.get("introNeedsUpdate"):
+                    try:
+                        await self._update_intro_message(app, str(uid))
+                    except Exception as e:
+                        logger.warning("intro update failed for %s: %s", uid, e)
+                    continue
+
+                if app.get("status") != "submitted": continue
+                if not self.review_channel_id:
+                    continue
+                channel = self.bot.get_channel(self.review_channel_id)
+                if not isinstance(channel, discord.TextChannel):
+                    continue
                 marker = _get(self._pending_key(str(uid)))
                 if marker: continue
                 answers = app.get("answers") or {}
@@ -239,8 +342,8 @@ class ApplicationsCog(commands.Cog):
                 if src:
                     embed.add_field(name="Discovery Source", value=str(src)[:256], inline=False)
                 if answers.get("timezone"):
-                    embed.add_field(name="Timezone", value=str(answers.get("timezone"))[:256], inline=False)
-                embed.set_footer(text="Accept/deny records review status and updates Botkisser metadata. Denmate role is not auto-granted.")
+                    embed.add_field(name="My Timezone", value=str(answers.get("timezone"))[:256], inline=False)
+                embed.set_footer(text="Accept/deny records review status, updates metadata, grants Denmate role on accept, and posts the intro.")
                 await channel.send(embed=embed, view=ReviewView(self))
                 _set(self._pending_key(str(uid)), "posted")
                 tz = answers.get("timezone")

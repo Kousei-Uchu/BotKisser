@@ -26,6 +26,19 @@ const DEFAULT = {
         { id:"discoverySource", type:"text", label:"Where did you find out about us? (optional)", required:false },
         { id:"timezone", type:"timezone", label:"What timezone are you in? (optional)", required:false },
       ],
+    },
+    {
+      id: "ban-appeal",
+      name: "Ban Appeal",
+      enabled: true,
+      description: "Appeal a ban from The Den. Requires Discord sign-in.",
+      questions: [
+        { id:"preferredName", type:"text", label:"What's your preferred name?", required:true, description:"The name you'd like us to use.", published:false },
+        { id:"banReason", type:"text", label:"Why were you banned? (if you know)", required:false, description:"If you're not sure, that's okay.", published:false },
+        { id:"whatHappened", type:"textarea", label:"What happened?", required:true, maxLength:2000, description:"Explain what happened from your perspective.", published:false },
+        { id:"whyReturn", type:"textarea", label:"Why do you want to return / what will be different?", required:true, maxLength:2000, description:"Help us understand what will be different if you're unbanned.", published:false },
+        { id:"anythingElse", type:"textarea", label:"Anything else staff should know? (optional)", required:false, maxLength:2000, description:"Optional.", published:false },
+      ],
     }
   ]
 }

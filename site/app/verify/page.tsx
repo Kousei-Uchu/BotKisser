@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Navigation } from "@/components/navigation"
 
-type Question = { id: string; type: string; label: string; required?: boolean; placeholder?: string; maxLength?: number; validation?: string; options?: string[] }
+type Question = { id: string; type: string; label: string; required?: boolean; placeholder?: string; maxLength?: number; validation?: string; options?: string[]; description?: string; published?: boolean }
 type FormDef = { id: string; name: string; description?: string; questions: Question[] }
 type Status = { connected: boolean; user?: { id: string; username: string }; application?: { status: string; submittedAt: string; answers: Record<string, string> } | null }
 
@@ -12,20 +12,20 @@ const FALLBACK_FORM: FormDef = {
   name: "Den Application",
   description: "Main Den application / verification form.",
   questions: [
-    { id:"preferredName", type:"text", label:"What's your preferred name?", required:true },
-    { id:"pronouns", type:"text", label:"What pronouns do you feel comfortable with?", required:true },
-    { id:"redditUsername", type:"text", label:"What is your Reddit username? Include 'u/' (optional)", required:false, placeholder:"u/yourname", validation:"reddit" },
-    { id:"pronounsPage", type:"text", label:"Please link your pronouns page (optional)", required:false, placeholder:"https://...", validation:"url" },
-    { id:"about", type:"textarea", label:"Tell me about you! (max 1024 chars)", required:true, maxLength:1024 },
-    { id:"age", type:"text", label:"How old are you?", required:true, validation:"age" },
-    { id:"birthday", type:"text", label:"Birthday? Format DD/MM/YYYY (optional)", required:false, placeholder:"DD/MM/YYYY", validation:"birthday" },
-    { id:"favouriteQuote", type:"text", label:"Favourite quote (optional)", required:false },
-    { id:"fursonaName", type:"text", label:"Fursona's name?", required:true },
-    { id:"fursonaSpecies", type:"text", label:"Fursona species?", required:true },
-    { id:"aboutFursona", type:"textarea", label:"About your fursona? (max 1024 chars)", required:true, maxLength:1024 },
-    { id:"joinGoals", type:"text", label:"What are you hoping to get out of joining?", required:true },
-    { id:"discoverySource", type:"text", label:"Where did you find out about us? (optional)", required:false },
-    { id:"timezone", type:"timezone", label:"What timezone are you in? (optional)", required:false },
+    { id:"preferredName", type:"text", label:"What's your preferred name?", required:true, description:"The name you'd like us to use for you.", published:true },
+    { id:"pronouns", type:"text", label:"What pronouns do you feel comfortable with?", required:true, description:"e.g. they/them, she/her, he/him.", published:true },
+    { id:"redditUsername", type:"text", label:"What is your Reddit username? Include 'u/' (optional)", required:false, placeholder:"u/yourname", validation:"reddit", description:"Optional. Include u/ if you provide it.", published:true },
+    { id:"pronounsPage", type:"text", label:"Please link your pronouns page (optional)", required:false, placeholder:"https://en.pronouns.page/...", validation:"url", description:"Optional link to a pronouns page.", published:true },
+    { id:"about", type:"textarea", label:"Tell me about you!", required:true, maxLength:1024, description:"A short intro about you. Max 1024 characters.", published:true },
+    { id:"age", type:"text", label:"How old are you?", required:true, validation:"age", description:"Used for age-role placement and safety checks. Not shown publicly.", published:false },
+    { id:"birthday", type:"text", label:"Birthday? Format DD/MM/YYYY (optional)", required:false, placeholder:"DD/MM/YYYY", validation:"birthday", description:"Optional. If provided, it must match your age. Not shown publicly.", published:false },
+    { id:"favouriteQuote", type:"text", label:"Favourite quote (optional)", required:false, description:"Optional. A quote you like.", published:true },
+    { id:"fursonaName", type:"text", label:"Fursona's name?", required:true, description:"Your fursona/character name.", published:true },
+    { id:"fursonaSpecies", type:"text", label:"Fursona species?", required:true, description:"Your fursona/character species.", published:true },
+    { id:"aboutFursona", type:"textarea", label:"About your fursona?", required:true, maxLength:1024, description:"A short description of your fursona. Max 1024 characters.", published:true },
+    { id:"joinGoals", type:"text", label:"What are you hoping to get out of joining?", required:true, description:"Helps staff understand what you're looking for. Not shown publicly.", published:false },
+    { id:"discoverySource", type:"text", label:"Where did you find out about us? (optional)", required:false, description:"Optional. Helps us know where people find The Den. Not shown publicly.", published:false },
+    { id:"timezone", type:"timezone", label:"What timezone are you in? (optional)", required:false, description:"Optional. Used for debrief/timezone features. Shown on your intro as 'My Timezone' if you provide it.", published:true },
   ],
 }
 
@@ -196,17 +196,33 @@ export default function VerifyPage() {
   const [formDef, setFormDef] = useState<FormDef>(FALLBACK_FORM)
   const [saving, setSaving] = useState(false)
   const [prefilled, setPrefilled] = useState(false)
+  const [rulesAgreed, setRulesAgreed] = useState(false)
+  const [formId, setFormId] = useState("den-application")
+
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search)
+      const f = sp.get("form")
+      if (f) setFormId(f)
+    } catch {}
+  }, [])
 
   async function load() {
     const [sr, fr] = await Promise.all([
       fetch("/api/linked-roles/status", { cache: "no-store" }),
       fetch("/api/forms", { cache: "no-store" }).catch(() => null),
     ])
-    setStatus(await sr.json())
+    const s = await sr.json()
+    setStatus(s)
     if (fr && fr.ok) {
       const data = await fr.json().catch(() => null)
-      const f = data?.forms?.find((x: any) => x.id === "den-application" && x.enabled !== false) || data?.forms?.[0]
-      if (f && Array.isArray(f.questions)) setFormDef(f)
+      const wanted = (typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('form') || 'den-application') : 'den-application')
+      const f = data?.forms?.find((x: any) => x.id === wanted && x.enabled !== false) || data?.forms?.find((x: any) => x.id === "den-application" && x.enabled !== false) || data?.forms?.[0]
+      if (f && Array.isArray(f.questions)) { setFormDef(f); setFormId(f.id || wanted) }
+    }
+    // Prefill from existing application if present
+    if (s?.application?.answers) {
+      setForm(prev => ({ ...s.application.answers, ...prev }))
     }
   }
   useEffect(() => { load() }, [])
@@ -220,32 +236,65 @@ export default function VerifyPage() {
         if (d?.ok && d.answers) {
           setForm(prev => {
             const next = { ...prev }
+            // Don't overwrite values already loaded from application
             for (const [k, v] of Object.entries(d.answers as Record<string, string>)) {
               if (!next[k] && typeof v === "string") next[k] = v
             }
             return next
           })
-          setMsg("Loaded your previous intro answers — you can review and update them.")
+          if (!status?.application) setMsg("Loaded your previous intro answers — you can review and update them.")
         }
       } catch {}
       setPrefilled(true)
     })()
   }, [status?.connected, prefilled])
 
+  function validateBeforeSubmit(): string | null {
+    const looksLikeDefault = "preferredName" in form || "aboutFursona" in form
+    if (looksLikeDefault) {
+      if (form.birthday && form.age) {
+        const m = form.birthday.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+        const ageNum = parseInt(form.age, 10)
+        if (m && !Number.isNaN(ageNum)) {
+          const dd = parseInt(m[1],10), mm = parseInt(m[2],10)-1, yy = parseInt(m[3],10)
+          const dob = new Date(Date.UTC(yy, mm, dd))
+          if (!Number.isNaN(dob.getTime())) {
+            const now = new Date()
+            let calc = now.getUTCFullYear() - dob.getUTCFullYear()
+            const before = (now.getUTCMonth() < dob.getUTCMonth()) || (now.getUTCMonth() === dob.getUTCMonth() && now.getUTCDate() < dob.getUTCDate())
+            if (before) calc -= 1
+            if (calc !== ageNum) return `Birthday and age don't match (birthday implies age ${calc}). Please check both.`
+          }
+        }
+      }
+    }
+    return null
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    setSaving(true); setMsg("")
-    const r = await fetch("/api/linked-roles/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) })
+    setMsg("")
+    const err = validateBeforeSubmit()
+    if (err) { setMsg(err); return }
+    if (isDenApp && !isAccepted && !isPending && !rulesAgreed) { setMsg("Please read and agree to the rules before applying."); return }
+    setSaving(true)
+    const r = await fetch("/api/linked-roles/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, __formId: formId }) })
     const d = await r.json().catch(() => ({}))
     if (!r.ok) { setMsg(d.error || "Failed to submit"); setSaving(false); return }
-    setMsg("Submitted. You can close this page.")
-    await load()
+    setMsg(d.edited ? "Saved. Your intro will be updated shortly (no staff review needed for edits)." : (formId === 'ban-appeal' ? "Ban appeal submitted. Staff will review it." : "Submitted. Staff will review your application."))
+    if (formId === 'den-application') await load()
     setSaving(false)
   }
 
   const connected = !!status?.connected
   const app = status?.application
+  const isDenApp = formId === "den-application"
+  const isAccepted = isDenApp && app?.status === "accepted"
+  const isPending = isDenApp && app?.status === "submitted"
   const set = (k: string) => (v: string) => setForm(prev => ({ ...prev, [k]: v }))
+
+  const formTitle = isAccepted ? "Edit your intro" : (formDef.name || "Application")
+  const submitLabel = isAccepted ? "Save changes" : (isPending ? "Update application" : (formId === "ban-appeal" ? "Submit appeal" : "Submit application"))
 
   return (
     <main className="min-h-screen bg-background">
@@ -267,44 +316,78 @@ export default function VerifyPage() {
             <div className="border border-border rounded-xl bg-card/40 p-6">
               <h2 className="text-xl font-semibold">Connected</h2>
               <p className="mt-2 text-muted-foreground">Signed in as <span className="text-foreground font-medium">{status?.user?.username}</span> ({status?.user?.id}).</p>
-              <p className="mt-2 text-sm text-muted-foreground">Your account is connected. If the Botkisser Verified linked role is configured, it should be available in Discord.</p>
+              <p className="mt-2 text-sm text-muted-foreground">Your account is connected. If the Botkisser Verified linked role is configured in Discord, you can claim it in Server Settings → Linked Roles.</p>
             </div>
 
-            {app && app.status !== "denied" ? (
+            {isDenApp && app && (
               <div className="border border-border rounded-xl bg-card/40 p-6">
                 <h2 className="text-xl font-semibold">Application status</h2>
                 <p className="mt-2 text-muted-foreground">Status: <span className="text-foreground font-medium capitalize">{app.status}</span></p>
-                <p className="text-sm text-muted-foreground mt-1">Submitted {new Date(app.submittedAt).toLocaleString()}</p>
+                <p className="text-sm text-muted-foreground mt-1">Submitted {new Date(app.submittedAt).toLocaleString()}{(app as any).editedAt ? ` · Last edited ${new Date((app as any).editedAt).toLocaleString()}` : ""}</p>
+                {isAccepted && <p className="text-sm text-muted-foreground mt-2">You can edit your intro below. Edits update your existing intro message and do not notify staff.</p>}
+                {isPending && <p className="text-sm text-muted-foreground mt-2">You can update your application below while it is pending.</p>}
               </div>
-            ) : (
+            )}
+
+            {( !app || app.status === "denied" || isAccepted || isPending ) && (
               <form onSubmit={submit} className="border border-border rounded-xl bg-card/40 p-6 space-y-4">
-                <h2 className="text-xl font-semibold">{formDef.name || "Application"}</h2>
+                <h2 className="text-xl font-semibold">{formTitle}</h2>
                 {formDef.description ? <p className="text-sm text-muted-foreground -mt-2">{formDef.description}</p> : null}
-                {formDef.questions.map((q) => (
-                  <div key={q.id}>
-                    {q.type === "textarea" ? (
-                      <Area label={q.label + (q.required ? " *" : "")} value={form[q.id] || ""} onChange={set(q.id)} maxLength={q.maxLength} placeholder={q.placeholder} required={!!q.required} />
-                    ) : q.type === "timezone" ? (
-                      <div className="block">
-                        <span className="text-sm font-medium text-foreground">{q.label}{q.required ? " *" : ""}</span>
-                        <div className="mt-2"><TimezonePicker value={form[q.id] || ""} onChange={set(q.id)} /></div>
-                        {q.required ? <input tabIndex={-1} autoComplete="off" style={{opacity:0,height:0,position:"absolute"}} value={form[q.id] || ""} onChange={()=>{}} required /> : null}
-                      </div>
-                    ) : q.type === "select" ? (
-                      <label className="block">
-                        <span className="text-sm font-medium text-foreground">{q.label}{q.required ? " *" : ""}</span>
-                        <select value={form[q.id] || ""} onChange={e => set(q.id)(e.target.value)} required={!!q.required} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm">
-                          <option value="">Select...</option>
-                          {(q.options || []).map(o => <option key={o} value={o}>{o}</option>)}
-                        </select>
-                      </label>
-                    ) : (
-                      <Field label={q.label + (q.required ? " *" : "")} value={form[q.id] || ""} onChange={set(q.id)} placeholder={q.placeholder} maxLength={q.maxLength} required={!!q.required} />
-                    )}
+                <p className="text-xs text-muted-foreground">Fields marked <span className="text-foreground">*</span> are required. Fields marked <span className="text-foreground">Public</span> may appear on your intro in The Den. Fields marked <span className="text-foreground">Private</span> are for staff/review only.</p>
+
+                {isDenApp && !isAccepted && !isPending && (
+                  <div className="rounded-lg border border-border bg-background/60 p-4 space-y-3">
+                    <h3 className="font-medium text-foreground">Rules</h3>
+                    <p className="text-sm text-muted-foreground">Please read the <a href="/rules" className="underline text-foreground" target="_blank" rel="noreferrer">Den Rules</a> before applying. By applying, you agree to follow them.</p>
+                    <label className="flex items-start gap-2 text-sm text-muted-foreground">
+                      <input type="checkbox" checked={rulesAgreed} onChange={e => setRulesAgreed(e.target.checked)} className="mt-1" />
+                      <span>I have read and agree to the Den Rules.</span>
+                    </label>
                   </div>
-                ))}
+                )}
+
+                {formDef.questions.map((q) => {
+                  const published = q.published === true;
+                  const priv = q.published === false;
+                  const badge = published ? <span className="ml-2 text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded border border-emerald-500/40 text-emerald-400">Public</span> : priv ? <span className="ml-2 text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded border border-amber-500/40 text-amber-400">Private</span> : null;
+                  const label = <span className="text-sm font-medium text-foreground">{q.label}{q.required ? " *" : ""}{badge}</span>;
+                  const desc = q.description ? <p className="mt-1 text-xs text-muted-foreground">{q.description}</p> : null;
+                  return (
+                    <div key={q.id}>
+                      {q.type === "textarea" ? (
+                        <label className="block">
+                          {label}
+                          {desc}
+                          <textarea value={form[q.id] || ""} onChange={e => set(q.id)(e.target.value)} maxLength={q.maxLength} placeholder={q.placeholder} required={!!q.required} className="mt-1 w-full min-h-[120px] rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+                        </label>
+                      ) : q.type === "timezone" ? (
+                        <div className="block">
+                          {label}
+                          {desc}
+                          <div className="mt-2"><TimezonePicker value={form[q.id] || ""} onChange={set(q.id)} /></div>
+                          {q.required ? <input tabIndex={-1} autoComplete="off" style={{opacity:0,height:0,position:"absolute"}} value={form[q.id] || ""} onChange={()=>{}} required /> : null}
+                        </div>
+                      ) : q.type === "select" ? (
+                        <label className="block">
+                          {label}
+                          {desc}
+                          <select value={form[q.id] || ""} onChange={e => set(q.id)(e.target.value)} required={!!q.required} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm">
+                            <option value="">Select...</option>
+                            {(q.options || []).map(o => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        </label>
+                      ) : (
+                        <label className="block">
+                          {label}
+                          {desc}
+                          <input value={form[q.id] || ""} onChange={e => set(q.id)(e.target.value)} placeholder={q.placeholder} maxLength={q.maxLength} required={!!q.required} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+                        </label>
+                      )}
+                    </div>
+                  )
+                })}
                 <div className="flex items-center gap-3">
-                  <button disabled={saving} className="inline-flex items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{saving ? "Submitting..." : "Submit"}</button>
+                  <button disabled={saving} className="inline-flex items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{saving ? "Saving..." : submitLabel}</button>
                   <span className="text-sm text-muted-foreground">{msg}</span>
                 </div>
               </form>
