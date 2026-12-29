@@ -156,6 +156,7 @@ class IntroSystem(commands.Cog):
     @app_commands.guild_only()
     @app_commands.command(name="refresh_intros", description="Refresh the intro Excel file")
     async def refresh_intros(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
         self.workbook = None
         self.worksheet = None
         await self.init_excel()
@@ -165,7 +166,7 @@ class IntroSystem(commands.Cog):
             synced = await asyncio.to_thread(sync_intro_prefill, self.excel_path)
         except Exception as e:
             print(f"[refresh_intros] prefill sync failed: {e}")
-        await interaction.response.send_message(f"Intro Excel file refreshed! Synced {synced} prefill records.", ephemeral=True)
+        await interaction.followup.send(f"Intro Excel file refreshed! Synced {synced} prefill records.", ephemeral=True)
 
 async def setup(bot):
     await bot.add_cog(IntroSystem(bot))
