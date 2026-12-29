@@ -81,7 +81,12 @@ check_local ARCADE_SERVER_ID optional "used by arcade/web"
 
 echo ""
 echo "-- Web applications / linked roles --"
-check_local DEN_APPLY_REVIEW_CHANNEL_ID required "review channel for /verify applications"
+if have_env DEN_APPLY_REVIEW_CHANNEL_ID .env; then
+  printf "%sOK%s      %-35s %s\n" "$GREEN" "$NC" "DEN_APPLY_REVIEW_CHANNEL_ID" "$DIM(.env)$NC"
+else
+  printf "%sWARN%s    %-35s %s %s\n" "$YELLOW" "$NC" "DEN_APPLY_REVIEW_CHANNEL_ID" "$DIM(.env)$NC" "not set; code defaults to intro-DM review channel/config"
+  warn=$((warn+1))
+fi
 check_local DEN_MEMBER_ROLE_ID optional "defaults to intro DMs member role"
 
 echo ""
