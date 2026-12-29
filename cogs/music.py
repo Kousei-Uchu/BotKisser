@@ -507,8 +507,25 @@ class MusicCog(commands.Cog):
         try:
             if interaction.guild:
                 vc = interaction.guild.voice_client
+                # join invoker's VC if needed
+                if (not vc or not vc.is_connected()) and isinstance(interaction.user, discord.Member) and interaction.user.voice and interaction.user.voice.channel:
+                    ch = interaction.user.voice.channel
+                    vc = await self._ensure_voice(interaction.guild, ch)
+                    try:
+                        await asyncio.to_thread(_set_state, guild_id=interaction.guild.id, voice_channel_id=ch.id)
+                    except Exception:
+                        pass
+                elif vc and isinstance(interaction.user, discord.Member) and interaction.user.voice and interaction.user.voice.channel:
+                    # if user is in a different VC, move there
+                    target = interaction.user.voice.channel
+                    if vc.channel.id != target.id:
+                        vc = await self._ensure_voice(interaction.guild, target)
+                        try:
+                            await asyncio.to_thread(_set_state, guild_id=interaction.guild.id, voice_channel_id=target.id)
+                        except Exception:
+                            pass
                 if vc and not vc.is_playing() and not vc.is_paused():
-                    await interaction.followup.send(f"Playing: **{title}**", ephemeral=True)
+                    await interaction.followup.send(f"Playing: **{title}** in <#{vc.channel.id}>", ephemeral=True)
                     await self._play_item_direct(interaction.guild, vc, item)
                     direct_started = True
         except Exception as e:
