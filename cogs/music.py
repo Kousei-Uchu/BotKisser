@@ -1,0 +1,429 @@
+import asyncio
+import json
+import logging
+import os
+import re
+import shutil
+import time
+import urllib.parse
+import urllib.request
+from typing import Optional
+
+import discord
+from discord import app_commands
+from discord.ext import commands, tasks
+
+from utils.arcade.store import cmd
+
+log = logging.getLogger(__name__)
+
+SPOTIFY_RE = re.compile(r"https?://open\.spotify\.com/(track|album|playlist|artist)/([A-Za-z0-9]+)")
+YOUTUBE_RE = re.compile(r"(https?://)?(www\.)?(youtube\.com|youtu\.be|music\.youtube\.com)/")
+
+
+def _jget(key, default=None):
+    raw = cmd("GET", key)
+    if not raw:
+        return default
+    try:
+        return json.loads(raw)
+    except Exception:
+        return default
+
+
+def _jset(key, value):
+    cmd("SET", key, json.dumps(value))
+
+
+def _queue_pop():
+    raw = cmd("LPOP", "music:queue")
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except Exception:
+        return None
+
+
+def _queue_push(item: dict) -> None:
+    cmd("RPUSH", "music:queue", json.dumps(item))
+
+
+def _state() -> dict:
+    st = _jget("music:state", {}) or {}
+    st.setdefault("paused", False)
+    st.setdefault("volume", 100)
+    st.setdefault("voice_channel_id", None)
+    st.setdefault("guild_id", None)
+    return st
+
+
+def _set_state(**patch) -> dict:
+    st = _state()
+    st.update(patch)
+    st["updated_at"] = int(time.time())
+    _jset("music:state", st)
+    return st
+
+
+def _set_now(item: Optional[dict]) -> None:
+    if item is None:
+        cmd("DEL", "music:now")
+    else:
+        _jset("music:now", item)
+
+
+def _now() -> Optional[dict]:
+    return _jget("music:now")
+
+
+def _add_history(item: dict) -> None:
+    item = dict(item)
+    item["played_at"] = int(time.time())
+    cmd("LPUSH", "music:history", json.dumps(item))
+    cmd("LTRIM", "music:history", 0, 49)
+
+
+def parse_spotify_url(url: str):
+    m = SPOTIFY_RE.search(url or "")
+    if not m:
+        return None
+    return {"type": m.group(1), "id": m.group(2), "url": m.group(0)}
+
+
+def fetch_spotify_oembed(spotify_url: str) -> dict:
+    q = urllib.parse.urlencode({"url": spotify_url})
+    req = urllib.request.Request(
+        f"https://open.spotify.com/oembed?{q}",
+        headers={"User-Agent": "Mozilla/5.0"},
+    )
+    with urllib.request.urlopen(req, timeout=10) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    return {
+        "title": data.get("title") or "",
+        "artist": data.get("author_name") or "",
+        "thumb": data.get("thumbnail_url") or "",
+    }
+
+
+def ytdlp_json(query: str) -> Optional[dict]:
+    """Use yt-dlp to resolve a URL/search to metadata (no download)."""
+    ytdlp = shutil.which("yt-dlp")
+    if not ytdlp:
+        return None
+    cmdline = [
+        ytdlp,
+        "-J",
+        "--no-playlist",
+        "--skip-download",
+        "--quiet",
+        "--no-warnings",
+        query,
+    ]
+    import subprocess
+
+    r = subprocess.run(cmdline, capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        return None
+    try:
+        return json.loads(r.stdout)
+    except Exception:
+        return None
+
+
+def ytdlp_stream_url(query: str) -> Optional[dict]:
+    """Resolve to a direct audio stream URL + metadata."""
+    ytdlp = shutil.which("yt-dlp")
+    if not ytdlp:
+        return None
+    cmdline = [
+        ytdlp,
+        "-f",
+        "bestaudio/best",
+        "-g",
+        "--print-json",
+        "--no-playlist",
+        "--quiet",
+        "--no-warnings",
+        query,
+    ]
+    import subprocess
+
+    r = subprocess.run(cmdline, capture_output=True, text=True, timeout=90)
+    if r.returncode != 0:
+        return None
+    lines = [l for l in r.stdout.splitlines() if l.strip()]
+    if not lines:
+        return None
+    # last line is usually json, first is URL (with -g --print-json)
+    info = {}
+    stream = None
+    for line in lines:
+        if line.startswith("http://") or line.startswith("https://"):
+            stream = line.strip()
+        else:
+            try:
+                info = json.loads(line)
+            except Exception:
+                pass
+    if not stream:
+        # sometimes only json
+        stream = info.get("url")
+    if not stream:
+        return None
+    return {
+        "stream_url": stream,
+        "title": info.get("title") or query,
+        "artist": info.get("artist") or info.get("uploader") or "",
+        "thumb": info.get("thumbnail") or "",
+        "duration": int(info.get("duration") or 0),
+        "webpage_url": info.get("webpage_url") or query,
+    }
+
+
+def resolve_to_query(item: dict) -> str:
+    """Turn a queued item into a yt-dlp query/URL."""
+    url = str(item.get("source_url") or "")
+    kind = str(item.get("kind") or "")
+    sp = parse_spotify_url(url)
+    if sp and sp["type"] == "track":
+        title = str(item.get("title") or "")
+        artist = str(item.get("artist") or "")
+        if title:
+            q = f"{artist} - {title}" if artist else title
+            return f"ytsearch1:{q} audio"
+        # fallback: fetch oembed
+        try:
+            meta = fetch_spotify_oembed(sp["url"])
+            q = f"{meta.get('artist','')} - {meta.get('title','')}".strip(" -")
+            if q:
+                return f"ytsearch1:{q} audio"
+        except Exception:
+            pass
+        return f"ytsearch1:{url}"
+    if sp and sp["type"] in {"album", "playlist"}:
+        # Best-effort: search the title as a playlist/mix; real expansion would need Spotify API.
+        title = str(item.get("title") or "")
+        artist = str(item.get("artist") or "")
+        q = f"{artist} {title}".strip()
+        return f"ytsearch1:{q}" if q else f"ytsearch1:{url}"
+    if url.startswith("ytsearch"):
+        return url
+    if url.startswith("http://") or url.startswith("https://"):
+        return url
+    return f"ytsearch1:{url}"
+
+
+class MusicCog(commands.Cog):
+    """Plays music from the web queue in a voice channel."""
+
+    def __init__(self, bot: commands.Bot):
+        self.bot = bot
+        self._voice: Optional[discord.VoiceClient] = None
+        self._skip_requested = False
+        self._lock = asyncio.Lock()
+        self.player_loop.start()
+
+    def cog_unload(self):
+        self.player_loop.cancel()
+
+    async def _ensure_voice(self, guild: discord.Guild, channel: discord.VoiceChannel) -> Optional[discord.VoiceClient]:
+        vc = guild.voice_client
+        if vc and vc.is_connected():
+            if vc.channel.id != channel.id:
+                await vc.move_to(channel)
+            self._voice = vc
+            return vc
+        try:
+            vc = await channel.connect(timeout=15, reconnect=True)
+        except Exception as e:
+            log.warning("Voice connect failed: %s", e)
+            return None
+        self._voice = vc
+        return vc
+
+    @tasks.loop(seconds=2)
+    async def player_loop(self):
+        if self._lock.locked():
+            return
+        async with self._lock:
+            try:
+                await self._tick()
+            except Exception as e:
+                log.warning("music tick failed: %s", e)
+
+    async def _tick(self):
+        st = _state()
+        # handle skip
+        skip = cmd("GET", "music:skip")
+        if skip and self._voice and (self._voice.is_playing() or self._voice.is_paused()):
+            cmd("DEL", "music:skip")
+            self._voice.stop()
+            return
+
+        pause_flag = cmd("GET", "music:pause")
+        if self._voice:
+            if pause_flag == "1" and self._voice.is_playing():
+                self._voice.pause()
+            elif pause_flag != "1" and self._voice.is_paused():
+                self._voice.resume()
+
+        if self._voice and (self._voice.is_playing() or self._voice.is_paused()):
+            return
+
+        # nothing playing; get next item
+        item = _queue_pop()
+        if not item:
+            if _now():
+                _set_now(None)
+            return
+
+        guild_id = st.get("guild_id") or os.environ.get("DISCORD_GUILD_ID") or os.environ.get("ARCADE_SERVER_ID")
+        channel_id = st.get("voice_channel_id")
+        if not guild_id or not channel_id:
+            # no target VC configured; put it back? no, leave it popped and mark error
+            item["error"] = "No voice channel configured"
+            _set_now(item)
+            return
+
+        guild = self.bot.get_guild(int(guild_id))
+        if not guild:
+            return
+        channel = guild.get_channel(int(channel_id))
+        if not isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
+            return
+        vc = await self._ensure_voice(guild, channel)
+        if not vc:
+            return
+
+        query = resolve_to_query(item)
+        resolved = await asyncio.to_thread(ytdlp_stream_url, query)
+        if not resolved:
+            item["error"] = "Could not resolve audio"
+            _set_now(item)
+            return
+
+        now = dict(item)
+        now.update({
+            "title": resolved.get("title") or item.get("title"),
+            "artist": resolved.get("artist") or item.get("artist"),
+            "thumb": resolved.get("thumb") or item.get("thumb"),
+            "duration": resolved.get("duration") or item.get("duration"),
+            "webpage_url": resolved.get("webpage_url"),
+            "started_at": int(time.time()),
+        })
+        _set_now(now)
+        _add_history(now)
+
+        source = discord.FFmpegPCMAudio(
+            resolved["stream_url"],
+            before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin",
+            options="-vn",
+        )
+
+        def _after(err):
+            if err:
+                log.warning("player error: %s", err)
+
+        if vc.is_connected():
+            vc.play(source, after=_after)
+
+    @player_loop.before_loop
+    async def before_player_loop(self):
+        await self.bot.wait_until_ready()
+
+    @app_commands.command(name="music_join", description="Join your voice channel for music playback")
+    async def music_join(self, interaction: discord.Interaction):
+        if not interaction.guild or not isinstance(interaction.user, discord.Member):
+            await interaction.response.send_message("Use this in a server.", ephemeral=True)
+            return
+        if not interaction.user.voice or not interaction.user.voice.channel:
+            await interaction.response.send_message("Join a voice channel first.", ephemeral=True)
+            return
+        ch = interaction.user.voice.channel
+        await interaction.response.defer(ephemeral=True)
+        vc = await self._ensure_voice(interaction.guild, ch)
+        if not vc:
+            await interaction.followup.send("Couldn't join voice channel.", ephemeral=True)
+            return
+        _set_state(voice_channel_id=str(ch.id), guild_id=str(interaction.guild.id))
+        await interaction.followup.send(f"Joined {ch.mention}.", ephemeral=True)
+
+    @app_commands.command(name="music_leave", description="Leave the voice channel")
+    async def music_leave(self, interaction: discord.Interaction):
+        if not interaction.guild:
+            await interaction.response.send_message("Use this in a server.", ephemeral=True)
+            return
+        vc = interaction.guild.voice_client
+        if vc:
+            await vc.disconnect(force=True)
+        _set_now(None)
+        await interaction.response.send_message("Left voice channel.", ephemeral=True)
+
+    @app_commands.command(name="play", description="Add a Spotify/YouTube URL or search to the music queue")
+    @app_commands.describe(query="Spotify URL, YouTube URL, or search text")
+    async def play(self, interaction: discord.Interaction, query: str):
+        await interaction.response.defer(ephemeral=True)
+        sp = parse_spotify_url(query)
+        title = query
+        artist = ""
+        thumb = ""
+        kind = "search"
+        if sp:
+            kind = sp["type"]
+            try:
+                meta = await asyncio.to_thread(fetch_spotify_oembed, sp["url"])
+                title = meta.get("title") or title
+                artist = meta.get("artist") or ""
+                thumb = meta.get("thumb") or ""
+            except Exception:
+                pass
+            source_url = sp["url"]
+        elif query.startswith("http://") or query.startswith("https://"):
+            source_url = query
+            kind = "url"
+        else:
+            source_url = "ytsearch1:" + query
+        item = {
+            "id": f"{int(time.time()*1000)}-{abs(hash(source_url))%100000}",
+            "source_url": source_url,
+            "title": title,
+            "artist": artist,
+            "thumb": thumb,
+            "kind": kind,
+            "requested_by": str(interaction.user.id),
+            "added_at": int(time.time()),
+        }
+        _queue_push(item)
+        cmd("SET", "music:wake", str(int(time.time())))
+        await interaction.followup.send(f"Queued: **{title}**", ephemeral=True)
+
+    @app_commands.command(name="music_skip", description="Skip the current track")
+    async def music_skip(self, interaction: discord.Interaction):
+        cmd("SET", "music:skip", str(int(time.time())))
+        if interaction.guild and interaction.guild.voice_client:
+            vc = interaction.guild.voice_client
+            if vc.is_playing() or vc.is_paused():
+                vc.stop()
+        await interaction.response.send_message("Skip requested.", ephemeral=True)
+
+    @app_commands.command(name="music_queue", description="Show the music queue")
+    async def music_queue(self, interaction: discord.Interaction):
+        now = _now()
+        raw = cmd("LRANGE", "music:queue", 0, 19) or []
+        lines = []
+        if now:
+            lines.append(f"**Now:** {now.get('title') or now.get('source_url')}")
+        for i, item in enumerate(raw[:10]):
+            try:
+                it = json.loads(item)
+            except Exception:
+                continue
+            lines.append(f"{i+1}. {it.get('title') or it.get('source_url')}")
+        if not lines:
+            lines.append("Queue is empty.")
+        await interaction.response.send_message("\n".join(lines)[:1900], ephemeral=True)
+
+
+async def setup(bot: commands.Bot):
+    await bot.add_cog(MusicCog(bot))

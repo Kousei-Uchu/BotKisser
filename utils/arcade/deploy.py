@@ -121,9 +121,18 @@ def stage_winter():
     save("winter", secret)
     print("Hearthwild staged")
 
+def stage_music():
+    src = Path("music/player.html")
+    if not src.exists():
+        print("Music skipped: music/player.html not found")
+        return
+    (SITE / "music").mkdir(parents=True, exist_ok=True)
+    (SITE / "music/player.html").write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+    print("Music player staged")
+
 def main():
     name = os.getenv("VERCEL_PROJECT", "den-arcade")
-    for d in ("cogs", "utils", "games", "api", "debrief", "winter"):
+    for d in ("cogs", "utils", "games", "api", "debrief", "winter", "music"):
         shutil.rmtree(SITE / d, ignore_errors=True)
     # only arcade files are staged: never .env or the rest of the bot
     paths = ["cogs/arcade.py", *map(str, Path("utils/arcade").glob("*.py")), *map(str, Path("games").glob("*.*"))]
@@ -138,6 +147,7 @@ def main():
     (SITE / "debrief").mkdir(exist_ok=True)
     stage_debrief()
     stage_winter()
+    stage_music()
     if not (SITE / ".vercel").exists():
         sh("vercel", "project", "add", name, check=False)
         sh("vercel", "link", "--yes", "--project", name)

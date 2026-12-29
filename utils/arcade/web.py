@@ -14,6 +14,7 @@ from cogs import arcade
 from utils.arcade.store import cmd, lock, stats
 from utils.arcade.brain import load, save
 from utils.arcade import winter
+from utils.arcade import music
 
 def release_ms(rec):
     """When the debrief unlocks, in epoch ms, or None if it is open. The configured time is Sydney wall-clock
@@ -212,6 +213,18 @@ async def route(method, path, body):
             if not demo:
                 cmd("SADD", "ws:members", str(s["uid"]))
             out["open"] = is_open
+        return web.json_response(out)
+    if method == "GET" and path == "/music":
+        return web.Response(text=Path("music/player.html").read_text(encoding="utf-8"), content_type="text/html")
+    if method == "POST" and path.startswith("/api/music/"):
+        key = str(body.get("session"))
+        s = game.sessions.get(key)
+        game.sessions.local.pop(key, None)
+        if not s:
+            raise web.HTTPUnauthorized(text="Reopen the Activity")
+        game.sessions[key] = s
+        action = path[len("/api/music/"):]
+        out = music.handle(action, body, uid=str(s.get("uid") or ""))
         return web.json_response(out)
     if method == "POST" and path == "/api/debrief":
         key = str(body.get("session"))
