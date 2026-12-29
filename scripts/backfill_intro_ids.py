@@ -9,15 +9,18 @@ Usage (on Pi, read-only against Discord; writes a NEW xlsx by default):
 
 Requires DISCORD_TOKEN in env/.env and intro.channel_id in config.json.
 """
-import os, re, json, asyncio, shutil
+import os, re, json, asyncio, shutil, sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
 import openpyxl
 import aiohttp
 from dotenv import load_dotenv
 from utils.config_manager import ConfigManager
 
-load_dotenv('.env')
-ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / '.env')
 
 def norm(s): return str(s or "").strip().lower()
 
