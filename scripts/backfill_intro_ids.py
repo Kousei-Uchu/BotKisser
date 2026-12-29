@@ -252,7 +252,7 @@ async def main():
                 print(f'Row {row_idx}: AMBIGUOUS content match for {row.get("Username")} / {row.get("Preferred Name")}')
 
         if matched_uid:
-            ws.cell(row=row_idx, column=uid_col, value=int(matched_uid))
+            ws.cell(row=row_idx, column=uid_col, value=str(matched_uid))
             used_uids.add(matched_uid)
             updated += 1
             if match_reason.startswith('content'):
@@ -282,7 +282,7 @@ async def main():
         # build row
         new_row = {
             'Username': username,
-            'User ID': int(uid),
+            'User ID': str(uid),
             'Preferred Name': getf('preferred name', "what's your preferred name?"),
             'Pronouns': getf('pronouns'),
             'Reddit Username': getf('reddit username'),

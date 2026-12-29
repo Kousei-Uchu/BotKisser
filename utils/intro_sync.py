@@ -1,8 +1,19 @@
-import os, json
+import os, json, re
 from pathlib import Path
 
 def _normalize(v):
-    return str(v or "").strip()
+    if v is None:
+        return ""
+    if isinstance(v, float):
+        if v.is_integer():
+            return format(int(v), 'd')
+        return str(v).strip()
+    if isinstance(v, int):
+        return str(v)
+    s = str(v).strip()
+    if re.fullmatch(r'\d+\.0+', s):
+        return s.split('.')[0]
+    return s
 
 def _map_row(row: dict) -> dict:
     # Map known excel column names to form field IDs.
