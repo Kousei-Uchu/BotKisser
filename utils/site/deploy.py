@@ -20,6 +20,7 @@ This script intentionally does not copy secrets into the repo.
 """
 from __future__ import annotations
 
+import argparse
 import os
 import shutil
 import subprocess as sp
@@ -68,10 +69,22 @@ def _run(cmd: list[str], *, cwd: Path) -> sp.CompletedProcess[str]:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description="Deploy The Den Site to Vercel")
+    ap.add_argument("--no-sync", action="store_true", help="Skip syncing generated site data before deploy")
+    args = ap.parse_args()
+
     if not SITE.exists():
         raise SystemExit("site/ not found")
     if not (SITE / "package.json").exists():
         raise SystemExit("site/package.json not found")
+
+    if not args.no_sync:
+        try:
+            from utils.site.sync import sync_site
+            sync_site(bot=None)
+            print("Synced site content (config/rules).")
+        except Exception as e:
+            print(f"Warning: site sync failed ({e}); continuing with existing generated.json")
 
     _copy_site(SITE, STAGE)
 
