@@ -115,13 +115,20 @@ def fetch_spotify_oembed(spotify_url: str) -> dict:
     }
 
 
+def _ytdlp_base() -> list[str]:
+    ytdlp = shutil.which("yt-dlp")
+    if ytdlp:
+        return [ytdlp]
+    # common venv locations
+    for cand in ("./venv/bin/yt-dlp", os.path.expanduser("~/code/The-Den-Bot/venv/bin/yt-dlp")):
+        if os.path.exists(cand):
+            return [cand]
+    return ["python3", "-m", "yt_dlp"]
+
+
 def ytdlp_json(query: str) -> Optional[dict]:
     """Use yt-dlp to resolve a URL/search to metadata (no download)."""
-    ytdlp = shutil.which("yt-dlp")
-    if not ytdlp:
-        return None
-    cmdline = [
-        ytdlp,
+    cmdline = _ytdlp_base() + [
         "-J",
         "--no-playlist",
         "--skip-download",
@@ -142,11 +149,7 @@ def ytdlp_json(query: str) -> Optional[dict]:
 
 def ytdlp_stream_url(query: str) -> Optional[dict]:
     """Resolve to a direct audio stream URL + metadata."""
-    ytdlp = shutil.which("yt-dlp")
-    if not ytdlp:
-        return None
-    cmdline = [
-        ytdlp,
+    cmdline = _ytdlp_base() + [
         "-f",
         "bestaudio/best",
         "-g",
