@@ -217,15 +217,22 @@ async def route(method, path, body):
     if method == "GET" and path == "/music":
         return web.Response(text=Path("music/player.html").read_text(encoding="utf-8"), content_type="text/html")
     if method == "POST" and path.startswith("/api/music/"):
-        key = str(body.get("session"))
-        s = game.sessions.get(key)
-        game.sessions.local.pop(key, None)
-        if not s:
-            raise web.HTTPUnauthorized(text="Reopen the Activity")
-        game.sessions[key] = s
         action = path[len("/api/music/"):]
-        out = music.handle(action, body, uid=str(s.get("uid") or ""))
-        return web.json_response(out)
+        key = str(body.get("session") or "")
+        s = game.sessions.get(key) if key else None
+        if s:
+            game.sessions.local.pop(key, None)
+            game.sessions[key] = s
+            out = music.handle(action, body, uid=str(s.get("uid") or ""))
+            return web.json_response(out)
+        token = str(body.get("token") or body.get("key") or "")
+        if token:
+            uid = cmd("GET", f"music:token:{token}")
+            if uid:
+                out = music.handle(action, body, uid=str(uid))
+                return web.json_response(out)
+        # allow read-only state without auth? no, keep simple
+        raise web.HTTPUnauthorized(text="Open from /music_panel command or Arcade Activity")
     if method == "POST" and path == "/api/debrief":
         key = str(body.get("session"))
         s = game.sessions.get(key)

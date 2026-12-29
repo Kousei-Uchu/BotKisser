@@ -69,11 +69,15 @@
 <script>
 const qs = new URLSearchParams(location.search);
 let session = qs.get("session") || localStorage.getItem("music_session") || "";
+let token = qs.get("token") || localStorage.getItem("music_token") || "";
 
 async function api(action, body={}) {
+  const payload = {...body};
+  if (session) payload.session = session;
+  if (token) payload.token = token;
   const r = await fetch(`/api/music/${action}`, {
     method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({session, ...body})
+    body: JSON.stringify(payload)
   });
   const d = await r.json().catch(()=>({}));
   if (!r.ok) throw new Error(d.error || "Request failed");
@@ -81,30 +85,32 @@ async function api(action, body={}) {
 }
 
 async function ensureSession() {
-  if (session) return session;
+  if (session || token) return session || token;
   // Try Discord Activity handshake
   try {
     const sdkMod = await import("https://esm.sh/@discord/embedded-app-sdk");
     const DiscordSDK = sdkMod.DiscordSDK;
-    const sdk = new DiscordSDK(window.DISCORD_CLIENT_ID || "");
-    await sdk.ready();
-    const {code} = await sdk.commands.authorize({
-      client_id: window.DISCORD_CLIENT_ID,
-      response_type: "code",
-      state: "",
-      prompt: "none",
-      scope: ["identify","guilds"]
-    });
-    const r = await fetch("/api/login", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({code, guild: sdk.guildId, channel: sdk.channelId})});
-    const d = await r.json();
-    if (d.session) { session = d.session; localStorage.setItem("music_session", session); return session; }
+    const clientId = window.DISCORD_CLIENT_ID || qs.get("client_id") || "";
+    if (clientId) {
+      const sdk = new DiscordSDK(clientId);
+      await sdk.ready();
+      const {code} = await sdk.commands.authorize({
+        client_id: clientId,
+        response_type: "code",
+        state: "",
+        prompt: "none",
+        scope: ["identify","guilds"]
+      });
+      const r = await fetch("/api/login", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({code, guild: sdk.guildId, channel: sdk.channelId})});
+      const d = await r.json();
+      if (d.session) { session = d.session; localStorage.setItem("music_session", session); return session; }
+    }
   } catch (e) {
     console.warn("Discord SDK login failed", e);
   }
-  // Fallback: ask for session manually (for local/testing)
-  const manual = prompt("Paste arcade session key (from /music?session=...):");
-  if (manual) { session = manual.trim(); localStorage.setItem("music_session", session); }
-  return session;
+  const manual = prompt("Paste music panel token (from /music_panel):");
+  if (manual) { token = manual.trim(); localStorage.setItem("music_token", token); }
+  return session || token;
 }
 
 function esc(s){ return String(s||"").replace(/[&<>"']/g, c=>({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c])); }

@@ -91,6 +91,15 @@ def parse_spotify_url(url: str):
     return {"type": m.group(1), "id": m.group(2), "url": m.group(0)}
 
 
+def resolve_spotify_tracks(url: str):
+    try:
+        from utils.music.spotify import SpotifyClient
+        client = SpotifyClient()
+        return client.resolve_url(url)
+    except Exception:
+        return []
+
+
 def fetch_spotify_oembed(spotify_url: str) -> dict:
     q = urllib.parse.urlencode({"url": spotify_url})
     req = urllib.request.Request(
@@ -278,12 +287,34 @@ class MusicCog(commands.Cog):
                 _set_now(None)
             return
 
+        # Expand unexpanded spotify album/playlist items
+        sp = parse_spotify_url(str(item.get("source_url") or ""))
+        if sp and item.get("kind") in {"album", "playlist", "artist"}:
+            tracks = await asyncio.to_thread(resolve_spotify_tracks, sp["url"])
+            if tracks:
+                # push rest back in front (reverse so first plays next)
+                rest = [tr.to_item() for tr in tracks[1:200]]
+                # prepend rest in order: easiest rebuild
+                existing = cmd("LRANGE", "music:queue", 0, 499) or []
+                cmd("DEL", "music:queue")
+                for t in rest:
+                    t["id"] = f"{int(time.time()*1000)}-{abs(hash(t['source_url']+t.get('title','')))%100000}"
+                    t["requested_by"] = item.get("requested_by")
+                    t["added_at"] = int(time.time())
+                    cmd("RPUSH", "music:queue", json.dumps(t))
+                for e in existing:
+                    cmd("RPUSH", "music:queue", e)
+                first = tracks[0].to_item()
+                first["requested_by"] = item.get("requested_by")
+                item = first
+            # if expansion failed, fall through and try to resolve as a search
+
         guild_id = st.get("guild_id") or os.environ.get("DISCORD_GUILD_ID") or os.environ.get("ARCADE_SERVER_ID")
         channel_id = st.get("voice_channel_id")
         if not guild_id or not channel_id:
-            # no target VC configured; put it back? no, leave it popped and mark error
-            item["error"] = "No voice channel configured"
-            _set_now(item)
+            # no target VC configured; put it back at front
+            cmd("LPUSH", "music:queue", json.dumps(item))
+            _set_now(None)
             return
 
         guild = self.bot.get_guild(int(guild_id))
@@ -365,25 +396,44 @@ class MusicCog(commands.Cog):
     async def play(self, interaction: discord.Interaction, query: str):
         await interaction.response.defer(ephemeral=True)
         sp = parse_spotify_url(query)
-        title = query
-        artist = ""
-        thumb = ""
-        kind = "search"
         if sp:
-            kind = sp["type"]
+            tracks = await asyncio.to_thread(resolve_spotify_tracks, sp["url"])
+            if tracks:
+                for tr in tracks[:200]:
+                    item = tr.to_item()
+                    item["id"] = f"{int(time.time()*1000)}-{abs(hash(item['source_url']+item.get('title','')))%100000}"
+                    item["requested_by"] = str(interaction.user.id)
+                    item["added_at"] = int(time.time())
+                    _queue_push(item)
+                cmd("SET", "music:wake", str(int(time.time())))
+                if len(tracks) == 1:
+                    t = tracks[0]
+                    await interaction.followup.send(f"Queued: **{t.title}** — {t.artist}", ephemeral=True)
+                else:
+                    await interaction.followup.send(f"Queued **{len(tracks)}** tracks from Spotify {sp['type']}.", ephemeral=True)
+                return
+            # fallback
             try:
                 meta = await asyncio.to_thread(fetch_spotify_oembed, sp["url"])
-                title = meta.get("title") or title
-                artist = meta.get("artist") or ""
-                thumb = meta.get("thumb") or ""
             except Exception:
-                pass
+                meta = {}
             source_url = sp["url"]
+            title = meta.get("title") or query
+            artist = meta.get("artist") or ""
+            thumb = meta.get("thumb") or ""
+            kind = sp["type"]
         elif query.startswith("http://") or query.startswith("https://"):
             source_url = query
+            title = query
+            artist = ""
+            thumb = ""
             kind = "url"
         else:
             source_url = "ytsearch1:" + query
+            title = query
+            artist = ""
+            thumb = ""
+            kind = "search"
         item = {
             "id": f"{int(time.time()*1000)}-{abs(hash(source_url))%100000}",
             "source_url": source_url,
@@ -423,6 +473,22 @@ class MusicCog(commands.Cog):
         if not lines:
             lines.append("Queue is empty.")
         await interaction.response.send_message("\n".join(lines)[:1900], ephemeral=True)
+
+    @app_commands.command(name="music_panel", description="Get a web panel link to control music queue")
+    async def music_panel(self, interaction: discord.Interaction):
+        import secrets
+        token = secrets.token_urlsafe(18)
+        cmd("SET", f"music:token:{token}", str(interaction.user.id), "EX", 60*60*24*7)
+        host = ""
+        try:
+            host = open("data/arcade_host.txt").read().strip()
+        except Exception:
+            host = os.environ.get("ARCADE_HOST", "")
+        if host:
+            url = f"https://{host}/music?token={token}"
+        else:
+            url = f"/music?token={token} (arcade host unknown)"
+        await interaction.response.send_message(f"Music panel (7 days): {url}", ephemeral=True)
 
 
 async def setup(bot: commands.Bot):

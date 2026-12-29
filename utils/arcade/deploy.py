@@ -135,9 +135,15 @@ def main():
     for d in ("cogs", "utils", "games", "api", "debrief", "winter", "music"):
         shutil.rmtree(SITE / d, ignore_errors=True)
     # only arcade files are staged: never .env or the rest of the bot
-    paths = ["cogs/arcade.py", *map(str, Path("utils/arcade").glob("*.py")), *map(str, Path("games").glob("*.*"))]
+    paths = [
+        "cogs/arcade.py",
+        *map(str, Path("utils/arcade").glob("*.py")),
+        *map(str, Path("utils/music").glob("*.py")),
+        *map(str, Path("games").glob("*.*")),
+    ]
     files = {p: Path(p).read_text() for p in paths if not Path(p).name.startswith(".")}
     files |= {"api/index.py": Path("utils/arcade/web.py").read_text(), "utils/__init__.py": "",
+              "utils/music/__init__.py": Path("utils/music/__init__.py").read_text() if Path("utils/music/__init__.py").exists() else "",
               "utils/config_manager.py": "class ConfigManager:\n    def __init__(self, f): pass\n    def load_config(self): return {}\n",
               "requirements.txt": "discord.py>=2.6\ntzdata\n", ".gitignore": ".vercel\n.env*\n__pycache__\n",
               "vercel.json": '{"rewrites": [{"source": "/((?!debrief/).*)", "destination": "/api/index?p=/$1"}]}'}

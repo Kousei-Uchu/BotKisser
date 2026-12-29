@@ -135,15 +135,46 @@ def fetch_spotify_oembed(spotify_url: str):
     except Exception:
         return None
 
+def resolve_spotify_tracks(url: str):
+    """Return list of track dicts from a Spotify URL (best effort)."""
+    try:
+        from utils.music.spotify import SpotifyClient
+        client = SpotifyClient()
+        tracks = client.resolve_url(url)
+        return [tr.to_item() for tr in tracks]
+    except Exception:
+        return None
+
 def resolve_add(url: str, requested_by: str = ""):
     url = (url or "").strip()
     sp = parse_spotify_url(url)
     if sp:
+        # Try full Waveform-style Spotify metadata resolution.
+        tracks = resolve_spotify_tracks(sp["url"])
+        if tracks:
+            items = []
+            for t in tracks[:200]:  # safety cap
+                item = normalize_item(
+                    t.get("source_url") or sp["url"],
+                    title=t.get("title") or "",
+                    artist=t.get("artist") or "",
+                    requested_by=requested_by,
+                    thumb=t.get("thumb") or "",
+                    duration=int(t.get("duration") or 0),
+                    kind="track",
+                )
+                # keep useful spotify metadata
+                item["spotify_id"] = t.get("spotify_id")
+                item["isrc"] = t.get("isrc")
+                item["album"] = t.get("album")
+                queue_push(item)
+                items.append(item)
+            return items[0] if len(items) == 1 else {"kind": sp["type"], "count": len(items), "items": items[:5]}
+        # Fallback to oEmbed
         meta = fetch_spotify_oembed(sp["url"]) or {}
         title = meta.get("title") or f"Spotify {sp['type']}"
         artist = meta.get("artist") or ""
         thumb = meta.get("thumb") or ""
-        # For playlists/albums we just queue the URL as a container marker; bot will expand.
         item = normalize_item(sp["url"], title=title, artist=artist, requested_by=requested_by, thumb=thumb, kind=sp["type"])
         queue_push(item)
         return item
