@@ -396,9 +396,9 @@ class MusicCog(commands.Cog):
         _set_now(None)
         await interaction.response.send_message("Left voice channel.", ephemeral=True)
 
-    @app_commands.command(name="play", description="Add a Spotify/YouTube URL or search to the music queue")
+    @app_commands.command(name="music_play", description="Add a Spotify/YouTube URL or search to the music queue")
     @app_commands.describe(query="Spotify URL, YouTube URL, or search text")
-    async def play(self, interaction: discord.Interaction, query: str):
+    async def music_play(self, interaction: discord.Interaction, query: str):
         await interaction.response.defer(ephemeral=True)
         sp = parse_spotify_url(query)
         if sp:
