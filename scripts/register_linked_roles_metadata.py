@@ -47,6 +47,7 @@ req = urllib.request.Request(
     headers={
         "Authorization": f"Bot {TOKEN}",
         "Content-Type": "application/json",
+        "User-Agent": "Botkisser/1.0 (role-metadata setup)",
     },
     method="PUT",
 )
