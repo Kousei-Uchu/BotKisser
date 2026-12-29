@@ -22,6 +22,16 @@ export async function GET(request: NextRequest) {
   const state = verifyState(cookie)
   if (!state?.uid) return NextResponse.json({ ok: false })
   const session = await getLinkedSession(String(state.uid))
+  // Prefer exact Discord ID match
+  const byId = await upstash(["GET", "intro:prefill:id:" + String(state.uid)])
+  if (byId) {
+    try {
+      const parsed = JSON.parse(byId)
+      if (parsed?.answers && typeof parsed.answers === "object") {
+        return NextResponse.json({ ok: true, answers: parsed.answers, source: "intro-sheet-id" })
+      }
+    } catch {}
+  }
   const names = new Set<string>()
   if (state.u) names.add(String(state.u))
   if (session?.username) names.add(String(session.username))

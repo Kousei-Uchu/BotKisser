@@ -46,12 +46,14 @@ def sync_intro_prefill(excel_path: str) -> int:
     for row in rows[1:]:
         rec = dict(zip(headers, row))
         username = _normalize(rec.get("Username") or rec.get("username") or "")
-        if not username:
-            continue
+        uid = _normalize(rec.get("User ID") or rec.get("Discord ID") or rec.get("user_id") or "")
         mapped = _map_row(rec)
         if not mapped:
             continue
-        key = "intro:prefill:" + username.lower()
-        store_cmd("SET", key, json.dumps({"username": username, "answers": mapped}))
-        count += 1
+        payload = json.dumps({"username": username, "user_id": uid, "answers": mapped})
+        if username:
+            store_cmd("SET", "intro:prefill:" + username.lower(), payload)
+            count += 1
+        if uid.isdigit():
+            store_cmd("SET", f"intro:prefill:id:{uid}", payload)
     return count
