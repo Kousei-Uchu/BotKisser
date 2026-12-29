@@ -1,0 +1,117 @@
+import crypto from "crypto"
+
+const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL
+const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN
+const CLIENT_ID = process.env.DISCORD_CLIENT_ID || process.env.DISCORD_APP_ID
+const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET
+const BOT_TOKEN = process.env.DISCORD_TOKEN || process.env.BOT_TOKEN
+
+export type LinkedRoleSession = { discordId: string; username: string; avatar?: string | null; accessToken: string; refreshToken?: string; expiresAt: number }
+export type ApplicationData = { discordId: string; username: string; answers: Record<string, string>; submittedAt: string; status: "submitted" | "accepted" | "denied" }
+
+async function upstash(cmd: any[]) {
+  if (!UPSTASH_URL || !UPSTASH_TOKEN) throw new Error("Upstash not configured")
+  const res = await fetch(UPSTASH_URL, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${UPSTASH_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify(cmd),
+    cache: "no-store",
+  })
+  if (!res.ok) throw new Error(`Upstash ${res.status}`)
+  const data = await res.json() as any
+  return data.result
+}
+
+function b64url(input: Buffer | string) {
+  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input)
+  return buf.toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_")
+}
+function fromB64url(input: string) {
+  input = input.replace(/-/g, "+").replace(/_/g, "/")
+  while (input.length % 4) input += "="
+  return Buffer.from(input, "base64")
+}
+function secret() { return process.env.WIKI_SESSION_SECRET || process.env.LINKED_ROLES_SECRET || "" }
+
+export function signState(payload: Record<string, any>) {
+  const body = b64url(JSON.stringify({ ...payload, iat: Date.now() }))
+  const sig = b64url(crypto.createHmac("sha256", secret()).update(body).digest())
+  return `${body}.${sig}`
+}
+export function verifyState(token: string) {
+  if (!secret()) return null
+  const [body, sig] = token.split(".")
+  if (!body || !sig) return null
+  const expected = b64url(crypto.createHmac("sha256", secret()).update(body).digest())
+  if (sig.length !== expected.length) return null
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null
+  try { return JSON.parse(fromB64url(body).toString("utf8")) } catch { return null }
+}
+
+export function getOAuthUrl(origin: string, state: string) {
+  const u = new URL("https://discord.com/oauth2/authorize")
+  u.searchParams.set("client_id", CLIENT_ID || "")
+  u.searchParams.set("redirect_uri", `${origin}/api/linked-roles/callback`)
+  u.searchParams.set("response_type", "code")
+  u.searchParams.set("scope", "role_connections.write identify")
+  u.searchParams.set("state", state)
+  u.searchParams.set("prompt", "consent")
+  return u.toString()
+}
+
+export async function exchangeCode(origin: string, code: string) {
+  const res = await fetch("https://discord.com/api/oauth2/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: CLIENT_ID || "",
+      client_secret: CLIENT_SECRET || "",
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: `${origin}/api/linked-roles/callback`,
+    }),
+    cache: "no-store",
+  })
+  if (!res.ok) throw new Error(`token exchange failed ${res.status}`)
+  return await res.json() as any
+}
+
+export async function getDiscordUser(accessToken: string) {
+  const res = await fetch("https://discord.com/api/users/@me", { headers: { Authorization: `Bearer ${accessToken}` }, cache: "no-store" })
+  if (!res.ok) throw new Error("user fetch failed")
+  return await res.json() as any
+}
+
+export async function pushRoleConnection(accessToken: string, body: any) {
+  if (!CLIENT_ID) throw new Error("Missing client id")
+  const res = await fetch(`https://discord.com/api/v10/users/@me/applications/${CLIENT_ID}/role-connection`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  })
+  if (!res.ok) {
+    const t = await res.text().catch(() => "")
+    throw new Error(`role connection push failed ${res.status} ${t}`)
+  }
+  return await res.json().catch(() => ({}))
+}
+
+export async function saveLinkedSession(session: LinkedRoleSession) {
+  await upstash(["SET", `lr:session:${session.discordId}`, JSON.stringify(session), "EX", 60 * 60 * 24 * 30])
+}
+export async function getLinkedSession(discordId: string): Promise<LinkedRoleSession | null> {
+  const raw = await upstash(["GET", `lr:session:${discordId}`]).catch(() => null)
+  if (!raw) return null
+  try { return JSON.parse(raw) } catch { return null }
+}
+export async function saveApplication(app: ApplicationData) {
+  await upstash(["SET", `lr:app:${app.discordId}`, JSON.stringify(app)])
+  await upstash(["LPUSH", "lr:apps", app.discordId])
+  await upstash(["LTRIM", "lr:apps", 0, 499])
+}
+export async function getApplication(discordId: string): Promise<ApplicationData | null> {
+  const raw = await upstash(["GET", `lr:app:${discordId}`]).catch(() => null)
+  if (!raw) return null
+  try { return JSON.parse(raw) } catch { return null }
+}
