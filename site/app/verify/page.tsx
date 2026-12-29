@@ -5,10 +5,26 @@ import { Navigation } from "@/components/navigation"
 
 type Status = { connected: boolean; user?: { id: string; username: string }; application?: { status: string; submittedAt: string; answers: Record<string, string> } | null }
 
+const empty = {
+  preferredName: "",
+  pronouns: "",
+  redditUsername: "",
+  pronounsPage: "",
+  about: "",
+  age: "",
+  birthday: "",
+  favouriteQuote: "",
+  fursonaName: "",
+  fursonaSpecies: "",
+  aboutFursona: "",
+  joinGoals: "",
+  discoverySource: "",
+}
+
 export default function VerifyPage() {
   const [status, setStatus] = useState<Status | null>(null)
   const [msg, setMsg] = useState("")
-  const [form, setForm] = useState({ preferredName: "", pronouns: "", age: "", about: "", goals: "", source: "" })
+  const [form, setForm] = useState(empty)
   const [saving, setSaving] = useState(false)
 
   async function load() {
@@ -30,6 +46,7 @@ export default function VerifyPage() {
 
   const connected = !!status?.connected
   const app = status?.application
+  const set = (k: keyof typeof empty) => (v: string) => setForm({ ...form, [k]: v })
 
   return (
     <main className="min-h-screen bg-background">
@@ -71,14 +88,23 @@ export default function VerifyPage() {
               </div>
             ) : (
               <form onSubmit={submit} className="border border-border rounded-xl bg-card/40 p-6 space-y-4">
-                <h2 className="text-xl font-semibold">Application (optional)</h2>
-                <p className="text-sm text-muted-foreground -mt-2">If you’re applying to join The Den, you can also submit this form. Denmate access is still handled by staff/the normal process.</p>
-                <Field label="Preferred name *" value={form.preferredName} onChange={v => setForm({ ...form, preferredName: v })} />
-                <Field label="Pronouns *" value={form.pronouns} onChange={v => setForm({ ...form, pronouns: v })} />
-                <Field label="Age *" value={form.age} onChange={v => setForm({ ...form, age: v })} />
-                <Area label="Tell us about yourself *" value={form.about} onChange={v => setForm({ ...form, about: v })} />
-                <Area label="What are you hoping to get out of joining? *" value={form.goals} onChange={v => setForm({ ...form, goals: v })} />
-                <Field label="Where did you find us? (optional)" value={form.source} onChange={v => setForm({ ...form, source: v })} />
+                <h2 className="text-xl font-semibold">Application</h2>
+                <p className="text-sm text-muted-foreground -mt-2">Same questions as the old DM interview flow. Denmate access is still handled by staff/the normal process.</p>
+
+                <Field label="What's your preferred name? *" value={form.preferredName} onChange={set("preferredName")} />
+                <Field label="What pronouns do you feel comfortable with? *" value={form.pronouns} onChange={set("pronouns")} />
+                <Field label="What is your Reddit username? Include 'u/' (optional)" value={form.redditUsername} onChange={set("redditUsername")} placeholder="u/yourname" />
+                <Field label="Please link your pronouns page (optional)" value={form.pronounsPage} onChange={set("pronounsPage")} placeholder="https://..." />
+                <Area label="Tell me about you! (max 1024 chars) *" value={form.about} onChange={set("about")} maxLength={1024} />
+                <Field label="How old are you? *" value={form.age} onChange={set("age")} />
+                <Field label="Birthday? Format DD/MM/YYYY (optional)" value={form.birthday} onChange={set("birthday")} placeholder="DD/MM/YYYY" />
+                <Field label="Favourite quote (optional)" value={form.favouriteQuote} onChange={set("favouriteQuote")} />
+                <Field label="Fursona's name? *" value={form.fursonaName} onChange={set("fursonaName")} />
+                <Field label="Fursona species? *" value={form.fursonaSpecies} onChange={set("fursonaSpecies")} />
+                <Area label="About your fursona? (max 1024 chars) *" value={form.aboutFursona} onChange={set("aboutFursona")} maxLength={1024} />
+                <Area label="What are you hoping to get out of joining? *" value={form.joinGoals} onChange={set("joinGoals")} maxLength={1024} />
+                <Field label="Where did you find out about us? (optional)" value={form.discoverySource} onChange={set("discoverySource")} />
+
                 <div className="flex items-center gap-3">
                   <button disabled={saving} className="inline-flex items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{saving ? "Submitting..." : "Submit application"}</button>
                   <span className="text-sm text-muted-foreground">{msg}</span>
@@ -92,19 +118,19 @@ export default function VerifyPage() {
   )
 }
 
-function Field({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function Field({ label, value, onChange, placeholder, maxLength }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; maxLength?: number }) {
   return (
     <label className="block">
       <span className="text-sm font-medium text-foreground">{label}</span>
-      <input value={value} onChange={e => onChange(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+      <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} maxLength={maxLength} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
     </label>
   )
 }
-function Area({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function Area({ label, value, onChange, maxLength }: { label: string; value: string; onChange: (v: string) => void; maxLength?: number }) {
   return (
     <label className="block">
       <span className="text-sm font-medium text-foreground">{label}</span>
-      <textarea value={value} onChange={e => onChange(e.target.value)} className="mt-1 w-full min-h-[120px] rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+      <textarea value={value} onChange={e => onChange(e.target.value)} maxLength={maxLength} className="mt-1 w-full min-h-[120px] rounded-lg border border-border bg-background px-3 py-2 text-sm" />
     </label>
   )
 }
