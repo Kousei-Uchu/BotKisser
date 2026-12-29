@@ -115,3 +115,6 @@ export async function getApplication(discordId: string): Promise<ApplicationData
   if (!raw) return null
   try { return JSON.parse(raw) } catch { return null }
 }
+export async function clearReviewMarker(discordId: string) {
+  await upstash(["DEL", `lr:review:${discordId}`]).catch(() => null)
+}

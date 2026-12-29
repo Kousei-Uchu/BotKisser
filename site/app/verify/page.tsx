@@ -40,6 +40,9 @@ export default function VerifyPage() {
         <p className="mt-3 text-muted-foreground">
           Connect your Discord account and submit your Den application. This replaces the old DM interview flow.
         </p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Submitting the form does not grant access by itself. The linked/member access is granted only after staff review and acceptance.
+        </p>
 
         {!connected ? (
           <div className="mt-8 border border-border rounded-xl bg-card/40 p-6">
@@ -56,11 +59,14 @@ export default function VerifyPage() {
               <p className="mt-2 text-muted-foreground">Signed in as <span className="text-foreground font-medium">{status?.user?.username}</span> ({status?.user?.id}).</p>
             </div>
 
-            {app ? (
+            {app && app.status !== "denied" ? (
               <div className="border border-border rounded-xl bg-card/40 p-6">
                 <h2 className="text-xl font-semibold">Application status</h2>
                 <p className="mt-2 text-muted-foreground">Status: <span className="text-foreground font-medium capitalize">{app.status}</span></p>
                 <p className="text-sm text-muted-foreground mt-1">Submitted {new Date(app.submittedAt).toLocaleString()}</p>
+                {app.status === "submitted" && <p className="text-sm text-muted-foreground mt-3">Your application is waiting for staff review. Access/linked role is granted only after acceptance.</p>}
+                {app.status === "accepted" && <p className="text-sm text-muted-foreground mt-3">You’ve been accepted. If the server uses a Linked Role, it should now be available.</p>}
+                {app.status === "denied" && <p className="text-sm text-muted-foreground mt-3">Your application was not accepted this time. You can submit a new one.</p>}
               </div>
             ) : (
               <form onSubmit={submit} className="border border-border rounded-xl bg-card/40 p-6 space-y-4">

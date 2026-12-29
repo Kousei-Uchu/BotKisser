@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { verifyState, getLinkedSession, saveApplication, pushRoleConnection, getApplication } from "@/lib/linked-roles"
+import { verifyState, getLinkedSession, saveApplication, pushRoleConnection, getApplication, clearReviewMarker } from "@/lib/linked-roles"
 
 export async function POST(request: NextRequest) {
   const cookie = request.cookies.get("den_lr_session")?.value || ""
@@ -19,6 +19,10 @@ export async function POST(request: NextRequest) {
   }
   const session = await getLinkedSession(String(state.uid))
   if (!session) return NextResponse.json({ error: "Session expired, reconnect Discord" }, { status: 401 })
+  const existing = await getApplication(session.discordId)
+  if (existing?.status === "accepted") {
+    return NextResponse.json({ error: "Already accepted" }, { status: 400 })
+  }
   const app = {
     discordId: session.discordId,
     username: session.username,
@@ -27,6 +31,7 @@ export async function POST(request: NextRequest) {
     status: "submitted" as const,
   }
   await saveApplication(app)
+  await clearReviewMarker(session.discordId)
   await pushRoleConnection(session.accessToken, {
     platform_name: "The Den",
     platform_username: app.answers.preferredName || session.username,
