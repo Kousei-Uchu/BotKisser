@@ -1257,7 +1257,7 @@ function renderForms() {
 }
 
 async function loadForms() {
-  const res = await api("/forms");
+  const res = await api("/api/forms");
   formsState = res && Array.isArray(res.forms) ? res : {forms:[]};
   renderForms();
   const status=document.getElementById("forms-status"); if(status) status.textContent = `${formsState.forms.length} form(s) loaded.`;
@@ -1269,7 +1269,7 @@ document.addEventListener("click", async (e) => {
   if (t.id === "forms-save") {
     t.setAttribute("disabled","true");
     try {
-      const res = await api("/forms", {method:"PUT", body: JSON.stringify(formsState)});
+      const res = await api("/api/forms", {method:"PUT", body: JSON.stringify(formsState)});
       formsState = res.data || formsState;
       renderForms();
       const status=document.getElementById("forms-status"); if(status) status.textContent = "Saved.";
