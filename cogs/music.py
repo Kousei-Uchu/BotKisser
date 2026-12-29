@@ -240,6 +240,25 @@ class MusicCog(commands.Cog):
     def cog_unload(self):
         self.player_loop.cancel()
 
+    async def _open_panel(self, interaction: discord.Interaction) -> bool:
+        """Answer the command by opening the Activity on the music panel.
+
+        Must be the first response. Returns False, leaving the interaction unanswered, if Discord refuses."""
+        arcade = self.bot.get_cog("Arcade")
+        if arcade:
+            try:
+                # Discord allows 3 seconds to answer, so don't wait long on the store
+                await asyncio.wait_for(asyncio.to_thread(
+                    arcade.pending.__setitem__, str(interaction.user.id), ("music", "daily")), 1.5)
+            except Exception as e:
+                log.warning("could not preselect the music panel, opening the lobby: %r", e)
+        try:
+            await interaction.response.launch_activity()
+            return True
+        except discord.HTTPException as e:
+            log.warning("could not launch the Activity: %s", e)
+            return False
+
     async def _ensure_voice(self, guild: discord.Guild, channel: discord.VoiceChannel) -> Optional[discord.VoiceClient]:
         if not discord.opus.is_loaded():
             try:
@@ -430,7 +449,8 @@ class MusicCog(commands.Cog):
             await interaction.response.send_message("Join a voice channel first.", ephemeral=True)
             return
         ch = interaction.user.voice.channel
-        await interaction.response.defer(ephemeral=True)
+        if not await self._open_panel(interaction):
+            await interaction.response.defer(ephemeral=True)
         vc = await self._ensure_voice(interaction.guild, ch)
         if not vc:
             await interaction.followup.send("Couldn't join voice channel.", ephemeral=True)
@@ -452,7 +472,8 @@ class MusicCog(commands.Cog):
     @app_commands.command(name="music_play", description="Add a Spotify/YouTube URL or search to the music queue")
     @app_commands.describe(query="Spotify URL, YouTube URL, or search text")
     async def music_play(self, interaction: discord.Interaction, query: str):
-        await interaction.response.defer(ephemeral=True)
+        if not await self._open_panel(interaction):
+            await interaction.response.defer(ephemeral=True)
         sp = parse_spotify_url(query)
         if sp:
             tracks = await asyncio.to_thread(resolve_spotify_tracks, sp["url"])
@@ -600,9 +621,11 @@ class MusicCog(commands.Cog):
             lines.append("Queue is empty.")
         await interaction.response.send_message("\n".join(lines)[:1900], ephemeral=True)
 
-    @app_commands.command(name="music_panel", description="Get a web panel link to control music queue")
+    @app_commands.command(name="music_panel", description="Open the music panel")
     async def music_panel(self, interaction: discord.Interaction):
         import secrets
+        if not await self._open_panel(interaction):
+            await interaction.response.defer(ephemeral=True)
         token = secrets.token_urlsafe(18)
         await asyncio.to_thread(cmd, "SET", f"music:token:{token}", str(interaction.user.id), "EX", 60*60*24*7)
         host = ""
@@ -614,7 +637,7 @@ class MusicCog(commands.Cog):
             url = f"https://{host}/music?token={token}"
         else:
             url = f"/music?token={token} (arcade host unknown)"
-        await interaction.response.send_message(f"Music panel (7 days): {url}", ephemeral=True)
+        await interaction.followup.send(f"Outside Discord (7 days): {url}", ephemeral=True)
 
 
 async def setup(bot: commands.Bot):

@@ -115,11 +115,17 @@ async function ensureSession() {
 
 function esc(s){ return String(s||"").replace(/[&<>"']/g, c=>({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c])); }
 
+// Discord blocks outside images in Activities, so these go through the app's URL Mappings
+function art(url){
+  if(!url || !location.hostname.endsWith("discordsays.com")) return url || "";
+  return url.replace("https://i.ytimg.com/","/ext/yt/").replace("https://i.scdn.co/","/ext/sp/");
+}
+
 function render(st) {
   const now = st.now;
   document.getElementById("nowTitle").textContent = now ? (now.title || now.source_url || "Untitled") : "Nothing playing";
   document.getElementById("nowMeta").textContent = now ? [now.artist, now.requested_by ? `requested by ${now.requested_by}` : "", now.kind].filter(Boolean).join(" • ") : "";
-  document.getElementById("thumb").src = now?.thumb || "";
+  document.getElementById("thumb").src = art(now?.thumb);
   document.getElementById("thumb").style.visibility = now?.thumb ? "visible" : "hidden";
   document.getElementById("statusPill").textContent = st.state?.paused ? "paused" : (now ? "playing" : "idle");
   const q = st.queue || [];
