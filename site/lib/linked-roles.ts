@@ -6,7 +6,7 @@ const CLIENT_ID = process.env.DISCORD_CLIENT_ID || process.env.DISCORD_APP_ID
 const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET
 const BOT_TOKEN = process.env.DISCORD_TOKEN || process.env.BOT_TOKEN
 
-export type LinkedRoleSession = { discordId: string; username: string; avatar?: string | null; accessToken: string; refreshToken?: string; expiresAt: number }
+export type LinkedRoleSession = { discordId: string; username: string; discordUsername?: string; avatar?: string | null; accessToken: string; refreshToken?: string; expiresAt: number }
 export type ApplicationData = { discordId: string; username: string; answers: Record<string, string>; submittedAt: string; status: "submitted" | "accepted" | "denied" }
 
 async function upstash(cmd: any[]) {

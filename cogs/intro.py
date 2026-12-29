@@ -159,7 +159,13 @@ class IntroSystem(commands.Cog):
         self.workbook = None
         self.worksheet = None
         await self.init_excel()
-        await interaction.response.send_message("Intro Excel file refreshed!", ephemeral=True)
+        synced = 0
+        try:
+            from utils.intro_sync import sync_intro_prefill
+            synced = await asyncio.to_thread(sync_intro_prefill, self.excel_path)
+        except Exception as e:
+            print(f"[refresh_intros] prefill sync failed: {e}")
+        await interaction.response.send_message(f"Intro Excel file refreshed! Synced {synced} prefill records.", ephemeral=True)
 
 async def setup(bot):
     await bot.add_cog(IntroSystem(bot))

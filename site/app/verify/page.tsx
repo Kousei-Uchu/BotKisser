@@ -195,6 +195,7 @@ export default function VerifyPage() {
   const [form, setForm] = useState<Record<string, string>>({})
   const [formDef, setFormDef] = useState<FormDef>(FALLBACK_FORM)
   const [saving, setSaving] = useState(false)
+  const [prefilled, setPrefilled] = useState(false)
 
   async function load() {
     const [sr, fr] = await Promise.all([
@@ -209,6 +210,27 @@ export default function VerifyPage() {
     }
   }
   useEffect(() => { load() }, [])
+
+  useEffect(() => {
+    if (!status?.connected || prefilled) return
+    ;(async () => {
+      try {
+        const r = await fetch("/api/linked-roles/prefill", { cache: "no-store" })
+        const d = await r.json()
+        if (d?.ok && d.answers) {
+          setForm(prev => {
+            const next = { ...prev }
+            for (const [k, v] of Object.entries(d.answers as Record<string, string>)) {
+              if (!next[k] && typeof v === "string") next[k] = v
+            }
+            return next
+          })
+          setMsg("Loaded your previous intro answers — you can review and update them.")
+        }
+      } catch {}
+      setPrefilled(true)
+    })()
+  }, [status?.connected, prefilled])
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -261,22 +283,23 @@ export default function VerifyPage() {
                 {formDef.questions.map((q) => (
                   <div key={q.id}>
                     {q.type === "textarea" ? (
-                      <Area label={q.label + (q.required ? " *" : "")} value={form[q.id] || ""} onChange={set(q.id)} maxLength={q.maxLength} placeholder={q.placeholder} />
+                      <Area label={q.label + (q.required ? " *" : "")} value={form[q.id] || ""} onChange={set(q.id)} maxLength={q.maxLength} placeholder={q.placeholder} required={!!q.required} />
                     ) : q.type === "timezone" ? (
                       <div className="block">
                         <span className="text-sm font-medium text-foreground">{q.label}{q.required ? " *" : ""}</span>
                         <div className="mt-2"><TimezonePicker value={form[q.id] || ""} onChange={set(q.id)} /></div>
+                        {q.required ? <input tabIndex={-1} autoComplete="off" style={{opacity:0,height:0,position:"absolute"}} value={form[q.id] || ""} onChange={()=>{}} required /> : null}
                       </div>
                     ) : q.type === "select" ? (
                       <label className="block">
                         <span className="text-sm font-medium text-foreground">{q.label}{q.required ? " *" : ""}</span>
-                        <select value={form[q.id] || ""} onChange={e => set(q.id)(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm">
+                        <select value={form[q.id] || ""} onChange={e => set(q.id)(e.target.value)} required={!!q.required} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm">
                           <option value="">Select...</option>
                           {(q.options || []).map(o => <option key={o} value={o}>{o}</option>)}
                         </select>
                       </label>
                     ) : (
-                      <Field label={q.label + (q.required ? " *" : "")} value={form[q.id] || ""} onChange={set(q.id)} placeholder={q.placeholder} maxLength={q.maxLength} />
+                      <Field label={q.label + (q.required ? " *" : "")} value={form[q.id] || ""} onChange={set(q.id)} placeholder={q.placeholder} maxLength={q.maxLength} required={!!q.required} />
                     )}
                   </div>
                 ))}
@@ -293,19 +316,19 @@ export default function VerifyPage() {
   )
 }
 
-function Field({ label, value, onChange, placeholder, maxLength }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; maxLength?: number }) {
+function Field({ label, value, onChange, placeholder, maxLength, required }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; maxLength?: number; required?: boolean }) {
   return (
     <label className="block">
       <span className="text-sm font-medium text-foreground">{label}</span>
-      <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} maxLength={maxLength} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+      <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} maxLength={maxLength} required={required} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
     </label>
   )
 }
-function Area({ label, value, onChange, maxLength, placeholder }: { label: string; value: string; onChange: (v: string) => void; maxLength?: number; placeholder?: string }) {
+function Area({ label, value, onChange, maxLength, placeholder, required }: { label: string; value: string; onChange: (v: string) => void; maxLength?: number; placeholder?: string; required?: boolean }) {
   return (
     <label className="block">
       <span className="text-sm font-medium text-foreground">{label}</span>
-      <textarea value={value} onChange={e => onChange(e.target.value)} maxLength={maxLength} placeholder={placeholder} className="mt-1 w-full min-h-[120px] rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+      <textarea value={value} onChange={e => onChange(e.target.value)} maxLength={maxLength} placeholder={placeholder} required={required} className="mt-1 w-full min-h-[120px] rounded-lg border border-border bg-background px-3 py-2 text-sm" />
     </label>
   )
 }

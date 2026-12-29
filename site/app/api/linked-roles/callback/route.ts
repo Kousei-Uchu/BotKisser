@@ -15,6 +15,7 @@ export async function GET(request: NextRequest) {
     const session = {
       discordId: String(user.id),
       username: String(user.global_name || user.username || ""),
+      discordUsername: String(user.username || ""),
       avatar: user.avatar ?? null,
       accessToken: token.access_token,
       refreshToken: token.refresh_token,
