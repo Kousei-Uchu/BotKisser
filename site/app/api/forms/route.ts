@@ -39,6 +39,22 @@ const DEFAULT = {
         { id:"whyReturn", type:"textarea", label:"Why do you want to return / what will be different?", required:true, maxLength:2000, description:"Help us understand what will be different if you're unbanned.", published:false },
         { id:"anythingElse", type:"textarea", label:"Anything else staff should know? (optional)", required:false, maxLength:2000, description:"Optional.", published:false },
       ],
+    },
+    {
+      id: "moderator-application",
+      name: "Moderator Application",
+      enabled: true,
+      description: "Apply to help moderate The Den.",
+      questions: [
+        { id:"preferredName", type:"text", label:"Preferred name", required:true, description:"What should we call you?", published:false },
+        { id:"age", type:"number", label:"How old are you?", required:true, validation:"age", description:"Required.", published:false, min:13, max:120 },
+        { id:"timezone", type:"timezone", label:"What timezone are you in?", required:true, description:"Used to understand availability.", published:false },
+        { id:"availability", type:"textarea", label:"Availability", required:true, maxLength:1000, description:"When are you usually around? (days/times, timezone context welcome)", published:false },
+        { id:"experience", type:"textarea", label:"Moderation / community experience", required:true, maxLength:2000, description:"Tell us about any relevant experience (Discord or elsewhere).", published:false },
+        { id:"why", type:"textarea", label:"Why do you want to moderate The Den?", required:true, maxLength:2000, description:"What motivates you?", published:false },
+        { id:"conflict", type:"textarea", label:"How would you handle a conflict between members?", required:true, maxLength:2000, description:"Give an example or describe your approach.", published:false },
+        { id:"notes", type:"textarea", label:"Anything else? (optional)", required:false, maxLength:2000, description:"Optional.", published:false },
+      ],
     }
   ]
 }
@@ -55,7 +71,14 @@ export async function GET() {
     const data = await res.json() as any
     if (data?.result) {
       const parsed = JSON.parse(data.result)
-      if (parsed && Array.isArray(parsed.forms)) return NextResponse.json(parsed)
+      if (parsed && Array.isArray(parsed.forms)) {
+        // Merge in any missing default forms (e.g. newly added ban-appeal/mod apps)
+        const ids = new Set(parsed.forms.map((f: any) => f.id))
+        for (const df of DEFAULT.forms) {
+          if (!ids.has(df.id)) parsed.forms.push(df)
+        }
+        return NextResponse.json(parsed)
+      }
     }
   } catch {}
   return NextResponse.json(DEFAULT)

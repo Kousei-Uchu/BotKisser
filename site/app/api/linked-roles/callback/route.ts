@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { exchangeCode, getDiscordUser, saveLinkedSession, signState, verifyState, pushRoleConnection, getApplication } from "@/lib/linked-roles"
+import { exchangeCode, getDiscordUser, saveLinkedSession, signState, verifyState } from "@/lib/linked-roles"
 
 export async function GET(request: NextRequest) {
   const url = new URL(request.url)
@@ -22,18 +22,6 @@ export async function GET(request: NextRequest) {
       expiresAt: Date.now() + (Number(token.expires_in || 3600) * 1000),
     }
     await saveLinkedSession(session)
-
-    // Push baseline metadata so Discord sees the connection.
-    const existing = await getApplication(session.discordId)
-    await pushRoleConnection(session.accessToken, {
-      platform_name: "The Den",
-      platform_username: session.username,
-      metadata: {
-        verified: 1,
-        is_member: existing?.status === "accepted" ? 1 : 0,
-        application_submitted: existing ? 1 : 0,
-      },
-    }).catch(() => null)
 
     const cookie = signState({ uid: session.discordId, u: session.username })
     const res = NextResponse.redirect(`${origin}/verify?connected=1`)

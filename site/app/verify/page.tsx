@@ -198,6 +198,9 @@ export default function VerifyPage() {
   const [prefilled, setPrefilled] = useState(false)
   const [rulesAgreed, setRulesAgreed] = useState(false)
   const [formId, setFormId] = useState("den-application")
+  const [assisted, setAssisted] = useState(false)
+  const [assistedTargetId, setAssistedTargetId] = useState("")
+  const [assistedTargetName, setAssistedTargetName] = useState("")
 
   useEffect(() => {
     try {
@@ -221,7 +224,7 @@ export default function VerifyPage() {
       if (f && Array.isArray(f.questions)) { setFormDef(f); setFormId(f.id || wanted) }
     }
     // Prefill from existing application if present
-    if (s?.application?.answers) {
+    if (s?.application?.answers && !(new URLSearchParams(window.location.search).get('assisted'))) {
       setForm(prev => ({ ...s.application.answers, ...prev }))
     }
   }
@@ -278,7 +281,9 @@ export default function VerifyPage() {
     if (err) { setMsg(err); return }
     if (isDenApp && !isAccepted && !isPending && !rulesAgreed) { setMsg("Please read and agree to the rules before applying."); return }
     setSaving(true)
-    const r = await fetch("/api/linked-roles/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, __formId: formId }) })
+    const payload: any = { ...form, __formId: formId }
+    if (assisted) { payload.__assistedTargetId = assistedTargetId; payload.__assistedTargetName = assistedTargetName }
+    const r = await fetch("/api/linked-roles/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
     const d = await r.json().catch(() => ({}))
     if (!r.ok) { setMsg(d.error || "Failed to submit"); setSaving(false); return }
     setMsg(d.edited ? "Saved. Your intro will be updated shortly (no staff review needed for edits)." : (formId === 'ban-appeal' ? "Ban appeal submitted. Staff will review it." : "Submitted. Staff will review your application."))
@@ -301,25 +306,40 @@ export default function VerifyPage() {
       <Navigation />
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <p className="text-xs font-semibold tracking-[1.4px] text-primary uppercase">The Den</p>
-        <h1 className="mt-3 text-4xl font-bold tracking-[-1px]">Connect Botkisser</h1>
-        <p className="mt-3 text-muted-foreground">Connect your Discord account to Botkisser. This verifies your account and can give you the Botkisser Verified linked role.</p>
-        <p className="mt-2 text-sm text-muted-foreground">Existing members can connect too. Connecting is separate from the Denmate role.</p>
+        <h1 className="mt-3 text-4xl font-bold tracking-[-1px]">The Den Forms</h1>
+        <p className="mt-3 text-muted-foreground">Connect your Discord account to apply, edit your intro, submit a moderator application, or send a ban appeal.</p>
 
         {!connected ? (
-          <div className="mt-8 border border-border rounded-xl bg-card/40 p-6">
-            <h2 className="text-xl font-semibold">Connect Discord</h2>
-            <p className="mt-2 text-muted-foreground">We use Discord to confirm who you are and link your account to Botkisser.</p>
-            <a href="/api/linked-roles" className="mt-4 inline-flex items-center justify-center rounded-lg bg-[#5865F2] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#4752C4] transition-colors">Connect Discord</a>
+          <div className="mt-8 space-y-6">
+            <div className="border border-border rounded-xl bg-card/40 p-6">
+              <h2 className="text-xl font-semibold">Connect Discord</h2>
+              <p className="mt-2 text-muted-foreground">We use Discord to confirm who you are.</p>
+              <a href="/api/linked-roles" className="mt-4 inline-flex items-center justify-center rounded-lg bg-[#5865F2] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#4752C4] transition-colors">Connect Discord</a>
+            </div>
+            <div className="border border-border rounded-xl bg-card/40 p-6">
+              <h2 className="text-lg font-semibold">Forms</h2>
+              <p className="mt-2 text-sm text-muted-foreground">Sign in with Discord to access forms.</p>
+              <div className="mt-3 flex flex-wrap gap-2 text-sm">
+                <a href="/verify?form=den-application" className="px-3 py-1.5 rounded-lg border border-border text-muted-foreground">Den application</a>
+                <a href="/verify?form=moderator-application" className="px-3 py-1.5 rounded-lg border border-border text-muted-foreground">Moderator application</a>
+                <a href="/verify?form=ban-appeal" className="px-3 py-1.5 rounded-lg border border-border text-muted-foreground">Ban appeal</a>
+              </div>
+            </div>
           </div>
         ) : (
           <div className="mt-8 space-y-6">
             <div className="border border-border rounded-xl bg-card/40 p-6">
               <h2 className="text-xl font-semibold">Connected</h2>
               <p className="mt-2 text-muted-foreground">Signed in as <span className="text-foreground font-medium">{status?.user?.username}</span> ({status?.user?.id}).</p>
-              <p className="mt-2 text-sm text-muted-foreground">Your account is connected. If the Botkisser Verified linked role is configured in Discord, you can claim it in Server Settings → Linked Roles.</p>
+              <p className="mt-2 text-sm text-muted-foreground">Your Discord account is connected.</p>
+              <div className="mt-3 flex flex-wrap gap-2 text-sm">
+                <a href="/verify?form=den-application" className={`px-3 py-1.5 rounded-lg border ${formId==='den-application'?'border-primary text-foreground':'border-border text-muted-foreground'}`}>Den application</a>
+                <a href="/verify?form=moderator-application" className={`px-3 py-1.5 rounded-lg border ${formId==='moderator-application'?'border-primary text-foreground':'border-border text-muted-foreground'}`}>Moderator application</a>
+                <a href="/verify?form=ban-appeal" className={`px-3 py-1.5 rounded-lg border ${formId==='ban-appeal'?'border-primary text-foreground':'border-border text-muted-foreground'}`}>Ban appeal</a>
+              </div>
             </div>
 
-            {isDenApp && app && (
+            {isDenApp && !assisted && app && (
               <div className="border border-border rounded-xl bg-card/40 p-6">
                 <h2 className="text-xl font-semibold">Application status</h2>
                 <p className="mt-2 text-muted-foreground">Status: <span className="text-foreground font-medium capitalize">{app.status}</span></p>
@@ -334,6 +354,26 @@ export default function VerifyPage() {
                 <h2 className="text-xl font-semibold">{formTitle}</h2>
                 {formDef.description ? <p className="text-sm text-muted-foreground -mt-2">{formDef.description}</p> : null}
                 <p className="text-xs text-muted-foreground">Fields marked <span className="text-foreground">*</span> are required. Fields marked <span className="text-foreground">Public</span> may appear on your intro in The Den. Fields marked <span className="text-foreground">Private</span> are for staff/review only.</p>
+
+                <div className="rounded-lg border border-border bg-background/60 p-4 space-y-3">
+                  <label className="flex items-start gap-2 text-sm text-muted-foreground">
+                    <input type="checkbox" checked={assisted} onChange={e => setAssisted(e.target.checked)} className="mt-1" />
+                    <span><span className="text-foreground font-medium">Staff assisted mode (Admin+)</span> — fill this out on behalf of a user.</span>
+                  </label>
+                  {assisted && (
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <label className="block">
+                        <span className="text-sm font-medium text-foreground">Target Discord User ID *</span>
+                        <input value={assistedTargetId} onChange={e=>setAssistedTargetId(e.target.value)} placeholder="e.g. 123456789012345678" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+                      </label>
+                      <label className="block">
+                        <span className="text-sm font-medium text-foreground">Target name (optional)</span>
+                        <input value={assistedTargetName} onChange={e=>setAssistedTargetName(e.target.value)} placeholder="Display name / username" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+                      </label>
+                      <p className="text-xs text-muted-foreground sm:col-span-2">Only Admin+ users can submit in assisted mode. The submission will be recorded for the target user.</p>
+                    </div>
+                  )}
+                </div>
 
                 {isDenApp && !isAccepted && !isPending && (
                   <div className="rounded-lg border border-border bg-background/60 p-4 space-y-3">
@@ -380,7 +420,22 @@ export default function VerifyPage() {
                         <label className="block">
                           {label}
                           {desc}
-                          <input value={form[q.id] || ""} onChange={e => set(q.id)(e.target.value)} placeholder={q.placeholder} maxLength={q.maxLength} required={!!q.required} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+                          <input
+                            type={q.validation === 'age' || q.type === 'number' ? 'number' : (q.validation === 'url' ? 'url' : 'text')}
+                            inputMode={q.validation === 'age' ? 'numeric' : undefined}
+                            min={(q as any).min ?? (q.validation === 'age' ? 13 : undefined)}
+                            max={(q as any).max ?? (q.validation === 'age' ? 120 : undefined)}
+                            pattern={q.validation === 'birthday' ? '\\d{2}/\\d{2}/\\d{4}' : (q.validation === 'reddit' ? '.*u/.*' : undefined)}
+                            value={form[q.id] || ""}
+                            onChange={e => set(q.id)(e.target.value)}
+                            placeholder={q.placeholder || (q.validation === 'birthday' ? 'DD/MM/YYYY' : q.validation === 'reddit' ? 'u/username' : undefined)}
+                            maxLength={q.maxLength}
+                            required={!!q.required}
+                            className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                          />
+                          {q.validation === 'birthday' && <span className="mt-1 block text-xs text-muted-foreground">Format: DD/MM/YYYY</span>}
+                          {q.validation === 'reddit' && <span className="mt-1 block text-xs text-muted-foreground">Must include <code>u/</code></span>}
+                          {q.validation === 'url' && <span className="mt-1 block text-xs text-muted-foreground">Must be a https:// link</span>}
                         </label>
                       )}
                     </div>

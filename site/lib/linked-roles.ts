@@ -53,7 +53,7 @@ export function getOAuthUrl(origin: string, state: string) {
   u.searchParams.set("client_id", CLIENT_ID || "")
   u.searchParams.set("redirect_uri", `${origin}/api/linked-roles/callback`)
   u.searchParams.set("response_type", "code")
-  u.searchParams.set("scope", "role_connections.write identify")
+  u.searchParams.set("scope", "identify")
   u.searchParams.set("state", state)
   u.searchParams.set("prompt", "consent")
   return u.toString()

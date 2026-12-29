@@ -54,6 +54,10 @@ class ReviewView(discord.ui.View):
     async def deny(self, interaction: discord.Interaction, button: discord.ui.Button):
         await self.cog.handle_decision(interaction, accepted=False)
 
+    @discord.ui.button(label="Interview", style=discord.ButtonStyle.blurple, custom_id="denapp:interview")
+    async def interview(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.cog.handle_interview(interaction)
+
 class ApplicationsCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -153,6 +157,54 @@ class ApplicationsCog(commands.Cog):
         embed = self._build_intro_embed(answers)
         msg = await channel.send(content=f"Here is {member.mention}'s intro!", embed=embed)
         return msg.id
+
+    async def handle_interview(self, interaction: discord.Interaction):
+        if not interaction.guild or not interaction.user.guild_permissions.manage_roles:
+            await interaction.response.send_message("No permission.", ephemeral=True)
+            return
+        uid = None
+        if interaction.message and interaction.message.embeds:
+            for f in interaction.message.embeds[0].fields:
+                if f.name == "User ID":
+                    uid = f.value.strip()
+        if not uid:
+            await interaction.response.send_message("Could not find user ID.", ephemeral=True)
+            return
+        cfg = (ConfigManager('config.json').load_config() or {})
+        app_cfg = cfg.get('applications') or cfg.get('introdms') or {}
+        target_server_id = int(app_cfg.get('target_server_id') or interaction.guild.id)
+        interview_category_id = int(app_cfg.get('interview_category_id') or cfg.get('introdms', {}).get('interview_category_id') or 1369630301235445820)
+        guild = self.bot.get_guild(target_server_id) or interaction.guild
+        category = discord.utils.get(guild.categories, id=interview_category_id)
+        member = guild.get_member(int(uid))
+        if member is None:
+            try:
+                member = await guild.fetch_member(int(uid))
+            except Exception:
+                member = None
+        channel_name = f"interview-{(member.name if member else uid).lower()}"
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(view_channel=False),
+            interaction.user: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True),
+        }
+        if member:
+            overwrites[member] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
+        bot_member = guild.me
+        if bot_member:
+            overwrites[bot_member] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, manage_channels=True)
+        interview_channel = await guild.create_text_channel(channel_name, category=category, overwrites=overwrites, reason=f"Interview for {uid}")
+        app = _get(f"lr:app:{uid}") or {}
+        app["status"] = "interview"
+        app["interviewBy"] = str(interaction.user.id)
+        app["interviewAt"] = discord.utils.utcnow().isoformat()
+        app["interviewChannelId"] = str(interview_channel.id)
+        _set(f"lr:app:{uid}", app)
+        _set(self._pending_key(uid), "interview")
+        embed = interaction.message.embeds[0] if interaction.message.embeds else discord.Embed(title="Application")
+        action = discord.Embed(title="Action Log", color=discord.Color.blurple())
+        action.add_field(name="Interview Opened", value=f"{interaction.user.mention} started an interview for <@{uid}>. {interview_channel.mention}", inline=False)
+        await interaction.message.edit(embeds=[embed, action], view=None)
+        await interaction.response.send_message(f"Interview channel created: {interview_channel.mention}", ephemeral=True)
 
     async def handle_decision(self, interaction: discord.Interaction, *, accepted: bool):
         if not interaction.guild or not interaction.user.guild_permissions.manage_roles:
