@@ -102,9 +102,9 @@ async def main():
                 fval = str(f.get('value') or '').strip()
                 if fname:
                     fields[fname] = fval
-                if fname in {'preferred name', "what's your preferred name?"}:
+                if fname in {'preferred name', "what's your preferred name?", 'my preferred name:', 'my preferred name'}:
                     names.add(norm_val(fval))
-                if fname == 'username':
+                if fname in {'username', 'my reddit username:', 'my reddit username'}:
                     names.add(norm_val(fval))
         mention_map[uid] = {'names': names, 'fields': fields}
 
@@ -144,17 +144,17 @@ async def main():
 
     # Map sheet column names to embed field names
     field_map = {
-        'Preferred Name': ['preferred name', "what's your preferred name?"],
-        'Pronouns': ['pronouns'],
-        'Reddit Username': ['reddit username'],
-        'Pronouns Page': ['pronouns page'],
-        'About': ['about'],
-        'Age': ['age'],
-        'Birthday': ['birthday', 'age/birthday'],
+        'Preferred Name': ['preferred name', "what's your preferred name?", 'my preferred name:', 'my preferred name'],
+        'Pronouns': ['pronouns', 'my pronouns:', 'my pronouns'],
+        'Reddit Username': ['reddit username', 'my reddit username:', 'my reddit username'],
+        'Pronouns Page': ['pronouns page', 'please link your pronouns page!'],
+        'About': ['about', 'more about me:', 'more about me'],
+        'Age': ['age', 'my age bracket', 'my age bracket:', 'how old are you?'],
+        'Birthday': ['birthday', 'age/birthday', "birthday? format 'dd/mm/yyyy' (optional)"],
         'Favourite Quote': ['favourite quote', 'favorite quote'],
-        'Fursona Name': ['fursona name'],
-        'Fursona Species': ['fursona species'],
-        'About Fursona': ['about fursona'],
+        'Fursona Name': ['fursona name', "my fursona's name:", "my fursona's name"],
+        'Fursona Species': ['fursona species', "my fursona's species:", "my fursona's species"],
+        'About Fursona': ['about fursona', "my fursona's info:", "my fursona's info"],
         'Join Goals': ['join goals', 'what do you want from the den?'],
         'Discovery Source': ['discovery source', 'how did you find us?'],
     }
