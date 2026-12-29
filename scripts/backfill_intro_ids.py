@@ -49,12 +49,17 @@ async def fetch_intro_messages(channel_id: int, token: str):
                 break
     return msgs
 
-async def fetch_user(user_id: int, token: str):
+async def fetch_user(user_id: int, token: str, session: aiohttp.ClientSession):
     headers = {"Authorization": f"Bot {token}"}
-    async with aiohttp.ClientSession() as session:
+    for _ in range(3):
         async with session.get(f"https://discord.com/api/v10/users/{user_id}", headers=headers) as r:
             if r.status == 200:
                 return await r.json()
+            if r.status == 429:
+                data = await r.json()
+                await asyncio.sleep(float(data.get('retry_after', 1)) + 0.2)
+                continue
+            return None
     return None
 
 async def main():
@@ -107,14 +112,21 @@ async def main():
 
     # resolve usernames for mentioned IDs (helps match sheet Username)
     id_to_info = {}
-    for uid, info in mention_map.items():
-        user = await fetch_user(int(uid), token)
-        allnames = set(info['names'])
-        if user:
-            allnames.add(norm(user.get('username')))
-            allnames.add(norm(user.get('global_name')))
-            print(f'  {uid} -> {user.get("username")} / {user.get("global_name")} names={allnames}')
-        id_to_info[uid] = {'names': allnames, 'fields': info['fields']}
+    async with aiohttp.ClientSession() as session:
+        for uid, info in mention_map.items():
+            user = await fetch_user(int(uid), token, session)
+            allnames = set(info['names'])
+            uname = ''
+            gname = ''
+            if user:
+                uname = str(user.get('username') or '')
+                gname = str(user.get('global_name') or '')
+                allnames.add(norm(uname))
+                allnames.add(norm(gname))
+                print(f'  {uid} -> {uname} / {gname} names={allnames}')
+            else:
+                print(f'  {uid} -> (fetch failed) names={allnames}')
+            id_to_info[uid] = {'names': allnames, 'fields': info['fields'], 'username': uname, 'global_name': gname}
 
     wb = openpyxl.load_workbook(excel_path)
     ws = wb["Responses"] if "Responses" in wb.sheetnames else wb.active
@@ -266,14 +278,7 @@ async def main():
                 if v:
                     return v
             return ''
-        # get discord username
-        user = await fetch_user(int(uid), token)
-        username = ''
-        if user:
-            username = user.get('username') or ''
-        if not username:
-            # fallback to embed
-            username = getf('username') or ''
+        username = info.get('username') or getf('username') or ''
         # build row
         new_row = {
             'Username': username,
@@ -292,10 +297,16 @@ async def main():
             'Join Goals': getf('join goals', 'what do you want from the den?'),
             'Discovery Source': getf('discovery source', 'how did you find us?'),
         }
-        # only add if there's any meaningful content
-        if not any(str(new_row.get(k) or '').strip() for k in ('Preferred Name','About','Fursona Name','Pronouns')):
-            print(f'Skip {uid} ({username}): no meaningful embed content')
-            continue
+        # only add if there's any meaningful content at all
+        has_content = any(str(new_row.get(k) or '').strip() for k in (
+            'Preferred Name','About','Fursona Name','Pronouns','Fursona Species','About Fursona','Favourite Quote','Discovery Source','Join Goals','Reddit Username'))
+        if not has_content:
+            # still add a minimal row if we at least know the username/id (so ID is recorded)
+            if username:
+                pass  # add minimal row
+            else:
+                print(f'Skip {uid}: no content and no username')
+                continue
         # append
         row_idx = ws.max_row + 1
         for h, v in new_row.items():
