@@ -14,6 +14,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from utils.arcade.store import cmd
+from utils.music.match import MatchTarget, SearchCandidate, pick_audio_source
 
 log = logging.getLogger(__name__)
 
@@ -193,37 +194,115 @@ def ytdlp_stream_url(query: str) -> Optional[dict]:
     }
 
 
-def resolve_to_query(item: dict) -> str:
-    """Turn a queued item into a yt-dlp query/URL."""
+def _candidate_from_item(item: dict) -> SearchCandidate:
+    """Build a SearchCandidate from a queued item (Spotify or plain)."""
     url = str(item.get("source_url") or "")
-    kind = str(item.get("kind") or "")
+    title = str(item.get("title") or "")
+    artist = str(item.get("artist") or "")
+    isrc = str(item.get("isrc") or "") or None
+    spotify_id = str(item.get("spotify_id") or "") or None
+    duration_s = item.get("duration")
+    duration_ms = float(duration_s) * 1000 if isinstance(duration_s, (int, float)) and duration_s > 0 else None
+    thumb = str(item.get("thumb") or "") or None
+    album = str(item.get("album") or "") or None
     sp = parse_spotify_url(url)
-    if sp and sp["type"] == "track":
-        title = str(item.get("title") or "")
-        artist = str(item.get("artist") or "")
-        if title:
-            q = f"{artist} - {title}" if artist else title
-            return f"ytsearch1:{q} audio"
-        # fallback: fetch oembed
-        try:
-            meta = fetch_spotify_oembed(sp["url"])
-            q = f"{meta.get('artist','')} - {meta.get('title','')}".strip(" -")
-            if q:
-                return f"ytsearch1:{q} audio"
-        except Exception:
-            pass
-        return f"ytsearch1:{url}"
-    if sp and sp["type"] in {"album", "playlist"}:
-        # Best-effort: search the title as a playlist/mix; real expansion would need Spotify API.
-        title = str(item.get("title") or "")
-        artist = str(item.get("artist") or "")
-        q = f"{artist} {title}".strip()
-        return f"ytsearch1:{q}" if q else f"ytsearch1:{url}"
+    origin = "spotify" if sp else ("youtube" if ("youtube.com" in url or "youtu.be" in url) else "spotify")
+    youtube_id = None
+    if "youtube.com/watch" in url or "youtu.be/" in url:
+        # extract simple id
+        m = re.search(r"[?&]v=([A-Za-z0-9_-]{6,})", url)
+        if not m:
+            m = re.search(r"youtu\.be/([A-Za-z0-9_-]{6,})", url)
+        if m:
+            youtube_id = m.group(1)
+    # Build artists list like Waveform when we have a single artist name
+    artists = []
+    if artist:
+        # preserve comma-separated display but keep structured list simple
+        names = [a.strip() for a in re.split(r",\s*", artist) if a.strip()] or [artist]
+        artists = [{"name": n} for n in names]
+    return SearchCandidate(
+        id=f"spotify:{spotify_id}" if spotify_id else (f"youtube:{youtube_id}" if youtube_id else f"raw:{abs(hash(url))}"),
+        origin=origin,
+        title=title or url,
+        author=artist,
+        raw_title=title or url,
+        url=url,
+        youtube_id=youtube_id,
+        spotify_id=spotify_id,
+        isrc=isrc,
+        duration_ms=duration_ms,
+        thumbnail_url=thumb,
+        album_name=album,
+        artists=artists,
+        album_meta={"name": album} if album else {},
+    )
+
+
+def resolve_to_youtube_source(item: dict) -> str:
+    """Waveform-style match: pick the best YouTube source for this item.
+
+    Returns a YouTube URL (preferred) or a ytsearch fallback query.
+    """
+    url = str(item.get("source_url") or "")
+    # Direct YouTube URL: use as-is
+    if url.startswith("http://") or url.startswith("https://"):
+        sp = parse_spotify_url(url)
+        if not sp and ("youtube.com" in url or "youtu.be" in url or "music.youtube.com" in url):
+            return url
+        # Spotify URL (or other) - fall through to matching
+        if not sp:
+            # generic URL (soundcloud etc) - let yt-dlp handle
+            if not url.startswith("ytsearch"):
+                return url
+
+    # ytsearch passthrough
     if url.startswith("ytsearch"):
         return url
-    if url.startswith("http://") or url.startswith("https://"):
-        return url
-    return f"ytsearch1:{url}"
+
+    raw = _candidate_from_item(item)
+    target = MatchTarget(
+        title=raw.title or str(item.get("title") or ""),
+        author=raw.author or str(item.get("artist") or ""),
+        duration_ms=raw.duration_ms,
+        intent="audio",
+    )
+
+    # If we have no title/artist but it's a Spotify track, try oembed
+    if not target.title and parse_spotify_url(url):
+        try:
+            meta = fetch_spotify_oembed(url)
+            target.title = str(meta.get("title") or "")
+            target.author = str(meta.get("artist") or "")
+            raw.title = target.title
+            raw.author = target.author
+        except Exception:
+            pass
+
+    # If still nothing useful, fall back
+    if not target.title and not target.author:
+        q = url
+        return f"ytsearch1:{q} audio"
+
+    try:
+        pick = pick_audio_source(raw, target)
+        cand = pick.candidate
+        if cand.url and ("youtube.com" in cand.url or "youtu.be" in cand.url):
+            log.info("match pick (%s, confident=%s): %s -> %s", pick.strategy, pick.confident, target.author + " - " + target.title, cand.url)
+            return cand.url
+        if cand.youtube_id:
+            return f"https://www.youtube.com/watch?v={cand.youtube_id}"
+    except Exception as e:
+        log.warning("Waveform match failed, falling back to ytsearch: %s", e)
+
+    # Fallback: old behavior
+    q = f"{target.author} - {target.title}".strip(" -") or url
+    return f"ytsearch1:{q} audio"
+
+
+def resolve_to_query(item: dict) -> str:
+    """Back-compat wrapper: resolve item to a YouTube URL/search query."""
+    return resolve_to_youtube_source(item)
 
 
 class MusicCog(commands.Cog):
@@ -283,7 +362,7 @@ class MusicCog(commands.Cog):
         async with self._lock:
             if vc.is_playing() or vc.is_paused():
                 return
-            query = resolve_to_query(item)
+            query = await asyncio.to_thread(resolve_to_query, item)
             resolved = await asyncio.to_thread(ytdlp_stream_url, query)
             if not resolved:
                 log.warning("direct play: could not resolve %s", query)
@@ -398,7 +477,7 @@ class MusicCog(commands.Cog):
         if not vc:
             return
 
-        query = resolve_to_query(item)
+        query = await asyncio.to_thread(resolve_to_query, item)
         resolved = await asyncio.to_thread(ytdlp_stream_url, query)
         if not resolved:
             item["error"] = "Could not resolve audio"
