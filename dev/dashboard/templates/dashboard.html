@@ -47,6 +47,7 @@
         <button class="nav-link" data-page="winter"><span class="nav-icon">❄</span>Winter Signal</button>
         <button class="nav-link" data-page="debrief"><span class="nav-icon">▤</span>Debrief progress</button>
         <button class="nav-link" data-page="site"><span class="nav-icon">🌐</span>Site</button>
+        <button class="nav-link" data-page="forms"><span class="nav-icon">📝</span>Forms</button>
         <button class="nav-link" data-page="leveling"><span class="nav-icon">↑</span>Leveling</button>
         <button class="nav-link" data-page="commands"><span class="nav-icon">⌘</span>Commands & features</button>
         <button class="nav-link" data-page="hierarchy"><span class="nav-icon">≣</span>Role hierarchy</button>
@@ -630,6 +631,28 @@
           <div id="log-output" class="log-stream" role="log" aria-live="polite"></div>
         </section>
         <p class="helper-note">Logs may include private server activity. The panel loads only the latest 250 lines from <code>bot.log</code>.</p>
+      </section>
+
+      <section id="page-forms" class="page">
+        <div class="page-toolbar">
+          <button class="button secondary" data-refresh="forms" type="button">↻ Refresh</button>
+        </div>
+        <section class="panel">
+          <div class="panel-head">
+            <div><p class="eyebrow">FORMS</p><h3>Verification / application forms</h3><p class="muted">Manage questions for web forms. Saved to <code>data/forms.json</code> and pushed to Upstash for the site.</p></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="forms-add-question" class="button secondary" type="button">Add question</button>
+              <button id="forms-save" class="button primary" type="button">Save forms</button>
+            </div>
+          </div>
+          <div id="forms-editor" style="display:grid;gap:16px;"></div>
+          <details style="margin-top:16px;">
+            <summary class="muted" style="cursor:pointer;">Advanced JSON</summary>
+            <textarea id="forms-json" class="log-stream" style="min-height:260px;width:100%;margin-top:8px;"></textarea>
+            <div style="margin-top:8px;"><button id="forms-apply-json" class="button secondary" type="button">Apply JSON</button></div>
+          </details>
+          <p id="forms-status" class="result-count" style="margin-top:10px;"></p>
+        </section>
       </section>
 
       <section id="page-config" class="page">

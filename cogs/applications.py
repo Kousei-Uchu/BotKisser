@@ -146,9 +146,18 @@ class ApplicationsCog(commands.Cog):
                 src = answers.get("discoverySource") or answers.get("source")
                 if src:
                     embed.add_field(name="Discovery Source", value=str(src)[:256], inline=False)
+                if answers.get("timezone"):
+                    embed.add_field(name="Timezone", value=str(answers.get("timezone"))[:256], inline=False)
                 embed.set_footer(text="Accept/deny records review status and updates Botkisser metadata. Denmate role is not auto-granted.")
                 await channel.send(embed=embed, view=ReviewView(self))
                 _set(self._pending_key(str(uid)), "posted")
+                tz = answers.get("timezone")
+                if tz:
+                    try:
+                        from utils.db_handlers.timezones_db import TimezonesDB
+                        TimezonesDB().set_timezone(int(uid), tz, source="application", overwrite=False)
+                    except Exception:
+                        pass
             except Exception as e:
                 logger.warning("application poll failed for %s: %s", uid, e)
 

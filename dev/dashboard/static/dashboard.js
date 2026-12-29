@@ -13,6 +13,7 @@
     winter: ["Winter Signal", "See each member’s lantern progress in Hearthwild."],
     debrief: ["Debrief progress", "See how far each member has read the server and personal stories."],
     site: ["The Den Site", "Manage the Botkisser-integrated Den Site and Vercel deploys."],
+    forms: ["Forms", "Manage verification/application form questions."],
     reactionroles: ["Reaction roles", "Manage reaction role bindings."],
     moderation: ["Moderation", "Review cases and keep the server safe."],
     rules: ["Rules & enforcement", "Define server rules and the actions staff should take."],
@@ -378,6 +379,7 @@
     winter: loadWinterProgress,
     debrief: loadDebriefProgress,
     site: loadSite,
+    forms: loadForms,
     reactionroles: loadReactionRoles,
     moderation: loadModeration,
     rules: loadRules,
@@ -1185,7 +1187,105 @@
   state.siteGenerated = null;
   state.siteSection = "hero";
 
-  async function loadSite() {
+  let formsState = { forms: [] };
+
+function formsDefaultQuestion() {
+  return { id: "new_question_" + Date.now(), type: "text", label: "New question", required: false, placeholder: "", maxLength: null, validation: "", options: [] };
+}
+
+function renderForms() {
+  const host = document.getElementById("forms-editor");
+  const json = document.getElementById("forms-json");
+  if (!host) return;
+  const forms = formsState.forms || [];
+  host.innerHTML = forms.map((form, fi) => `
+    <div class="panel" style="padding:16px;">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;">
+        <label style="flex:1;min-width:180px;"><div class="muted">Form ID</div><input class="search-input" data-form-id="${fi}" value="${escapeHtml(form.id||"")}" /></label>
+        <label style="flex:2;min-width:220px;"><div class="muted">Name</div><input class="search-input" data-form-name="${fi}" value="${escapeHtml(form.name||"")}" /></label>
+        <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" data-form-enabled="${fi}" ${form.enabled!==false?"checked":""}/> Enabled</label>
+        <button class="button secondary" type="button" data-form-add-q="${fi}">+ Question</button>
+        <button class="button secondary" type="button" data-form-del="${fi}">Delete form</button>
+      </div>
+      <label style="display:block;margin-top:10px;"><div class="muted">Description</div><input class="search-input" data-form-desc="${fi}" value="${escapeHtml(form.description||"")}" /></label>
+      <div style="display:grid;gap:10px;margin-top:14px;">
+        ${(form.questions||[]).map((q, qi) => `
+          <div style="border:1px solid var(--line,#333);border-radius:10px;padding:12px;">
+            <div style="display:grid;grid-template-columns:1.2fr .8fr .8fr auto;gap:8px;align-items:end;">
+              <label><div class="muted">Label</div><input class="search-input" data-q-label="${fi}:${qi}" value="${escapeHtml(q.label||"")}" /></label>
+              <label><div class="muted">ID</div><input class="search-input" data-q-id="${fi}:${qi}" value="${escapeHtml(q.id||"")}" /></label>
+              <label><div class="muted">Type</div>
+                <select class="filter-select" data-q-type="${fi}:${qi}">
+                  ${["text","textarea","timezone","select","number","checkbox"].map(opt=>`<option value="${opt}" ${q.type===opt?"selected":""}>${opt}</option>`).join("")}
+                </select>
+              </label>
+              <button class="button secondary" type="button" data-q-del="${fi}:${qi}">Remove</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px;">
+              <label><div class="muted">Placeholder</div><input class="search-input" data-q-ph="${fi}:${qi}" value="${escapeHtml(q.placeholder||"")}" /></label>
+              <label><div class="muted">Validation (optional: age,birthday,reddit,url)</div><input class="search-input" data-q-val="${fi}:${qi}" value="${escapeHtml(q.validation||"")}" /></label>
+              <label><div class="muted">Max length</div><input class="search-input" data-q-max="${fi}:${qi}" value="${escapeHtml(q.maxLength||"")}" /></label>
+            </div>
+            <div style="display:flex;gap:16px;margin-top:8px;align-items:center;flex-wrap:wrap;">
+              <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" data-q-req="${fi}:${qi}" ${q.required?"checked":""}/> Required</label>
+              <label style="flex:1;min-width:220px;"><div class="muted">Options (comma-separated, for select)</div><input class="search-input" data-q-opt="${fi}:${qi}" value="${escapeHtml((q.options||[]).join(", "))}" /></label>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  `).join("") + `<div><button class="button secondary" type="button" id="forms-add-form">+ Add form</button></div>`;
+  if (json) json.value = JSON.stringify(formsState, null, 2);
+
+  host.querySelectorAll("[data-form-id]").forEach(el=>el.addEventListener("input", e=>{formsState.forms[+el.dataset.formId].id=e.target.value;}));
+  host.querySelectorAll("[data-form-name]").forEach(el=>el.addEventListener("input", e=>{formsState.forms[+el.dataset.formName].name=e.target.value;}));
+  host.querySelectorAll("[data-form-desc]").forEach(el=>el.addEventListener("input", e=>{formsState.forms[+el.dataset.formDesc].description=e.target.value;}));
+  host.querySelectorAll("[data-form-enabled]").forEach(el=>el.addEventListener("change", e=>{formsState.forms[+el.dataset.formEnabled].enabled=e.target.checked;}));
+  host.querySelectorAll("[data-form-add-q]").forEach(el=>el.addEventListener("click", ()=>{formsState.forms[+el.dataset.formAddQ].questions.push(formsDefaultQuestion()); renderForms();}));
+  host.querySelectorAll("[data-form-del]").forEach(el=>el.addEventListener("click", ()=>{formsState.forms.splice(+el.dataset.formDel,1); renderForms();}));
+  host.querySelectorAll("[data-q-label]").forEach(el=>el.addEventListener("input", e=>{const [fi,qi]=el.dataset.qLabel.split(":").map(Number); formsState.forms[fi].questions[qi].label=e.target.value;}));
+  host.querySelectorAll("[data-q-id]").forEach(el=>el.addEventListener("input", e=>{const [fi,qi]=el.dataset.qId.split(":").map(Number); formsState.forms[fi].questions[qi].id=e.target.value;}));
+  host.querySelectorAll("[data-q-type]").forEach(el=>el.addEventListener("change", e=>{const [fi,qi]=el.dataset.qType.split(":").map(Number); formsState.forms[fi].questions[qi].type=e.target.value;}));
+  host.querySelectorAll("[data-q-ph]").forEach(el=>el.addEventListener("input", e=>{const [fi,qi]=el.dataset.qPh.split(":").map(Number); formsState.forms[fi].questions[qi].placeholder=e.target.value;}));
+  host.querySelectorAll("[data-q-val]").forEach(el=>el.addEventListener("input", e=>{const [fi,qi]=el.dataset.qVal.split(":").map(Number); formsState.forms[fi].questions[qi].validation=e.target.value;}));
+  host.querySelectorAll("[data-q-max]").forEach(el=>el.addEventListener("input", e=>{const [fi,qi]=el.dataset.qMax.split(":").map(Number); const v=e.target.value.trim(); formsState.forms[fi].questions[qi].maxLength=v?parseInt(v,10):null;}));
+  host.querySelectorAll("[data-q-req]").forEach(el=>el.addEventListener("change", e=>{const [fi,qi]=el.dataset.qReq.split(":").map(Number); formsState.forms[fi].questions[qi].required=e.target.checked;}));
+  host.querySelectorAll("[data-q-opt]").forEach(el=>el.addEventListener("input", e=>{const [fi,qi]=el.dataset.qOpt.split(":").map(Number); formsState.forms[fi].questions[qi].options=e.target.value.split(",").map(s=>s.trim()).filter(Boolean);}));
+  host.querySelectorAll("[data-q-del]").forEach(el=>el.addEventListener("click", ()=>{const [fi,qi]=el.dataset.qDel.split(":").map(Number); formsState.forms[fi].questions.splice(qi,1); renderForms();}));
+  const addForm=document.getElementById("forms-add-form");
+  if(addForm) addForm.onclick=()=>{formsState.forms.push({id:"new-form-"+Date.now(),name:"New form",enabled:true,description:"",questions:[formsDefaultQuestion()]}); renderForms();};
+}
+
+async function loadForms() {
+  const res = await api("/forms");
+  formsState = res && Array.isArray(res.forms) ? res : {forms:[]};
+  renderForms();
+  const status=document.getElementById("forms-status"); if(status) status.textContent = `${formsState.forms.length} form(s) loaded.`;
+}
+
+document.addEventListener("click", async (e) => {
+  const t = e.target;
+  if (!(t instanceof HTMLElement)) return;
+  if (t.id === "forms-save") {
+    t.setAttribute("disabled","true");
+    try {
+      const res = await api("/forms", {method:"PUT", body: JSON.stringify(formsState)});
+      formsState = res.data || formsState;
+      renderForms();
+      const status=document.getElementById("forms-status"); if(status) status.textContent = "Saved.";
+    } catch (err) { alert(err.message || "Save failed"); }
+    finally { t.removeAttribute("disabled"); }
+  }
+  if (t.id === "forms-apply-json") {
+    try { formsState = JSON.parse(document.getElementById("forms-json").value || "{}"); renderForms(); } catch(err){ alert("Invalid JSON"); }
+  }
+  if (t.id === "forms-add-question") {
+    if (!formsState.forms.length) formsState.forms.push({id:"den-application",name:"Den Application",enabled:true,description:"",questions:[]});
+    formsState.forms[0].questions.push(formsDefaultQuestion()); renderForms();
+  }
+});
+
+async function loadSite() {
     const [status, contentResp] = await Promise.all([
       api("/api/site/status"),
       api("/api/site/content").catch(() => ({ content: null, generated: null })),

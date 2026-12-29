@@ -1464,6 +1464,101 @@ def create_app(
             "has_vercel_token": ("VERCEL_OIDC_TOKEN" in text or "VERCEL_" in text),
         }
 
+    def _forms_path():
+        return ROOT / "data" / "forms.json"
+
+    def _default_forms():
+        return {
+            "forms": [
+                {
+                    "id": "den-application",
+                    "name": "Den Application",
+                    "enabled": True,
+                    "description": "Main Den application / verification form.",
+                    "questions": [
+                        {"id":"preferredName","type":"text","label":"What's your preferred name?","required":True},
+                        {"id":"pronouns","type":"text","label":"What pronouns do you feel comfortable with?","required":True},
+                        {"id":"redditUsername","type":"text","label":"What is your Reddit username? Include 'u/' (optional)","required":False,"placeholder":"u/yourname","validation":"reddit"},
+                        {"id":"pronounsPage","type":"text","label":"Please link your pronouns page (optional)","required":False,"placeholder":"https://...","validation":"url"},
+                        {"id":"about","type":"textarea","label":"Tell me about you! (max 1024 chars)","required":True,"maxLength":1024},
+                        {"id":"age","type":"text","label":"How old are you?","required":True,"validation":"age"},
+                        {"id":"birthday","type":"text","label":"Birthday? Format DD/MM/YYYY (optional)","required":False,"placeholder":"DD/MM/YYYY","validation":"birthday"},
+                        {"id":"favouriteQuote","type":"text","label":"Favourite quote (optional)","required":False},
+                        {"id":"fursonaName","type":"text","label":"Fursona's name?","required":True},
+                        {"id":"fursonaSpecies","type":"text","label":"Fursona species?","required":True},
+                        {"id":"aboutFursona","type":"textarea","label":"About your fursona? (max 1024 chars)","required":True,"maxLength":1024},
+                        {"id":"joinGoals","type":"textarea","label":"What are you hoping to get out of joining?","required":True,"maxLength":1024},
+                        {"id":"discoverySource","type":"text","label":"Where did you find out about us? (optional)","required":False},
+                        {"id":"timezone","type":"timezone","label":"What timezone are you in? (optional)","required":False},
+                    ],
+                }
+            ]
+        }
+
+    def _load_forms():
+        data = _read_json_file(_forms_path(), None)
+        if not isinstance(data, dict) or not isinstance(data.get("forms"), list):
+            return _default_forms()
+        return data
+
+    def _push_forms_to_upstash(data):
+        # best-effort; site can also read local fallback during deploy
+        try:
+            from utils.arcade.store import cmd as store_cmd
+            store_cmd("SET", "site:forms", json.dumps(data))
+        except Exception:
+            pass
+
+    @app.get("/api/forms")
+    def api_forms_get():
+        return jsonify(_load_forms())
+
+    @app.put("/api/forms")
+    def api_forms_save():
+        payload = request.get_json(silent=True) or {}
+        if not isinstance(payload, dict) or not isinstance(payload.get("forms"), list):
+            raise DashboardError("Invalid forms payload.")
+        # basic validation
+        cleaned = []
+        seen = set()
+        for f in payload["forms"]:
+            if not isinstance(f, dict): continue
+            fid = str(f.get("id") or "").strip() or "form"
+            if fid in seen:
+                fid = fid + "-2"
+            seen.add(fid)
+            questions = []
+            for q in (f.get("questions") or []):
+                if not isinstance(q, dict): continue
+                qid = str(q.get("id") or "").strip()
+                label = str(q.get("label") or "").strip()
+                if not qid or not label: continue
+                qtype = str(q.get("type") or "text").strip().lower()
+                if qtype not in {"text","textarea","timezone","select","checkbox","number"}:
+                    qtype = "text"
+                questions.append({
+                    "id": qid,
+                    "type": qtype,
+                    "label": label,
+                    "required": bool(q.get("required")),
+                    "placeholder": str(q.get("placeholder") or ""),
+                    "maxLength": int(q.get("maxLength") or 0) or None,
+                    "validation": str(q.get("validation") or ""),
+                    "options": [str(x) for x in (q.get("options") or []) if str(x).strip()][:100],
+                })
+            cleaned.append({
+                "id": fid,
+                "name": str(f.get("name") or fid).strip(),
+                "enabled": bool(f.get("enabled", True)),
+                "description": str(f.get("description") or ""),
+                "questions": questions,
+            })
+        data = {"forms": cleaned}
+        _write_json_file(_forms_path(), data)
+        _push_forms_to_upstash(data)
+        _audit("forms.save", f"{len(cleaned)} forms")
+        return jsonify({"ok": True, "data": data})
+
     @app.get("/api/site/status")
     def api_site_status():
         site = _site_dir()
