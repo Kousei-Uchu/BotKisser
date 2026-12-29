@@ -470,6 +470,30 @@ class MusicCog(commands.Cog):
                 vc.stop()
         await interaction.response.send_message("Skip requested.", ephemeral=True)
 
+    @app_commands.command(name="music_resume", description="Resume paused music")
+    async def music_resume(self, interaction: discord.Interaction):
+        try:
+            await asyncio.to_thread(cmd, "SET", "music:pause", "0")
+        except Exception:
+            pass
+        if interaction.guild and interaction.guild.voice_client:
+            vc = interaction.guild.voice_client
+            if vc.is_paused():
+                vc.resume()
+        await interaction.response.send_message("Resumed.", ephemeral=True)
+
+    @app_commands.command(name="music_pause", description="Pause music")
+    async def music_pause(self, interaction: discord.Interaction):
+        try:
+            await asyncio.to_thread(cmd, "SET", "music:pause", "1")
+        except Exception:
+            pass
+        if interaction.guild and interaction.guild.voice_client:
+            vc = interaction.guild.voice_client
+            if vc.is_playing():
+                vc.pause()
+        await interaction.response.send_message("Paused.", ephemeral=True)
+
     @app_commands.command(name="music_queue", description="Show the music queue")
     async def music_queue(self, interaction: discord.Interaction):
         now = await asyncio.to_thread(_now)
