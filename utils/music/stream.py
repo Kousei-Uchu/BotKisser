@@ -16,6 +16,9 @@ def base_url() -> str:
 
 
 def enabled() -> bool:
+    # iframe mode plays via YouTube IFrame API in the Activity (no audio tunnel needed)
+    if os.getenv("MUSIC_ACTIVITY_MODE", "iframe") == "iframe":
+        return os.getenv("MUSIC_OUTPUT", "activity") != "voice"
     return bool(base_url()) and os.getenv("MUSIC_OUTPUT", "activity") != "voice"
 
 

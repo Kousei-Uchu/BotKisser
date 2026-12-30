@@ -56,6 +56,11 @@ def ytdlp_stream_url(query: str, download: bool = False) -> Optional[dict]:
     saved = (info or {}).get("requested_downloads") or [{}]
     if not info or not (saved[0].get("filepath") if download else info.get("url")):
         return None
+    vid = info.get("id") or ""
+    webpage = info.get("webpage_url") or query
+    # extract youtube id from common URL forms
+    m = re.search(r'(?:v=|youtu\.be/|/shorts/)([A-Za-z0-9_-]{11})', str(webpage))
+    youtube_id = m.group(1) if m else (vid if re.fullmatch(r'[A-Za-z0-9_-]{11}', str(vid)) else "")
     return {
         "file": saved[0].get("filepath"),
         "stream_url": info.get("url"),
@@ -64,7 +69,9 @@ def ytdlp_stream_url(query: str, download: bool = False) -> Optional[dict]:
         "artist": info.get("artist") or info.get("uploader") or "",
         "thumb": info.get("thumbnail") or "",
         "duration": int(info.get("duration") or 0),
-        "webpage_url": info.get("webpage_url") or query,
+        "webpage_url": webpage,
+        "youtube_id": youtube_id,
+        "id": vid,
     }
 
 
@@ -234,7 +241,9 @@ class MusicCog(commands.Cog):
             return None
         try:
             query = await asyncio.to_thread(resolve_to_youtube_source, item)
-            return await asyncio.to_thread(ytdlp_stream_url, query, stream.enabled())
+            # download only for legacy Pi-served audio cache mode; iframe mode needs youtube_id only
+            download = bool(stream.enabled() and stream.base_url() and os.getenv("MUSIC_ACTIVITY_MODE", "iframe") != "iframe")
+            return await asyncio.to_thread(ytdlp_stream_url, query, download)
         except Exception as e:
             log.warning("could not resolve %s: %r", url, e)
             return None
@@ -409,7 +418,7 @@ class MusicCog(commands.Cog):
         now["started_at"] = time.time()
 
         if not vc:
-            await self._play_in_activity(now, resolved["file"])
+            await self._play_in_activity(now, resolved)
             return
 
         _load_opus()
@@ -439,8 +448,17 @@ class MusicCog(commands.Cog):
         if 0 < (now.get("duration") or 0) <= levels.MAX_SECONDS:
             self._measuring = asyncio.create_task(self._measure(now["id"], resolved["stream_url"], resolved["headers"]))
 
-    async def _play_in_activity(self, now: dict, path: str):
-        now.update(audio=Path(path).name, audio_base=stream.base_url(), started_at=time.time() + stream.LEAD)
+    async def _play_in_activity(self, now: dict, resolved: dict):
+        mode = os.getenv("MUSIC_ACTIVITY_MODE", "iframe")
+        if mode == "iframe":
+            now.update(
+                youtube_id=resolved.get("youtube_id") or "",
+                webpage_url=resolved.get("webpage_url") or now.get("webpage_url") or "",
+                started_at=time.time() + 1.0,  # small lead for clients to load iframe
+            )
+        else:
+            path = resolved.get("file") or ""
+            now.update(audio=Path(path).name, audio_base=stream.base_url(), started_at=time.time() + stream.LEAD)
         if await asyncio.to_thread(cmd, "GET", music.KEY_PAUSE) == "1":
             now["paused_at"] = now["started_at"]
         await asyncio.to_thread(music.set_now, now)
@@ -448,9 +466,13 @@ class MusicCog(commands.Cog):
         self._showing_now = True
         log.info("playing: %s", now.get("title"))
         await asyncio.to_thread(music.add_history, now)
-        await asyncio.to_thread(stream.prune)
-        if 0 < (now.get("duration") or 0) <= levels.MAX_SECONDS:
-            self._measuring = asyncio.create_task(self._measure(now["id"], path, {}))
+        if mode != "iframe":
+            await asyncio.to_thread(stream.prune)
+            if 0 < (now.get("duration") or 0) <= levels.MAX_SECONDS and resolved.get("file"):
+                self._measuring = asyncio.create_task(self._measure(now["id"], resolved["file"], {}))
+        else:
+            if 0 < (now.get("duration") or 0) <= levels.MAX_SECONDS and resolved.get("stream_url"):
+                self._measuring = asyncio.create_task(self._measure(now["id"], resolved["stream_url"], resolved.get("headers") or {}))
         self._kick()  # sets the end-of-song timer and fetches the next one
 
     async def _measure(self, item_id: str, url: str, headers: dict):

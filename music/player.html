@@ -98,6 +98,7 @@ li.empty{justify-content:center;background:none;color:var(--muted)}
       <div id="hear" hidden>
         <button id="listen" class="gold" type="button">Listen on this device</button>
         <input id="volume" type="range" min="0" max="1" step="0.05" aria-label="Volume">
+        <div id="yt-wrap" style="position:fixed;right:8px;bottom:8px;width:200px;height:113px;opacity:0.01;pointer-events:none"><div id="yt-player"></div></div>
         <audio id="audio" preload="auto"></audio>
       </div>
       <div class="controls">
@@ -143,11 +144,55 @@ async function api(action, body = {}) {
   return d;
 }
 // every listener follows the same clock: seek when far out, nudge the speed when slightly out
-let clocks = [], listening = false, chased = 0;
+let clocks = [], listening = false, chased = 0, ytPlayer = null, ytReady = false, ytWanted = null;
+function ensureYT() {
+  if (window.YT && window.YT.Player) { loadYTPlayer(); return; }
+  if (window.__ytLoading) return;
+  window.__ytLoading = true;
+  window.onYouTubeIframeAPIReady = () => { ytReady = true; loadYTPlayer(); };
+  const tag = document.createElement('script');
+  tag.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(tag);
+}
+function loadYTPlayer() {
+  if (ytPlayer || !window.YT || !window.YT.Player) return;
+  ytPlayer = new YT.Player('yt-player', {
+    height: '113', width: '200', videoId: 'M7lc1UVf-VE',
+    playerVars: { autoplay: 0, controls: 0, disablekb: 1, playsinline: 1, rel: 0 },
+    events: { onReady: () => { ytReady = true; sync(); } }
+  });
+}
+function ytState() { try { return ytPlayer && ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1; } catch { return -1; } }
+function ytCur() { try { return ytPlayer && ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() || 0 : 0; } catch { return 0; } }
 function sync() {
   const n = st.now, a = $("audio");
-  $("hear").hidden = !(n && n.audio);
-  if (!n || !n.audio || !listening) { a.pause(); return; }
+  const ytMode = !!(n && n.youtube_id);
+  const audioMode = !!(n && n.audio);
+  $("hear").hidden = !(ytMode || audioMode);
+  if (!n || (!ytMode && !audioMode) || !listening) {
+    a.pause();
+    if (ytPlayer && ytReady) try { ytPlayer.pauseVideo(); } catch {}
+    return;
+  }
+  if (ytMode) {
+    ensureYT();
+    if (!ytPlayer || !ytReady || !ytPlayer.loadVideoById) return;
+    const want = n.youtube_id;
+    const at = (st.state.paused && n.paused_at ? n.paused_at : Date.now() / 1000 + skew) - n.started_at;
+    if (ytWanted !== want) {
+      ytWanted = want;
+      try { ytPlayer.loadVideoById({videoId: want, startSeconds: Math.max(0, at)}); } catch {}
+    }
+    if (n.duration && at >= n.duration - .3 && !st.state.paused && !busy && Date.now() - chased > 1000) { chased = Date.now(); refresh(); }
+    if (st.state.paused || at < 0) { try { ytPlayer.pauseVideo(); } catch {} return; }
+    const drift = ytCur() - at;
+    const ps = ytState();
+    if (ps !== 1) { try { ytPlayer.seekTo(Math.max(0, at), true); ytPlayer.playVideo(); } catch {} }
+    else if (Math.abs(drift) > 1.0) { try { ytPlayer.seekTo(Math.max(0, at), true); } catch {} }
+    else { try { ytPlayer.setPlaybackRate(Math.abs(drift) < .15 ? 1 : drift > 0 ? 0.75 : 1.25); } catch {} }
+    return;
+  }
+  // legacy audio mode
   if (a.dataset.name !== n.audio) {
     a.dataset.name = n.audio;
     a.src = location.hostname.endsWith("discordsays.com") ? "/audio/" + n.audio : n.audio_base + "/" + n.audio;
@@ -169,6 +214,7 @@ function sync() {
 function hearing(on) {
   listening = on;
   $("listen").textContent = on ? "Mute on this device" : "Listen on this device";
+  if (on) ensureYT();
   sync();
 }
 function take(d){ st = d; render(); sync(); }
