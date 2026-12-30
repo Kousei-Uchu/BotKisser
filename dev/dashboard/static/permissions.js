@@ -3,6 +3,7 @@
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
   let data = null;
   let ladder = [];
+  let saving = Promise.resolve();
 
   const el = (tag, props = {}, ...children) => {
     const node = Object.assign(document.createElement(tag), props);
@@ -54,20 +55,25 @@
     const choice = el("select", { className: "filter-select", disabled: !data.connected || !top, ariaLabel: `Who can use /${command.name}` },
       ...options.map(([value, textContent]) => el("option", { value, textContent })));
     choice.value = command.level || "";
-    const status = el("span", { className: "form-feedback", textContent: command.state === "differs" ? "Differs in Discord" : "" });
+    const status = el("span", { className: "form-feedback", textContent: command.error || (command.state === "differs" ? "Differs in Discord" : "") });
     const extras = [...command.extras];
     const link = el("input", { type: "checkbox", checked: command.linked, disabled: !data.connected });
-    const save = async () => {
+    const save = () => {
+      const wanted = { level: choice.value, extras: [...extras], linked: link.checked };
+      const guild_id = data.guild_id;
       status.textContent = "Saving…";
-      try {
-        await api(`/api/discord-permissions/${command.id}`, { method: "PUT",
-          body: JSON.stringify({ guild_id: data.guild_id, level: choice.value, extras, linked: link.checked }) });
-        Object.assign(command, { level: choice.value, extras: [...extras], linked: link.checked, state: "synced" });
-        const note = link.checked ? await syncRoles(status) : "";
-        status.textContent = note || "Saved";
-      } catch (error) {
-        status.textContent = error.message;
-      }
+      // One save after another, so a slow earlier request can't undo a later one
+      saving = saving.then(async () => {
+        try {
+          await api(`/api/discord-permissions/${command.id}`, { method: "PUT", body: JSON.stringify({ guild_id, ...wanted }) });
+          Object.assign(command, wanted, { state: "synced", error: "" });
+          const note = wanted.linked && guild_id === data.guild_id ? await syncRoles(status) : "";
+          status.textContent = note || "Saved";
+        } catch (error) {
+          command.error = `Not saved: ${error.message}`;
+          render(); // put the controls back to what is really saved
+        }
+      });
     };
     choice.onchange = save;
     link.onchange = save;
@@ -178,7 +184,7 @@
   let pending = null;
   const importStatus = (text) => { $("import-status").textContent = text; };
   const resetImport = () => { pending = null; $("import-apply").disabled = true; $("import-plan").replaceChildren(); };
-  document.querySelectorAll("#import-file, [data-import-section]").forEach((node) => node.addEventListener("change", resetImport));
+  document.querySelectorAll("#import-file, [data-import-section], #guild-select").forEach((node) => node.addEventListener("change", resetImport));
   $("import-preview").addEventListener("click", async () => {
     resetImport();
     try {

@@ -7,6 +7,7 @@ Tokens are kept in memory only, so reconnect after a restart.
 from __future__ import annotations
 
 import base64
+import functools
 import hmac
 import json
 import os
@@ -120,7 +121,8 @@ def register(app, run_discord, require_bot, selected_guild_id, error_class, audi
         return {"ladder": keep(saved.get("ladder", [])), "always": keep(saved.get("always", [])),
                 "levels": {n: v for n, v in saved.get("levels", {}).items() if v == "everyone" or v in existing},
                 "extras": {n: keep(v) for n, v in saved.get("extras", {}).items()},
-                "linked": [n for n in saved.get("linked", []) if n in LINKS]}
+                "linked": [n for n in saved.get("linked", []) if n in LINKS],
+                "retry": saved.get("retry", [])}  # commands Discord hasn't accepted yet
 
     def write_config(guild_id, config):
         with lock:
@@ -227,25 +229,33 @@ def register(app, run_discord, require_bot, selected_guild_id, error_class, audi
             explicit = (new["levels"].get(command.name) != old["levels"].get(command.name)
                         or new["extras"].get(command.name, []) != old["extras"].get(command.name, []))
             before = state_of(old, command.name, rows, guild_id)
-            if desired(new, command.name, guild_id) is None or not (explicit or before in ("synced", "pending", "unmanaged")):
+            retry = command.name in old["retry"]
+            if desired(new, command.name, guild_id) is None or not (explicit or retry or before in ("synced", "pending", "unmanaged")):
                 continue
-            if before == "unmanaged" and role_rows(rows) and not explicit:
+            if before == "unmanaged" and role_rows(rows) and not (explicit or retry):
                 continue
             if role_rows(rows) != desired(new, command.name, guild_id):
                 todo.append((command, rows_for(new, command.name, rows, guild_id)))
         if todo:
             need_token()
+        # Record what's outstanding first, so anything that fails or is never tried gets retried
+        new["retry"] = [command.name for command, _ in todo]
         write_config(guild_id, new)
-        failed = []
+        failed, done = [], 0
         for command, rows in todo:
             try:
                 put_rows(guild_id, command.id, rows)
+                new["retry"].remove(command.name)
+                done += 1
             except error_class as exc:
                 failed.append(f"/{command.name} ({exc})")
                 if len(failed) >= 3:
                     break
-        audit("discord_permissions.apply", f"commands={len(todo)} failed={len(failed)}")
-        return {"updated": len(todo) - len(failed), "failed": failed}
+        write_config(guild_id, new)
+        if len(todo) > done + len(failed):
+            failed.append(f"{len(todo) - done - len(failed)} more not tried")
+        audit("discord_permissions.apply", f"commands={len(todo)} updated={done}")
+        return {"updated": done, "failed": failed}
 
     # ---- Discord role permissions ----
     def change(role, perm, grant):
@@ -313,6 +323,15 @@ def register(app, run_discord, require_bot, selected_guild_id, error_class, audi
         return failed
 
     # ---- routes ----
+    changing = threading.Lock()
+
+    def one_at_a_time(view):
+        @functools.wraps(view)
+        def wrapper(*args, **kwargs):
+            with changing:
+                return view(*args, **kwargs)
+        return wrapper
+
     def body():
         payload = request.get_json(silent=True) or {}
         return payload, str(selected_guild_id(payload))
@@ -346,6 +365,7 @@ def register(app, run_discord, require_bot, selected_guild_id, error_class, audi
             "connected": bool(token()), "configured": bool(client_secret()), "redirect_uri": redirect_uri()})
 
     @app.put("/api/discord-permissions/<int:command_id>")
+    @one_at_a_time
     def save_discord_permissions(command_id):
         payload, guild_id = body()
         state = load_state(guild_id)
@@ -366,11 +386,13 @@ def register(app, run_discord, require_bot, selected_guild_id, error_class, audi
             new["linked"].append(command.name)
         rows = state["overrides"].get(str(command_id), [])
         put_rows(guild_id, command_id, rows_for(new, command.name, rows, guild_id))
+        new["retry"] = [n for n in new["retry"] if n != command.name]
         write_config(guild_id, new)
         audit("discord_permissions.update", f"command={command.name}")
         return jsonify({"saved": True})
 
     @app.post("/api/discord-permissions/apply-defaults")
+    @one_at_a_time
     def apply_default_permissions():
         _, guild_id = body()
         state = load_state(guild_id)
@@ -379,6 +401,7 @@ def register(app, run_discord, require_bot, selected_guild_id, error_class, audi
         return jsonify(apply_config(state, copy_config(state)))
 
     @app.put("/api/role-hierarchy")
+    @one_at_a_time
     def save_role_hierarchy():
         payload, guild_id = body()
         state = load_state(guild_id)
@@ -427,6 +450,7 @@ def register(app, run_discord, require_bot, selected_guild_id, error_class, audi
         return response
 
     @app.post("/api/permissions/import")
+    @one_at_a_time
     def import_permissions():
         payload, guild_id = body()
         document, sections = payload.get("document"), set(payload.get("sections") or [])
