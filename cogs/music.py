@@ -179,6 +179,7 @@ class MusicCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self._lock = asyncio.Lock()
+        self._voice_lock = asyncio.Lock()  # the queue and commands both connect
         self._vc: Optional[discord.VoiceClient] = None
         self._next_idle_check = 0.0
         self._showing_now = True  # clear any "now playing" left over from before a restart
@@ -242,6 +243,7 @@ class MusicCog(commands.Cog):
             return
 
         # Work out where to play before taking anything off the queue, so a failure loses nothing
+        stops = self._stop_count
         st = await asyncio.to_thread(music.get_state)
         guild = self.bot.get_guild(int(st["guild_id"])) if st.get("guild_id") else None
         channel = guild.get_channel(int(st["voice_channel_id"])) if guild and st.get("voice_channel_id") else None
@@ -250,6 +252,10 @@ class MusicCog(commands.Cog):
         vc = await self._ensure_voice(guild, channel)
         if not vc:
             await asyncio.to_thread(music.set_error, "Couldn't join the voice channel. The queue is kept.")
+            return
+        if stops != self._stop_count:  # /music_leave ran while we were connecting
+            await vc.disconnect(force=True)
+            self._vc = None
             return
         if vc.is_playing() or vc.is_paused():
             return
@@ -322,6 +328,10 @@ class MusicCog(commands.Cog):
         await asyncio.to_thread(music.add_history, now)
 
     async def _ensure_voice(self, guild: discord.Guild, channel) -> Optional[discord.VoiceClient]:
+        async with self._voice_lock:
+            return await self._connect_voice(guild, channel)
+
+    async def _connect_voice(self, guild: discord.Guild, channel) -> Optional[discord.VoiceClient]:
         _load_opus()
         vc = guild.voice_client
         try:
@@ -434,7 +444,8 @@ class MusicCog(commands.Cog):
             log.warning("music_play could not queue: %r", e)
             return await self._say(interaction, "I couldn't reach the queue just now. Try again in a moment.")
         problem = await self._claim_channel(interaction)
-        await asyncio.to_thread(music.set_paused, False)
+        if not await self._control_refusal(interaction):  # only listeners can unpause
+            await asyncio.to_thread(music.set_paused, False)
         self._kick()
         what = f"**{discord.utils.escape_markdown(items[0]['title'])}**" if len(items) == 1 else f"**{len(items)} tracks**"
         await self._say(interaction, f"Added {what} to the queue." + (f"\n{problem}" if problem else ""))

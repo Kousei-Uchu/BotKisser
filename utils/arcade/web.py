@@ -223,13 +223,13 @@ async def route(method, path, body):
         if s:
             game.sessions.local.pop(key, None)
             game.sessions[key] = s
-            out = music.handle(action, body, uid=str(s.get("uid") or ""))
+            out = await asyncio.to_thread(music.handle, action, body, str(s.get("uid") or ""))
             return web.json_response(out)
         token = str(body.get("token") or body.get("key") or "")
         if token:
             uid = cmd("GET", f"music:token:{token}")
             if uid:
-                out = music.handle(action, body, uid=str(uid))
+                out = await asyncio.to_thread(music.handle, action, body, str(uid))
                 return web.json_response(out)
         return web.json_response({"ok": False, "error": "This link has expired. Run /music_panel for a new one."}, status=401)
     if method == "POST" and path == "/api/debrief":
