@@ -63,11 +63,15 @@ async def _guild_allowlist(ctx):
         return False
     return ctx.guild.id in ALLOWED_GUILD_IDS
 
-@bot.tree.interaction_check
 async def _interaction_allowlist(interaction: discord.Interaction) -> bool:
-    if interaction.guild_id is None:
-        return False
-    return interaction.guild_id in ALLOWED_GUILD_IDS
+    if interaction.guild_id in ALLOWED_GUILD_IDS:
+        return True
+    if interaction.type is discord.InteractionType.application_command:
+        await interaction.response.send_message("Botkisser only works inside The Den.", ephemeral=True)
+    return False
+
+# interaction_check is a method to override, not a decorator: assigning it is what installs the check
+bot.tree.interaction_check = _interaction_allowlist
 
 @bot.event
 async def on_guild_join(guild: discord.Guild):

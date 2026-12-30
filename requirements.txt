@@ -1,4 +1,7 @@
-discord.py>=2.6
+# [voice] pulls in PyNaCl and davey, needed for music. davey 0.2 breaks audio with discord.py 2.7.1.
+discord.py[voice]>=2.7.1,<2.8
+davey<0.2
+yt-dlp
 python-dotenv
 gspread
 oauth2client
@@ -8,3 +11,5 @@ openpyxl
 feedparser
 pillow
 zstandard>=0.22
+aiohttp
+tzdata
