@@ -3,79 +3,178 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Den Music</title>
+<title>Den Jukebox</title>
 <style>
-  :root{--bg:#06202f;--card:#0c3247;--line:#1b4a63;--btn:#14506b;--text:#fff;--muted:#a9bfd0;--pink:#d387ca;--teal:#28cbaa}
-  *{box-sizing:border-box}
-  [hidden]{display:none!important}
-  body{margin:0;background:var(--bg);color:var(--text);font:600 15px/1.4 ui-rounded,"Nunito",system-ui,sans-serif}
-  main{max-width:640px;margin:0 auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom));display:grid;gap:12px}
-  h1,h2{margin:0;font-size:20px} h2{font-size:15px;color:var(--teal)}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
-  .row{display:flex;gap:8px;align-items:center}
-  .spread{justify-content:space-between}
-  input{flex:1;min-width:0;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-  button{font:inherit;color:var(--text);background:var(--btn);border:0;border-radius:10px;padding:10px 14px;cursor:pointer;white-space:nowrap}
-  button.primary{background:var(--pink);color:var(--bg)}
-  button.quiet{background:transparent;color:var(--muted);padding:6px 10px}
-  button:hover:not(:disabled){filter:brightness(1.15)}
-  button:disabled{opacity:.45;cursor:default}
-  :focus-visible{outline:2px solid var(--teal);outline-offset:2px}
-  .now{display:flex;gap:14px;align-items:center;margin:12px 0}
-  .art{width:88px;height:88px;border-radius:12px;background:var(--bg);flex:none;display:grid;place-items:center;font-size:30px;overflow:hidden}
-  .art img{width:100%;height:100%;object-fit:cover}
-  .grow{min-width:0;flex:1}
-  .title,.sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .sub,.note{color:var(--muted);font-size:13px}
-  .controls button{flex:1}
-  ol{list-style:none;margin:8px 0 0;padding:0}
-  li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
-  .num{color:var(--muted);width:1.8em;flex:none;text-align:right;font-variant-numeric:tabular-nums}
-  #msg{min-height:1.4em;margin-top:6px}
-  #msg.bad,#problem{color:#ffb4a8}
+:root{--bg:#140b10;--wood:#2a1519;--brass:#e8b45a;--neon:#ff5fa2;--teal:#45e0c8;--cream:#fbf0d9;--ink:#2a1a14;--text:#fff6e8;--muted:#c4a9a5}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:radial-gradient(120% 70% at 50% 0,#43202c,var(--bg) 70%) fixed;color:var(--text);font:500 15px/1.4 system-ui,sans-serif}
+#glow{position:fixed;inset:-60px;background:center/cover;filter:blur(60px) saturate(1.4);opacity:.28;pointer-events:none}
+main{position:relative;max-width:860px;margin:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom));display:grid;gap:16px}
+@media(min-width:720px){main #player{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}}
+#player{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.cabinet{padding:5px;border-radius:50% 50% 26px 26px/130px 130px 26px 26px;background:linear-gradient(160deg,var(--neon),var(--brass) 45%,var(--teal));box-shadow:0 0 36px #ff5fa244}
+.inner{border-radius:inherit;background:linear-gradient(#35181f,#180c11);padding:28px 22px 20px;text-align:center}
+.brand{font:700 13px/1 Georgia,serif;letter-spacing:.45em;color:var(--brass);margin-bottom:16px}
+.disc{width:min(240px,70%);aspect-ratio:1;margin:auto;border-radius:50%;display:grid;place-items:center;background:repeating-radial-gradient(circle,#0b0b0d 0 3px,#1d1b1f 3px 4px);box-shadow:0 14px 34px #000a;animation:spin 6s linear infinite paused}
+.playing .disc{animation-play-state:running}
+.label{width:58%;aspect-ratio:1;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--neon);font-size:34px;border:3px solid var(--brass)}
+.label img{width:100%;height:100%;object-fit:cover;grid-area:1/1}
+@keyframes spin{to{transform:rotate(360deg)}}
+h1{margin:18px 0 2px;font-size:22px;line-height:1.25;overflow-wrap:anywhere}
+.sub{color:var(--muted);font-size:13px}
+.bar{height:5px;border-radius:9px;background:#ffffff22;margin:16px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--neon),var(--brass))}
+.times{display:flex;justify-content:space-between;font:12px ui-monospace,monospace;color:var(--muted)}
+.controls{display:flex;justify-content:center;gap:18px;align-items:center;margin-top:10px}
+button{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:999px;background:#ffffff14;color:var(--text);padding:10px 16px}
+button:disabled{opacity:.4;cursor:default}button:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.play{width:64px;height:64px;padding:0;background:var(--cream);color:var(--ink);font-size:22px}
+.round{width:46px;height:46px;padding:0;font-size:17px}
+form{display:flex;gap:8px;padding:6px;border-radius:999px;background:#0006;border:1px solid #e8b45a66}
+input{flex:1;min-width:0;background:none;border:0;border-radius:999px;color:var(--text);font:inherit;padding:8px 12px}
+.gold{background:var(--brass);color:var(--ink)}
+#msg{min-height:20px;margin:6px 4px;font-size:13px;color:var(--teal)}#msg.bad{color:#ffb4a8}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+h2{margin:0;font:700 13px Georgia,serif;letter-spacing:.25em;text-transform:uppercase;color:var(--brass)}
+ol{list-style:none;margin:0;padding:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;background:var(--wood);border:2px solid var(--brass);border-radius:16px}
+li{display:flex;align-items:center;gap:10px;background:var(--cream);color:var(--ink);border-radius:6px;padding:7px 8px}
+li b{font:700 12px Georgia,serif;background:#b5283c;color:#fff;border-radius:4px;padding:4px 6px;min-width:34px;text-align:center}
+li div{flex:1;min-width:0}li span,li small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+li span{font-weight:700}li small{color:#7a5a4c}
+li button{background:none;color:var(--ink);padding:6px 9px}
+li.empty{justify-content:center;background:none;color:var(--muted)}
+@media(prefers-reduced-motion:reduce){.disc{animation:none}}
 </style>
 </head>
 <body>
+<div id="glow"></div>
 <main>
-  <h1>Den Music</h1>
+  <form id="login" hidden><input id="token" autocomplete="off" aria-label="Link or token" placeholder="Paste your /music_panel link"><button class="gold">Connect</button></form>
+  <p id="expired" class="sub" hidden>This link has expired or is incomplete. Run /music_panel in The Den for a new one.</p>
+  <div id="player" hidden>
+    <section class="cabinet" id="cabinet"><div class="inner">
+      <div class="brand">DEN JUKEBOX</div>
+      <div class="disc"><div class="label"><span style="grid-area:1/1">♪</span><img id="art" alt="" hidden></div></div>
+      <h1 id="title">Nothing playing</h1>
+      <div class="sub" id="meta">Pick a song to get started.</div>
+      <div class="bar"><i id="fill"></i></div>
+      <div class="times"><span id="at">0:00</span><span id="len">0:00</span></div>
+      <div class="controls">
+        <span style="width:46px"></span>
+        <button class="play" id="toggle" aria-label="Pause">❚❚</button>
+        <button class="round" id="skip" aria-label="Skip">⏭</button>
+      </div>
+    </div></section>
+    <section>
+      <form id="add"><input id="url" maxlength="500" aria-label="Song name or link" placeholder="Song name or link"><button class="gold">Add</button></form>
+      <div id="msg" role="status"></div>
+      <div class="head"><h2>Up next</h2><button id="clear">Clear queue</button></div>
+      <ol id="queue"></ol>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id), qs = new URLSearchParams(location.search);
+const store = {get(k){try{return localStorage.getItem(k)||""}catch{return ""}}, set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const session = qs.get("session") || "";
+let token = qs.get("token") || store.get("music_token");
+let st = {queue:[], state:{}}, skew = 0, busy = false, expired = false, seq = 0;
 
-  <form class="card" id="login" hidden>
-    <p style="margin-top:0">This link has expired or is incomplete. Run <b>/music_panel</b> in The Den, then paste the new link or token here.</p>
-    <div class="row">
-      <input id="token" autocomplete="off" aria-label="Link or token" placeholder="Link or token">
-      <button class="primary">Connect</button>
-    </div>
-  </form>
+// Activities block outside images, so these go through the app's URL Mappings
+const art = u => !u || !location.hostname.endsWith("discordsays.com") ? u || "" : u.replace("https://i.ytimg.com/","/ext/yt/").replace("https://i.scdn.co/","/ext/sp/");
+const clock = s => Math.floor(s/60) + ":" + String(Math.floor(s%60)).padStart(2,"0");
+const say = (text, bad) => { $("msg").textContent = text || ""; $("msg").className = bad ? "bad" : ""; };
 
-  <div id="player" hidden style="display:grid;gap:12px">
-    <for
-[… 6046 characters omitted …]
-two taps, because confirm() does nothing inside an embedded Activity
+function showLogin(){ expired = true; $("player").hidden = true; $("login").hidden = $("expired").hidden = false; }
+
+async function api(action, body = {}) {
+  const r = await fetch("/api/music/" + action, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...body, session, token})});
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) showLogin();
+  if (!r.ok || d.ok === false) throw new Error(d.error || "That didn't work. Try again.");
+  return d;
+}
+function take(d){ st = d; if (d.server_time) skew = d.server_time - Date.now()/1000; render(); }
+async function refresh(){
+  const mine = ++seq;
+  try { const d = await api("state"); if (mine === seq) { take(d); if (d.error) say(d.error, true); } }
+  catch (e) { say(e.message, true); }
+}
+async function act(action, body) {
+  if (busy) return false;
+  busy = true; ++seq; render();
+  try { const d = await api(action, body); take(d.state && d.added ? d.state : d); if (d.added) say(d.added > 1 ? `Added ${d.added} songs.` : `Added ${d.title}.`); else say(""); return true; }
+  catch (e) { say(e.message, true); return false; }
+  finally { busy = false; render(); }
+}
+
+let shownArt = null, shownQueue = "";
+function render() {
+  const n = st.now, paused = !!st.state.paused;
+  $("cabinet").classList.toggle("playing", !!n && !paused);
+  $("title").textContent = n ? n.title || "Untitled" : "Nothing playing";
+  const by = n && n.requested_by_name ? "requested by " + n.requested_by_name : "";
+  $("meta").textContent = n ? [n.artist, by].filter(Boolean).join(" · ") : "Pick a song to get started.";
+  const src = art(n && n.thumb);
+  if (src !== shownArt) {
+    shownArt = src; $("art").hidden = !src;
+    if (src) $("art").src = src; else $("art").removeAttribute("src");
+    $("glow").style.backgroundImage = src ? `url(${JSON.stringify(src)})` : "";
+  }
+  $("toggle").textContent = paused ? "▶" : "❚❚";
+  $("toggle").setAttribute("aria-label", paused ? "Play" : "Pause");
+  $("toggle").disabled = $("skip").disabled = busy || !n;
+  $("clear").disabled = busy || !st.queue.length;
+  const key = JSON.stringify(st.queue.map(i => i.id));
+  if (key !== shownQueue) {
+    shownQueue = key;
+    $("queue").replaceChildren(...st.queue.map((item, i) => {
+      const li = document.createElement("li"), num = document.createElement("b"), box = document.createElement("div"), a = document.createElement("span"), b = document.createElement("small"), x = document.createElement("button");
+      num.textContent = String.fromCharCode(65 + Math.floor(i/10) % 26) + (i % 10 + 1);
+      a.textContent = item.title || item.source_url; b.textContent = item.artist || "";
+      x.textContent = "✕"; x.setAttribute("aria-label", "Remove " + a.textContent); x.onclick = () => act("remove", {id:item.id});
+      box.append(a, b); li.append(num, box, x); return li;
+    }));
+    if (!st.queue.length) { const li = document.createElement("li"); li.className = "empty"; li.textContent = "The queue is empty."; $("queue").append(li); }
+  }
+  tick();
+}
+function tick() {
+  const n = st.now, total = n && n.duration || 0;
+  const at = n && n.started_at ? Math.max(0, Math.min((n.paused_at || Date.now()/1000 + skew) - n.started_at, total || Infinity)) : 0;
+  $("at").textContent = clock(at); $("len").textContent = total ? clock(total) : "–:––";
+  $("fill").style.width = total ? at / total * 100 + "%" : "0";
+}
+
+$("art").onerror = () => { $("art").hidden = true; };
+$("toggle").onclick = () => act(st.state.paused ? "resume" : "pause");
+$("skip").onclick = () => act("skip");
+$("add").onsubmit = async e => {
+  e.preventDefault();
+  const url = $("url").value.trim();
+  if (!url || busy) return;
+  say("Adding…");
+  if (await act("add", {url})) $("url").value = "";
+};
+// two taps, because confirm() does nothing inside an embedded Activity
 let armed = 0;
 $("clear").onclick = () => {
-  if (!armed) {
-    $("clear").textContent = "Tap again to clear";
-    armed = setTimeout(() => { armed = 0; $("clear").textContent = "Clear queue"; }, 3000);
-    return;
-  }
-  clearTimeout(armed); armed = 0; $("clear").textContent = "Clear queue";
-  act("clear");
+  const reset = () => { clearTimeout(armed); armed = 0; $("clear").textContent = "Clear queue"; };
+  if (!armed) { $("clear").textContent = "Tap again to clear"; armed = setTimeout(reset, 3000); return; }
+  reset(); act("clear");
 };
-
 $("login").onsubmit = e => {
   e.preventDefault();
-  const value = $("token").value.trim();
-  const found = value.match(/token=([A-Za-z0-9_-]+)/);
-  token = found ? found[1] : value;
+  const v = $("token").value.trim(), m = v.match(/token=([A-Za-z0-9_-]+)/);
+  token = m ? m[1] : v;
   if (!token) return;
   store.set("music_token", token);
-  expired = false; $("login").hidden = true; $("player").hidden = false;
-  refresh();
+  expired = false; $("login").hidden = $("expired").hidden = true; $("player").hidden = false; refresh();
 };
-
+if (qs.get("token")) store.set("music_token", token);
 if (session || token) { $("player").hidden = false; refresh(); } else showLogin();
-setInterval(() => { if (!document.hidden && !$("player").hidden) refresh(); }, 4000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("player").hidden) refresh(); });
+setInterval(() => { if (!document.hidden && !expired && !busy) refresh(); }, 4000);
+setInterval(tick, 1000);
 </script>
 </body>
 </html>

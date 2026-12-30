@@ -324,6 +324,7 @@ class MusicCog(commands.Cog):
         log.info("playing: %s", now.get("title"))
         if await asyncio.to_thread(cmd, "GET", music.KEY_PAUSE) == "1":
             vc.pause()
+            now["paused_at"] = now["started_at"]
         await asyncio.to_thread(music.set_now, now)
         await asyncio.to_thread(music.add_history, now)
 

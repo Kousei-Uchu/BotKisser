@@ -121,6 +121,17 @@ def set_now(item):
 
 def set_paused(paused: bool):
     cmd("SET", KEY_PAUSE, "1" if paused else "0")
+    # keep the panel's progress bar honest: paused time doesn't count
+    now = _jget(KEY_NOW)
+    if not now:
+        return
+    if paused and not now.get("paused_at"):
+        now["paused_at"] = int(time.time())
+    elif not paused and now.get("paused_at"):
+        now["started_at"] = now.get("started_at", 0) + int(time.time()) - now.pop("paused_at")
+    else:
+        return
+    set_now(now)
 
 
 def request_skip():
@@ -160,7 +171,8 @@ def public_state():
         now = json.loads(now) if now else None
     except ValueError:
         now = None
-    return {"ok": True, "now": now, "queue": get_queue(), "state": {"paused": paused == "1"}, "error": error or ""}
+    return {"ok": True, "now": now, "queue": get_queue(), "state": {"paused": paused == "1"}, "error": error or "",
+            "server_time": time.time()}
 
 
 def fetch_spotify_oembed(spotify_url: str) -> dict:
