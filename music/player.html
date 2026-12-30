@@ -7,14 +7,18 @@
 <style>
 :root{--bg:#140b10;--wood:#2a1519;--brass:#e8b45a;--neon:#ff5fa2;--teal:#45e0c8;--cream:#fbf0d9;--ink:#2a1a14;--text:#fff6e8;--muted:#c4a9a5}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;min-height:100vh;background:radial-gradient(120% 70% at 50% 0,#43202c,var(--bg) 70%) fixed;color:var(--text);font:500 15px/1.4 system-ui,sans-serif}
-#glow{position:fixed;inset:-60px;background:center/cover;filter:blur(60px) saturate(1.4);opacity:.28;pointer-events:none}
+@property --tint{syntax:"<color>";inherits:true;initial-value:#43202c}
+body{margin:0;min-height:100vh;background:radial-gradient(120% 70% at 50% 0,var(--tint),var(--bg) 70%) fixed;transition:--tint 1.2s;color:var(--text);font:500 15px/1.4 system-ui,sans-serif}
 main{position:relative;max-width:860px;margin:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom));display:grid;gap:16px}
 @media(min-width:720px){main #player{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}}
 #player{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
-.cabinet{padding:5px;border-radius:50% 50% 26px 26px/130px 130px 26px 26px;position:relative;isolation:isolate}
-.cabinet::before,.cabinet::after{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;background:conic-gradient(from var(--spin,0deg),var(--neon),var(--brass),var(--teal),#7a8cff,var(--neon));filter:brightness(var(--lit,1))}
-.cabinet::after{filter:blur(calc(14px + var(--swell,0) * 18px)) brightness(var(--lit,1));opacity:calc(.4 + var(--swell,0) * .6);inset:calc(var(--swell,0) * -7px);z-index:-2}
+.cabinet{padding:5px;border-radius:50% 50% 26px 26px/130px 130px 26px 26px;position:relative;isolation:isolate;background:#ffffff1c}
+.ring,.halo{position:absolute;border-radius:inherit;pointer-events:none}
+.ring,.halo i{background:conic-gradient(from var(--spin,0deg),var(--neon),var(--brass),var(--teal),#7a8cff,var(--neon))}
+.ring{inset:0;z-index:-1;-webkit-mask-image:var(--spec,none);mask-image:var(--spec,none)}
+.halo{inset:-30px;z-index:-2;border-radius:0;opacity:.65;-webkit-mask-image:var(--spec,none);mask-image:var(--spec,none)}
+.halo i{position:absolute;inset:28px;border-radius:50% 50% 30px 30px/132px 132px 30px 30px;filter:blur(13px)}
+@media(max-width:899px){.halo{inset:-16px}.halo i{inset:14px}}
 .inner{position:relative;border-radius:inherit;background:linear-gradient(#35181f,#180c11);padding:28px 22px 20px;text-align:center}
 .brand{font:700 13px/1 Georgia,serif;letter-spacing:.45em;color:var(--brass);margin-bottom:16px}
 .deck{position:relative;width:min(270px,84%);aspect-ratio:1;margin:auto}
@@ -25,7 +29,7 @@ main{position:relative;max-width:860px;margin:auto;padding:16px 16px calc(24px +
 .disc::after{content:"";position:absolute;width:4%;aspect-ratio:1;border-radius:50%;background:var(--cream)}
 .arm{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 #arm{transform-origin:91px 12px;transform:rotate(-14deg);transition:transform .7s ease,filter .5s}
-.lifted #arm{filter:drop-shadow(4px 6px 2px #000a)}
+.lifted #arm{filter:drop-shadow(2px 3px 2px #0008)}
 .morph,.morph i{display:block;width:22px;height:22px;margin:auto}.morph{position:relative}
 .morph i{position:absolute;background:currentColor;transition:clip-path .35s cubic-bezier(.6,0,.2,1)}
 .morph i:first-child{clip-path:polygon(15% 0,55% 25%,55% 75%,15% 100%)}.morph i:last-child{clip-path:polygon(54% 24%,95% 50%,95% 50%,54% 76%)}
@@ -65,17 +69,16 @@ li.empty{justify-content:center;background:none;color:var(--muted)}
 </style>
 </head>
 <body>
-<div id="glow"></div>
 <main>
   <form id="login" hidden><input id="token" autocomplete="off" aria-label="Link or token" placeholder="Paste your /music_panel link"><button class="gold">Connect</button></form>
   <p id="expired" class="sub" hidden>This link has expired or is incomplete. Run /music_panel in The Den for a new one.</p>
   <div id="player" hidden>
-    <section class="cabinet" id="cabinet"><div class="inner">
+    <section class="cabinet" id="cabinet"><span class="halo"><i></i></span><span class="ring"></span><div class="inner">
       <div class="brand">DEN JUKEBOX</div>
       <div class="deck">
         <div class="disc"><div class="label"><span>♪</span><img id="art" alt="" hidden></div></div>
-        <svg class="arm" viewBox="0 0 100 100" aria-hidden="true"><circle cx="91" cy="12" r="8" fill="#5a3a30" stroke="#e8b45a" stroke-width="1.5"/>
-          <g id="arm"><path d="M91 3V62" stroke="#d9d4cc" stroke-width="2.6" stroke-linecap="round" fill="none"/><rect x="87.5" y="1" width="7" height="8" rx="1.5" fill="#8d8781"/><rect x="88.3" y="60" width="5.4" height="9" rx="1.2" fill="#e8b45a"/></g></svg>
+        <svg class="arm" viewBox="0 0 100 100" aria-hidden="true"><circle cx="91" cy="12" r="3.5" fill="#4a3236"/>
+          <g id="arm"><path d="M91 8V64" stroke="#a89a96" stroke-width="1.2" stroke-linecap="round" fill="none"/><rect x="89.4" y="62" width="3.2" height="6" rx="1" fill="#c4a9a5"/></g></svg>
       </div>
       <h1 id="title">Nothing playing</h1>
       <div class="sub" id="meta">Pick a song to get started.</div>
@@ -159,9 +162,24 @@ function render() {
 }
 function showArt(src) {
   $("art").hidden = !src;
-  if (src) $("art").src = src; else $("art").removeAttribute("src");
-  $("glow").style.backgroundImage = src ? `url(${JSON.stringify(src)})` : "";
+  if (src) $("art").src = src; else { $("art").removeAttribute("src"); document.body.style.removeProperty("--tint"); }
 }
+// the most vivid common hue on the cover, darkened enough to sit behind text
+function tint(img) {
+  const c = document.createElement("canvas"); c.width = c.height = 32;
+  const g = c.getContext("2d"); g.drawImage(img, 0, 0, 32, 32);
+  const px = g.getImageData(0, 0, 32, 32).data, hues = Array.from({length:24}, () => [0,0,0,0]);
+  for (let i = 0; i < px.length; i += 4) {
+    const [r,gr,b] = [px[i], px[i+1], px[i+2]], hi = Math.max(r,gr,b), d = hi - Math.min(r,gr,b);
+    if (hi < 40 || d / hi < .25) continue;  // skip near-black, white and grey
+    const h = (hi === r ? (gr-b)/d + 6 : hi === gr ? (b-r)/d + 2 : (r-gr)/d + 4) % 6;
+    const bin = hues[Math.floor(h * 4) % 24], w = (d / hi) * (hi / 255);
+    bin[0] += w; bin[1] += h * 60 * w; bin[2] += d / hi * w;
+  }
+  const best = hues.reduce((x, y) => y[0] > x[0] ? y : x);
+  return best[0] > 4 ? `hsl(${Math.round(best[1]/best[0])} ${Math.round(Math.min(best[2]/best[0], .65) * 100)}% 23%)` : "#2e2a30";
+}
+$("art").onload = () => { try { document.body.style.setProperty("--tint", tint($("art"))); } catch {} };
 async function fetchArt(id) {
   try { const d = await api("art"); if (d.id === artFor && d.id === id) showArt(d.art); } catch {}
 }
@@ -182,19 +200,24 @@ const elapsed = () => {
 
 // the strip and the needle, every frame
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-let spin = 0, last = 0, band = [0,0,0], needle = "";
+const BINS = 32;
+let spin = 0, last = 0, heard = Array(BINS).fill(0), needle = "";
 function frame(t) {
   const n = st.now, on = !!n && !st.state.paused, dt = Math.min(t - last, 100); last = t;
-  const i = Math.floor(elapsed() * 10) * 3;
-  band = band.map((v, k) => {
-    const to = on && levels && !calm.matches && i + k < levels.length ? levels[i + k] / 255 : 0;
-    return v + (to - v) * (to > v ? .5 : .12);  // quick to rise, slow to fall, so it never strobes
+  const i = Math.floor(elapsed() * 10) * BINS, live = on && levels && !calm.matches && i + BINS <= levels.length;
+  heard = heard.map((v, k) => {
+    const to = live ? levels[i + k] / 255 : 0;
+    return v + (to - v) * (to > v ? .45 : .14);  // quick to rise, slow to fall, so it never strobes
   });
-  const [bass, mid, treble] = band, cab = $("cabinet").style;
-  if (!calm.matches) spin = (spin + dt * (on ? .045 + treble * .12 : .008)) % 360;
+  const cab = $("cabinet").style;
+  if (!calm.matches) spin = (spin + dt * (on ? .045 : .008)) % 360;
   cab.setProperty("--spin", spin + "deg");
-  cab.setProperty("--swell", (bass * bass).toFixed(3));
-  cab.setProperty("--lit", (levels && on && !calm.matches ? .7 + mid * .55 : 1).toFixed(3));
+  // low notes at the foot of the arch, high notes at the crown, mirrored left and right
+  const stop = (k, deg) => `rgba(0,0,0,${(.08 + .92 * heard[k] ** 1.6).toFixed(2)}) ${deg.toFixed(1)}deg`;
+  const up = heard.map((_, k) => stop(BINS - 1 - k, k * 180 / (BINS - 1)));
+  const down = heard.map((_, k) => stop(k, 180 + k * 180 / (BINS - 1)));
+  if (live || heard.some(v => v > .01)) cab.setProperty("--spec", `conic-gradient(${[...up, ...down].join()})`);
+  else cab.removeProperty("--spec");  // no spectrum: just the colour chase
   const done = n && n.duration ? elapsed() / n.duration : 0;
   const angle = `rotate(${(n ? 8 + done * 13 : -14).toFixed(1)}deg)`;
   if (angle !== needle) $("arm").style.transform = needle = angle;  // rewriting it every frame stalls the glide

@@ -1,38 +1,44 @@
-"""Bass, mid and treble loudness for a whole track, so the web panel can move with the music.
+"""A small spectrogram of each track, so the web panel can move with the music.
 
 The panel can't hear the voice channel, so the bot measures each track once and stores the result.
 """
 import base64
 import subprocess
 import threading
-from array import array
 
 from utils.arcade import music
 
-FPS, RATE, MAX_SECONDS = 10, 16000, 1200
-FILTER = ("aformat=channel_layouts=mono,aresample=16000,aformat=sample_fmts=fltp:channel_layouts=mono,asplit=3[a][b][c];[a]lowpass=f=200[l];"
-          "[b]highpass=f=200,lowpass=f=2000[m];[c]highpass=f=2000[h];[l][m][h]amerge=inputs=3,aformat=sample_fmts=s16:sample_rates=16000[o]")
+FPS, RATE, SIZE, BINS, MAX_SECONDS = 10, 16000, 1024, 32, 1200
 _one_at_a_time = threading.Lock()  # the Pi is also encoding the audio
 
 
 def analyse(source: str) -> str:
-    """base64 of 3 bytes (bass, mid, treble) for every tenth of a second."""
+    """base64 of BINS loudness bytes, low to high pitch, for every tenth of a second."""
+    import numpy as np  # here, so a missing install only costs the light show
+
     reconnect = ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5"]
     pcm = subprocess.run(
         ["ffmpeg", "-nostdin", "-v", "error", *(reconnect if source.startswith("http") else []),
-         "-t", str(MAX_SECONDS), "-i", source, "-vn", "-filter_complex", "[0:a]" + FILTER,
-         "-map", "[o]", "-f", "s16le", "-"],
+         "-t", str(MAX_SECONDS), "-i", source, "-vn", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"],
         capture_output=True, timeout=90, check=True).stdout
-    samples = array("h", pcm[: len(pcm) // 6 * 6])
-    step = RATE // FPS * 3
-    loud = [[sum(map(abs, part)) / len(part)
-             for part in (samples[i + band:i + step:3] for i in range(0, len(samples), step)) if part]
-            for band in range(3)]
-    peaks = [sorted(band)[int(len(band) * 0.95)] if band else 0 for band in loud]
-    # a floor, so a band with next to nothing in it isn't blown up to full brightness
-    tops = [max(peak, max(peaks) * 0.15, 1) for peak in peaks]
-    bands = [[min(255, int(v / top * 255)) for v in band] for band, top in zip(loud, tops)]
-    return base64.b64encode(bytes(v for frame in zip(*bands) for v in frame)).decode()
+    samples = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<i2").astype(np.float32)
+    if not samples.size:
+        return ""
+    hop = RATE // FPS
+    frames = -(-samples.size // hop)
+    samples = np.pad(samples, (0, SIZE))
+    window = np.hanning(SIZE).astype(np.float32)
+    # pitch is heard in ratios, so the bins are spaced logarithmically from 50 Hz up
+    edges = np.geomspace(50, RATE / 2, BINS + 1) * SIZE / RATE
+    spans = [(int(lo), max(int(hi), int(lo) + 1)) for lo, hi in zip(edges, edges[1:])]
+    rows = np.empty((frames, BINS), dtype=np.float32)
+    for n in range(frames):
+        power = np.abs(np.fft.rfft(samples[n * hop:n * hop + SIZE] * window)) ** 2
+        rows[n] = [power[lo:hi].mean() for lo, hi in spans]
+    # decibels, lifted 3 dB an octave so the quieter high end still shows
+    db = 10 * np.log10(rows + 1) + 3 * np.log2(np.geomspace(1, RATE / 100, BINS))
+    top = np.percentile(db, 99.5)
+    return base64.b64encode((np.clip((db - top + 45) / 45, 0, 1) * 255).astype(np.uint8).tobytes()).decode()
 
 
 def publish(item_id: str, source: str) -> None:

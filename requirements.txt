@@ -13,3 +13,4 @@ pillow
 zstandard>=0.22
 aiohttp
 tzdata
+numpy
