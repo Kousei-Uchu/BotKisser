@@ -105,7 +105,7 @@ async def setup_hook():
     if analytics_cog is None:
         raise RuntimeError("The Analytics cog is required to record Discord events.")
     analytics_cog.db.attach_dispatch_logger(bot)
-    await sync_commands(bot)
+    await sync_commands(bot, ALLOWED_GUILD_IDS)
     try:
         start_dashboard(bot)
     except (OSError, RuntimeError) as e:
