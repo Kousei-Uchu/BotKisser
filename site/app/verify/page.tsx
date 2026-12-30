@@ -319,6 +319,7 @@ export default function VerifyPage() {
         
         {!connected ? (
           <div className="mt-8 space-y-6">
+            <FormTabs current={formId} forms={forms} />
             <div className="border border-border rounded-xl bg-card/40 p-6">
               <h2 className="text-xl font-semibold">Connect Discord</h2>
               <p className="mt-2 text-muted-foreground">We use Discord to confirm who you are. Then you can apply, edit your intro, apply to moderate or appeal a ban.</p>
