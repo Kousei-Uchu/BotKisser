@@ -231,8 +231,7 @@ async def route(method, path, body):
             if uid:
                 out = music.handle(action, body, uid=str(uid))
                 return web.json_response(out)
-        # allow read-only state without auth? no, keep simple
-        raise web.HTTPUnauthorized(text="Open from /music_panel command or Arcade Activity")
+        return web.json_response({"ok": False, "error": "This link has expired. Run /music_panel for a new one."}, status=401)
     if method == "POST" and path == "/api/debrief":
         key = str(body.get("session"))
         s = game.sessions.get(key)

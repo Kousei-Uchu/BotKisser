@@ -1,166 +1,81 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Den Music</title>
-  <style>
-    :root { --bg:#111214; --card:#1e1f22; --muted:#b5bac1; --text:#f2f3f5; --accent:#5865f2; --line:#2b2d31; }
-    *{box-sizing:border-box} body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--text)}
-    .wrap{max-width:900px;margin:0 auto;padding:20px}
-    h1{margin:0 0 6px;font-size:28px} .sub{color:var(--muted);margin-bottom:18px}
-    .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
-    .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-    input,button{font:inherit} input[type=text]{flex:1;min-width:220px;background:#111214;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
-    button{background:#2b2d31;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer}
-    button.primary{background:var(--accent);border-color:var(--accent)}
-    button:hover{filter:brightness(1.1)}
-    .now{display:flex;gap:12px;align-items:center}
-    .thumb{width:72px;height:72px;border-radius:8px;background:#111214;object-fit:cover;flex:0 0 auto}
-    .title{font-weight:600} .meta{color:var(--muted);font-size:13px;margin-top:4px}
-    .q{list-style:none;padding:0;margin:0}
-    .q li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
-    .q li:first-child{border-top:none}
-    .small{font-size:12px;color:var(--muted)}
-    .pill{font-size:12px;padding:3px 8px;border-radius:999px;background:#111214;border:1px solid var(--line);color:var(--muted)}
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Den Music</title>
+<style>
+  :root{--bg:#06202f;--card:#0c3247;--line:#1b4a63;--btn:#14506b;--text:#fff;--muted:#a9bfd0;--pink:#d387ca;--teal:#28cbaa}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;background:var(--bg);color:var(--text);font:600 15px/1.4 ui-rounded,"Nunito",system-ui,sans-serif}
+  main{max-width:640px;margin:0 auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom));display:grid;gap:12px}
+  h1,h2{margin:0;font-size:20px} h2{font-size:15px;color:var(--teal)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+  .row{display:flex;gap:8px;align-items:center}
+  .spread{justify-content:space-between}
+  input{flex:1;min-width:0;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  button{font:inherit;color:var(--text);background:var(--btn);border:0;border-radius:10px;padding:10px 14px;cursor:pointer;white-space:nowrap}
+  button.primary{background:var(--pink);color:var(--bg)}
+  button.quiet{background:transparent;color:var(--muted);padding:6px 10px}
+  button:hover:not(:disabled){filter:brightness(1.15)}
+  button:disabled{opacity:.45;cursor:default}
+  :focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+  .now{display:flex;gap:14px;align-items:center;margin:12px 0}
+  .art{width:88px;height:88px;border-radius:12px;background:var(--bg);flex:none;display:grid;place-items:center;font-size:30px;overflow:hidden}
+  .art img{width:100%;height:100%;object-fit:cover}
+  .grow{min-width:0;flex:1}
+  .title,.sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sub,.note{color:var(--muted);font-size:13px}
+  .controls button{flex:1}
+  ol{list-style:none;margin:8px 0 0;padding:0}
+  li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+  .num{color:var(--muted);width:1.8em;flex:none;text-align:right;font-variant-numeric:tabular-nums}
+  #msg{min-height:1.4em;margin-top:6px}
+  #msg.bad,#problem{color:#ffb4a8}
+</style>
 </head>
 <body>
-  <div class="wrap">
-    <h1>Den Music</h1>
-    <div class="sub">Add a Spotify URL or search. The bot plays it in VC.</div>
+<main>
+  <h1>Den Music</h1>
 
-    <div class="card">
-      <div class="row">
-        <input id="url" type="text" placeholder="Spotify URL or search text..." />
-        <button class="primary" id="addBtn">Add to queue</button>
-      </div>
-      <div class="small" id="msg" style="margin-top:8px"></div>
+  <form class="card" id="login" hidden>
+    <p style="margin-top:0">This link has expired or is incomplete. Run <b>/music_panel</b> in The Den, then paste the new link or token here.</p>
+    <div class="row">
+      <input id="token" autocomplete="off" aria-label="Link or token" placeholder="Link or token">
+      <button class="primary">Connect</button>
     </div>
+  </form>
 
-    <div class="card">
-      <div class="row" style="justify-content:space-between;margin-bottom:10px">
-        <strong>Now playing</strong>
-        <div class="row">
-          <span class="pill" id="statusPill">idle</span>
-          <button id="pauseBtn">Pause</button>
-          <button id="resumeBtn">Resume</button>
-          <button id="skipBtn">Skip</button>
-        </div>
-      </div>
-      <div class="now">
-        <img id="thumb" class="thumb" alt="" />
-        <div>
-          <div class="title" id="nowTitle">Nothing playing</div>
-          <div class="meta" id="nowMeta"></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="row" style="justify-content:space-between;margin-bottom:10px">
-        <strong>Queue</strong>
-        <button id="clearBtn">Clear</button>
-      </div>
-      <ul class="q" id="queue"></ul>
-    </div>
-  </div>
-
-<script>
-const qs = new URLSearchParams(location.search);
-let session = qs.get("session") || localStorage.getItem("music_session") || "";
-let token = qs.get("token") || localStorage.getItem("music_token") || "";
-
-async function api(action, body={}) {
-  const payload = {...body};
-  if (session) payload.session = session;
-  if (token) payload.token = token;
-  const r = await fetch(`/api/music/${action}`, {
-    method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify(payload)
-  });
-  const d = await r.json().catch(()=>({}));
-  if (!r.ok) throw new Error(d.error || "Request failed");
-  return d;
-}
-
-async function ensureSession() {
-  if (session || token) return session || token;
-  // Try Discord Activity handshake
-  try {
-    const sdkMod = await import("https://esm.sh/@discord/embedded-app-sdk");
-    const DiscordSDK = sdkMod.DiscordSDK;
-    const clientId = window.DISCORD_CLIENT_ID || qs.get("client_id") || "";
-    if (clientId) {
-      const sdk = new DiscordSDK(clientId);
-      await sdk.ready();
-      const {code} = await sdk.commands.authorize({
-        client_id: clientId,
-        response_type: "code",
-        state: "",
-        prompt: "none",
-        scope: ["identify","guilds"]
-      });
-      const r = await fetch("/api/login", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({code, guild: sdk.guildId, channel: sdk.channelId})});
-      const d = await r.json();
-      if (d.session) { session = d.session; localStorage.setItem("music_session", session); return session; }
-    }
-  } catch (e) {
-    console.warn("Discord SDK login failed", e);
+  <div id="player" hidden style="display:grid;gap:12px">
+    <for
+[… 6046 characters omitted …]
+two taps, because confirm() does nothing inside an embedded Activity
+let armed = 0;
+$("clear").onclick = () => {
+  if (!armed) {
+    $("clear").textContent = "Tap again to clear";
+    armed = setTimeout(() => { armed = 0; $("clear").textContent = "Clear queue"; }, 3000);
+    return;
   }
-  const manual = prompt("Paste music panel token (from /music_panel):");
-  if (manual) { token = manual.trim(); localStorage.setItem("music_token", token); }
-  return session || token;
-}
-
-function esc(s){ return String(s||"").replace(/[&<>"']/g, c=>({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c])); }
-
-// Discord blocks outside images in Activities, so these go through the app's URL Mappings
-function art(url){
-  if(!url || !location.hostname.endsWith("discordsays.com")) return url || "";
-  return url.replace("https://i.ytimg.com/","/ext/yt/").replace("https://i.scdn.co/","/ext/sp/");
-}
-
-function render(st) {
-  const now = st.now;
-  document.getElementById("nowTitle").textContent = now ? (now.title || now.source_url || "Untitled") : "Nothing playing";
-  document.getElementById("nowMeta").textContent = now ? [now.artist, now.requested_by ? `requested by ${now.requested_by}` : "", now.kind].filter(Boolean).join(" • ") : "";
-  document.getElementById("thumb").src = art(now?.thumb);
-  document.getElementById("thumb").style.visibility = now?.thumb ? "visible" : "hidden";
-  document.getElementById("statusPill").textContent = st.state?.paused ? "paused" : (now ? "playing" : "idle");
-  const q = st.queue || [];
-  const el = document.getElementById("queue");
-  el.innerHTML = q.length ? q.map((it,i)=>`<li><div><div>${esc(it.title||it.source_url)}</div><div class="small">${esc([it.artist,it.kind].filter(Boolean).join(" • "))}</div></div><button data-rm="${i}">Remove</button></li>`).join("") : `<li><div class="small">Queue is empty.</div></li>`;
-  el.querySelectorAll("[data-rm]").forEach(btn=>btn.onclick=async()=>{ try{ await api("remove",{index:Number(btn.dataset.rm)}); await refresh(); }catch(e){ setMsg(e.message); } });
-}
-
-function setMsg(m){ document.getElementById("msg").textContent = m || ""; }
-
-async function refresh(){
-  try {
-    await ensureSession();
-    const st = await api("state");
-    render(st);
-    setMsg("");
-  } catch(e) {
-    setMsg(e.message);
-  }
-}
-
-document.getElementById("addBtn").onclick = async () => {
-  const url = document.getElementById("url").value.trim();
-  if (!url) return;
-  setMsg("Adding...");
-  try { await api("add",{url}); document.getElementById("url").value=""; await refresh(); setMsg("Added."); }
-  catch(e){ setMsg(e.message); }
+  clearTimeout(armed); armed = 0; $("clear").textContent = "Clear queue";
+  act("clear");
 };
-document.getElementById("skipBtn").onclick = async ()=>{ try{ await api("skip"); setMsg("Skip requested."); await refresh(); }catch(e){ setMsg(e.message);} };
-document.getElementById("pauseBtn").onclick = async ()=>{ try{ await api("pause"); await refresh(); }catch(e){ setMsg(e.message);} };
-document.getElementById("resumeBtn").onclick = async ()=>{ try{ await api("resume"); await refresh(); }catch(e){ setMsg(e.message);} };
-document.getElementById("clearBtn").onclick = async ()=>{ try{ await api("clear"); await refresh(); }catch(e){ setMsg(e.message);} };
 
-refresh();
-setInterval(refresh, 3000);
+$("login").onsubmit = e => {
+  e.preventDefault();
+  const value = $("token").value.trim();
+  const found = value.match(/token=([A-Za-z0-9_-]+)/);
+  token = found ? found[1] : value;
+  if (!token) return;
+  store.set("music_token", token);
+  expired = false; $("login").hidden = true; $("player").hidden = false;
+  refresh();
+};
+
+if (session || token) { $("player").hidden = false; refresh(); } else showLogin();
+setInterval(() => { if (!document.hidden && !$("player").hidden) refresh(); }, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("player").hidden) refresh(); });
 </script>
 </body>
 </html>

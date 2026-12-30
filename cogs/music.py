@@ -1,191 +1,52 @@
+"""Plays the shared music queue (utils/arcade/music.py) in a voice channel."""
 import asyncio
 import json
 import logging
 import os
 import re
+import secrets
 import shutil
+import subprocess
+import sys
 import time
-import urllib.parse
-import urllib.request
 from typing import Optional
 
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
+from utils.arcade import music
+from utils.arcade.music import parse_spotify_url
 from utils.arcade.store import cmd
 from utils.music.match import MatchTarget, SearchCandidate, pick_audio_source
 
 log = logging.getLogger(__name__)
 
-SPOTIFY_RE = re.compile(r"https?://open\.spotify\.com/(track|album|playlist|artist)/([A-Za-z0-9]+)")
-YOUTUBE_RE = re.compile(r"(https?://)?(www\.)?(youtube\.com|youtu\.be|music\.youtube\.com)/")
-
-
-def _jget(key, default=None):
-    raw = cmd("GET", key)
-    if not raw:
-        return default
-    try:
-        return json.loads(raw)
-    except Exception:
-        return default
-
-
-def _jset(key, value):
-    cmd("SET", key, json.dumps(value))
-
-
-def _queue_pop():
-    raw = cmd("LPOP", "music:queue")
-    if not raw:
-        return None
-    try:
-        return json.loads(raw)
-    except Exception:
-        return None
-
-
-def _queue_push(item: dict) -> None:
-    cmd("RPUSH", "music:queue", json.dumps(item))
-
-
-def _state() -> dict:
-    st = _jget("music:state", {}) or {}
-    st.setdefault("paused", False)
-    st.setdefault("volume", 100)
-    st.setdefault("voice_channel_id", None)
-    st.setdefault("guild_id", None)
-    return st
-
-
-def _set_state(**patch) -> dict:
-    st = _state()
-    st.update(patch)
-    st["updated_at"] = int(time.time())
-    _jset("music:state", st)
-    return st
-
-
-def _set_now(item: Optional[dict]) -> None:
-    if item is None:
-        cmd("DEL", "music:now")
-    else:
-        _jset("music:now", item)
-
-
-def _now() -> Optional[dict]:
-    return _jget("music:now")
-
-
-def _add_history(item: dict) -> None:
-    item = dict(item)
-    item["played_at"] = int(time.time())
-    cmd("LPUSH", "music:history", json.dumps(item))
-    cmd("LTRIM", "music:history", 0, 49)
-
-
-def parse_spotify_url(url: str):
-    m = SPOTIFY_RE.search(url or "")
-    if not m:
-        return None
-    return {"type": m.group(1), "id": m.group(2), "url": m.group(0)}
-
-
-def resolve_spotify_tracks(url: str):
-    try:
-        from utils.music.spotify import SpotifyClient
-        client = SpotifyClient()
-        return client.resolve_url(url)
-    except Exception:
-        return []
-
-
-def fetch_spotify_oembed(spotify_url: str) -> dict:
-    q = urllib.parse.urlencode({"url": spotify_url})
-    req = urllib.request.Request(
-        f"https://open.spotify.com/oembed?{q}",
-        headers={"User-Agent": "Mozilla/5.0"},
-    )
-    with urllib.request.urlopen(req, timeout=10) as r:
-        data = json.loads(r.read().decode("utf-8"))
-    return {
-        "title": data.get("title") or "",
-        "artist": data.get("author_name") or "",
-        "thumb": data.get("thumbnail_url") or "",
-    }
+# The store is billed per command, so look for web-panel requests less often when nothing is playing.
+# Slash commands don't wait for this: they start the queue themselves.
+IDLE_POLL_SECONDS = 12
 
 
 def _ytdlp_base() -> list[str]:
-    ytdlp = shutil.which("yt-dlp")
-    if ytdlp:
-        return [ytdlp]
-    # common venv locations
-    for cand in ("./venv/bin/yt-dlp", os.path.expanduser("~/code/The-Den-Bot/venv/bin/yt-dlp")):
-        if os.path.exists(cand):
-            return [cand]
-    return ["python3", "-m", "yt_dlp"]
-
-
-def ytdlp_json(query: str) -> Optional[dict]:
-    """Use yt-dlp to resolve a URL/search to metadata (no download)."""
-    cmdline = _ytdlp_base() + [
-        "-J",
-        "--no-playlist",
-        "--skip-download",
-        "--quiet",
-        "--no-warnings",
-        query,
-    ]
-    import subprocess
-
-    r = subprocess.run(cmdline, capture_output=True, text=True, timeout=60)
-    if r.returncode != 0:
-        return None
-    try:
-        return json.loads(r.stdout)
-    except Exception:
-        return None
+    found = shutil.which("yt-dlp")
+    # fall back to the module installed beside the bot (sys.executable is the venv's Python)
+    return [found] if found else [sys.executable, "-m", "yt_dlp"]
 
 
 def ytdlp_stream_url(query: str) -> Optional[dict]:
-    """Resolve to a direct audio stream URL + metadata."""
-    cmdline = _ytdlp_base() + [
-        "-f",
-        "bestaudio/best",
-        "-g",
-        "--print-json",
-        "--no-playlist",
-        "--quiet",
-        "--no-warnings",
-        query,
-    ]
-    import subprocess
-
+    """Resolve a URL or ytsearch query to a direct audio stream plus metadata."""
+    cmdline = _ytdlp_base() + ["-f", "bestaudio/best", "-J", "--no-playlist", "--quiet", "--no-warnings", "--", query]
     r = subprocess.run(cmdline, capture_output=True, text=True, timeout=90)
     if r.returncode != 0:
+        log.warning("yt-dlp failed for %s: %s", query, r.stderr.strip()[-400:])
         return None
-    lines = [l for l in r.stdout.splitlines() if l.strip()]
-    if not lines:
-        return None
-    # last line is usually json, first is URL (with -g --print-json)
-    info = {}
-    stream = None
-    for line in lines:
-        if line.startswith("http://") or line.startswith("https://"):
-            stream = line.strip()
-        else:
-            try:
-                info = json.loads(line)
-            except Exception:
-                pass
-    if not stream:
-        # sometimes only json
-        stream = info.get("url")
-    if not stream:
+    info = json.loads(r.stdout)
+    if info.get("entries") is not None:  # searches come back as a list
+        info = next((e for e in info["entries"] if e), None)
+    if not info or not info.get("url"):
         return None
     return {
-        "stream_url": stream,
+        "stream_url": info["url"],
         "title": info.get("title") or query,
         "artist": info.get("artist") or info.get("uploader") or "",
         "thumb": info.get("thumbnail") or "",
@@ -271,7 +132,7 @@ def resolve_to_youtube_source(item: dict) -> str:
     # If we have no title/artist but it's a Spotify track, try oembed
     if not target.title and parse_spotify_url(url):
         try:
-            meta = fetch_spotify_oembed(url)
+            meta = music.fetch_spotify_oembed(url)
             target.title = str(meta.get("title") or "")
             target.author = str(meta.get("artist") or "")
             raw.title = target.title
@@ -300,24 +161,197 @@ def resolve_to_youtube_source(item: dict) -> str:
     return f"ytsearch1:{q} audio"
 
 
-def resolve_to_query(item: dict) -> str:
-    """Back-compat wrapper: resolve item to a YouTube URL/search query."""
-    return resolve_to_youtube_source(item)
+def _load_opus():
+    if not discord.opus.is_loaded():
+        try:
+            discord.opus._load_default()
+        except Exception as e:
+            log.warning("Opus load failed: %s", e)
+
+
+def _humans(channel) -> int:
+    return sum(1 for m in channel.members if not m.bot)
 
 
 class MusicCog(commands.Cog):
-    """Plays music from the web queue in a voice channel."""
+    """Plays music from the queue in a voice channel."""
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
-        self._voice: Optional[discord.VoiceClient] = None
-        self._skip_requested = False
         self._lock = asyncio.Lock()
-        self._last_store_error = 0.0
+        self._vc: Optional[discord.VoiceClient] = None
+        self._next_idle_check = 0.0
+        self._showing_now = True  # clear any "now playing" left over from before a restart
+        self._stop_count = 0      # bumped by /music_leave so a track still loading is dropped
+        self._last_error_log = 0.0
+        self._tasks: set[asyncio.Task] = set()
         self.player_loop.start()
 
     def cog_unload(self):
         self.player_loop.cancel()
+
+    def _playing(self) -> bool:
+        return bool(self._vc and self._vc.is_connected() and (self._vc.is_playing() or self._vc.is_paused()))
+
+    def _kick(self):
+        """Start the queue now instead of waiting for the next poll."""
+        self._next_idle_check = 0.0
+        task = asyncio.create_task(self._run_tick())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _run_tick(self):
+        async with self._lock:
+            try:
+                await self._tick()
+            except Exception as e:
+                if time.time() - self._last_error_log > 60:
+                    log.warning("music tick failed: %r", e)
+                    self._last_error_log = time.time()
+
+    @tasks.loop(seconds=4)
+    async def player_loop(self):
+        if not self._lock.locked():
+            await self._run_tick()
+
+    @player_loop.before_loop
+    async def before_player_loop(self):
+        await self.bot.wait_until_ready()
+
+    async def _tick(self):
+        if self._playing():
+            skip, paused = await asyncio.to_thread(cmd, "MGET", music.KEY_SKIP, music.KEY_PAUSE)
+            if skip:
+                await asyncio.to_thread(cmd, "DEL", music.KEY_SKIP)
+                self._vc.stop()
+                self._next_idle_check = 0.0
+            elif paused == "1" and self._vc.is_playing():
+                self._vc.pause()
+            elif paused != "1" and self._vc.is_paused():
+                self._vc.resume()
+            return
+
+        if time.monotonic() < self._next_idle_check:
+            return
+        self._next_idle_check = time.monotonic() + IDLE_POLL_SECONDS
+        if not await asyncio.to_thread(music.queue_length):
+            if self._showing_now:
+                await asyncio.to_thread(music.set_now, None)
+                await asyncio.to_thread(music.set_paused, False)
+                self._showing_now = False
+            return
+
+        # Work out where to play before taking anything off the queue, so a failure loses nothing
+        st = await asyncio.to_thread(music.get_state)
+        guild = self.bot.get_guild(int(st["guild_id"])) if st.get("guild_id") else None
+        channel = guild.get_channel(int(st["voice_channel_id"])) if guild and st.get("voice_channel_id") else None
+        if not isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
+            return
+        vc = await self._ensure_voice(guild, channel)
+        if not vc:
+            await asyncio.to_thread(music.set_error, "Couldn't join the voice channel. The queue is kept.")
+            return
+        if vc.is_playing() or vc.is_paused():
+            return
+
+        item = await asyncio.to_thread(music.pop_next)
+        if item:
+            await self._play(vc, item)
+
+    async def _play(self, vc: discord.VoiceClient, item: dict):
+        stops = self._stop_count
+        await asyncio.to_thread(cmd, "DEL", music.KEY_SKIP)
+
+        # An album or playlist queued before its tracks could be listed: expand it in place
+        sp = parse_spotify_url(str(item.get("source_url") or ""))
+        if sp and sp["type"] != "track":
+            found = await asyncio.to_thread(music.resolve_spotify_tracks, sp["url"])
+            who = {k: item.get(k, "") for k in ("requested_by", "requested_by_name")}
+            items = [music.normalize_item(**{**t, **who}) for t in found[:music.QUEUE_LIMIT]]
+            if not items:
+                await asyncio.to_thread(music.set_error, f"Couldn't read the Spotify {sp['type']}.")
+                return
+            await asyncio.to_thread(music.push_front, items[1:])
+            item = items[0]
+
+        url = str(item.get("source_url") or "")
+        resolved = None
+        if not url.startswith("http") or music.allowed_url(url):
+            try:
+                query = await asyncio.to_thread(resolve_to_youtube_source, item)
+                resolved = await asyncio.to_thread(ytdlp_stream_url, query)
+            except Exception as e:
+                log.warning("could not resolve %s: %r", url, e)
+        if not resolved:
+            await asyncio.to_thread(music.set_error, f"Couldn't play “{item.get('title') or url}”, so it was skipped.")
+            self._next_idle_check = 0.0
+            return
+
+        # Finding the audio takes a while: respect a leave or skip made in the meantime
+        skipped = await asyncio.to_thread(cmd, "GET", music.KEY_SKIP)
+        if stops != self._stop_count or not vc.is_connected():
+            return
+        if skipped:
+            await asyncio.to_thread(cmd, "DEL", music.KEY_SKIP)
+            self._next_idle_check = 0.0
+            return
+
+        now = dict(item)
+        now.update({k: resolved.get(k) or item.get(k) for k in ("title", "artist", "thumb", "duration")})
+        now["webpage_url"] = resolved["webpage_url"]
+        now["started_at"] = int(time.time())
+
+        _load_opus()
+        source = discord.FFmpegPCMAudio(
+            resolved["stream_url"],
+            before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin",
+            options="-vn",
+        )
+
+        def _after(err):
+            if err:
+                log.warning("player error: %s", err)
+            self._next_idle_check = 0.0  # start the next track on the next poll
+
+        vc.play(source, after=_after)
+        self._showing_now = True
+        log.info("playing: %s", now.get("title"))
+        if await asyncio.to_thread(cmd, "GET", music.KEY_PAUSE) == "1":
+            vc.pause()
+        await asyncio.to_thread(music.set_now, now)
+        await asyncio.to_thread(music.add_history, now)
+
+    async def _ensure_voice(self, guild: discord.Guild, channel) -> Optional[discord.VoiceClient]:
+        _load_opus()
+        vc = guild.voice_client
+        try:
+            if vc and vc.is_connected():
+                if vc.channel.id != channel.id:
+                    await vc.move_to(channel)
+            else:
+                if vc:  # a dead connection blocks a new one
+                    await vc.disconnect(force=True)
+                vc = await channel.connect(timeout=15, reconnect=True)
+        except Exception as e:
+            log.warning("Voice connect failed: %r", e)
+            return None
+        self._vc = vc
+        return vc
+
+    async def _claim_channel(self, interaction: discord.Interaction) -> Optional[str]:
+        """Point playback at the caller's voice channel. Returns why it couldn't, or None."""
+        voice = getattr(interaction.user, "voice", None)
+        vc = interaction.guild.voice_client
+        connected = bool(vc and vc.is_connected())
+        if not voice or not voice.channel:
+            return None if connected else "Join a voice channel and it will start."
+        target = voice.channel
+        if connected and vc.channel.id != target.id and _humans(vc.channel):
+            return f"I'm already playing for people in {vc.channel.mention}."
+        if not await self._ensure_voice(interaction.guild, target):
+            return "I couldn't join your voice channel. Check my Connect and Speak permissions."
+        await asyncio.to_thread(music.set_state, voice_channel_id=str(target.id), guild_id=str(interaction.guild.id))
+        return None
 
     async def _open_panel(self, interaction: discord.Interaction) -> bool:
         """Answer the command by opening the Activity on the music panel.
@@ -338,385 +372,134 @@ class MusicCog(commands.Cog):
             log.warning("could not launch the Activity: %s", e)
             return False
 
-    async def _ensure_voice(self, guild: discord.Guild, channel: discord.VoiceChannel) -> Optional[discord.VoiceClient]:
-        if not discord.opus.is_loaded():
-            try:
-                discord.opus._load_default()
-            except Exception:
-                pass
-        vc = guild.voice_client
-        if vc and vc.is_connected():
-            if vc.channel.id != channel.id:
-                await vc.move_to(channel)
-            self._voice = vc
-            return vc
-        try:
-            vc = await channel.connect(timeout=15, reconnect=True)
-        except Exception as e:
-            log.warning("Voice connect failed: %s", e)
-            return None
-        self._voice = vc
-        return vc
-
-    async def _play_item_direct(self, guild: discord.Guild, vc: discord.VoiceClient, item: dict):
-        async with self._lock:
-            if vc.is_playing() or vc.is_paused():
-                return
-            query = await asyncio.to_thread(resolve_to_query, item)
-            resolved = await asyncio.to_thread(ytdlp_stream_url, query)
-            if not resolved:
-                log.warning("direct play: could not resolve %s", query)
-                return
-            if not discord.opus.is_loaded():
-                try:
-                    discord.opus._load_default()
-                except Exception:
-                    pass
-            now = dict(item)
-            now.update({
-                "title": resolved.get("title") or item.get("title"),
-                "artist": resolved.get("artist") or item.get("artist"),
-                "thumb": resolved.get("thumb") or item.get("thumb"),
-                "duration": resolved.get("duration") or item.get("duration"),
-                "webpage_url": resolved.get("webpage_url"),
-                "started_at": int(time.time()),
-            })
-            try:
-                await asyncio.to_thread(_set_now, now)
-                await asyncio.to_thread(_add_history, now)
-            except Exception:
-                pass
-            source = discord.FFmpegPCMAudio(
-                resolved["stream_url"],
-                before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin",
-                options="-vn",
-            )
-            def _after(err):
-                if err:
-                    log.warning("player error: %s", err)
-            vc.play(source, after=_after)
-            log.info("direct play started: %s", now.get("title"))
-
-    @tasks.loop(seconds=5)
-    async def player_loop(self):
-        if self._lock.locked():
-            return
-        async with self._lock:
-            try:
-                await self._tick()
-            except Exception as e:
-                now = time.time()
-                if now - self._last_store_error > 60:
-                    log.warning("music tick failed: %s", e)
-                    self._last_store_error = now
-                await asyncio.sleep(5)
-
-    async def _tick(self):
-        st = await asyncio.to_thread(_state)
-        # handle skip
-        skip = await asyncio.to_thread(cmd, "GET", "music:skip")
-        if skip and self._voice and (self._voice.is_playing() or self._voice.is_paused()):
-            await asyncio.to_thread(cmd, "DEL", "music:skip")
-            self._voice.stop()
-            return
-
-        pause_flag = await asyncio.to_thread(cmd, "GET", "music:pause")
-        if self._voice:
-            if pause_flag == "1" and self._voice.is_playing():
-                self._voice.pause()
-            elif pause_flag != "1" and self._voice.is_paused():
-                self._voice.resume()
-
-        if self._voice and (self._voice.is_playing() or self._voice.is_paused()):
-            return
-
-        # nothing playing; get next item
-        item = await asyncio.to_thread(_queue_pop)
-        if not item:
-            if await asyncio.to_thread(_now):
-                await asyncio.to_thread(_set_now, None)
-            return
-
-        # Expand unexpanded spotify album/playlist items
-        sp = parse_spotify_url(str(item.get("source_url") or ""))
-        if sp and item.get("kind") in {"album", "playlist", "artist"}:
-            tracks = await asyncio.to_thread(resolve_spotify_tracks, sp["url"])
-            if tracks:
-                # push rest back in front (reverse so first plays next)
-                rest = [tr.to_item() for tr in tracks[1:200]]
-                # prepend rest in order: easiest rebuild
-                existing = await asyncio.to_thread(cmd, "LRANGE", "music:queue", 0, 499) or []
-                await asyncio.to_thread(cmd, "DEL", "music:queue")
-                for t in rest:
-                    t["id"] = f"{int(time.time()*1000)}-{abs(hash(t['source_url']+t.get('title','')))%100000}"
-                    t["requested_by"] = item.get("requested_by")
-                    t["added_at"] = int(time.time())
-                    await asyncio.to_thread(cmd, "RPUSH", "music:queue", json.dumps(t))
-                for e in existing:
-                    await asyncio.to_thread(cmd, "RPUSH", "music:queue", e)
-                first = tracks[0].to_item()
-                first["requested_by"] = item.get("requested_by")
-                item = first
-            # if expansion failed, fall through and try to resolve as a search
-
-        guild_id = st.get("guild_id") or os.environ.get("DISCORD_GUILD_ID") or os.environ.get("ARCADE_SERVER_ID")
-        channel_id = st.get("voice_channel_id")
-        if not guild_id or not channel_id:
-            # no target VC configured; put it back at front
-            await asyncio.to_thread(cmd, "LPUSH", "music:queue", json.dumps(item))
-            await asyncio.to_thread(_set_now, None)
-            return
-
-        guild = self.bot.get_guild(int(guild_id))
-        if not guild:
-            return
-        channel = guild.get_channel(int(channel_id))
-        if not isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
-            return
-        vc = await self._ensure_voice(guild, channel)
-        if not vc:
-            return
-
-        query = await asyncio.to_thread(resolve_to_query, item)
-        resolved = await asyncio.to_thread(ytdlp_stream_url, query)
-        if not resolved:
-            item["error"] = "Could not resolve audio"
-            _set_now(item)
-            return
-
-        now = dict(item)
-        now.update({
-            "title": resolved.get("title") or item.get("title"),
-            "artist": resolved.get("artist") or item.get("artist"),
-            "thumb": resolved.get("thumb") or item.get("thumb"),
-            "duration": resolved.get("duration") or item.get("duration"),
-            "webpage_url": resolved.get("webpage_url"),
-            "started_at": int(time.time()),
-        })
-        await asyncio.to_thread(_set_now, now)
-        await asyncio.to_thread(_add_history, now)
-
-        if not discord.opus.is_loaded():
-            try:
-                discord.opus._load_default()
-                log.info("Opus loaded before play")
-            except Exception as e:
-                log.warning("Opus load failed before play: %s", e)
-        source = discord.FFmpegPCMAudio(
-            resolved["stream_url"],
-            before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin",
-            options="-vn",
-        )
-
-        def _after(err):
-            if err:
-                log.warning("player error: %s", err)
-
-        if vc.is_connected():
-            vc.play(source, after=_after)
-
-    @player_loop.before_loop
-    async def before_player_loop(self):
-        await self.bot.wait_until_ready()
-
-    @app_commands.command(name="music_join", description="Join your voice channel for music playback")
-    async def music_join(self, interaction: discord.Interaction):
-        if not interaction.guild or not isinstance(interaction.user, discord.Member):
-            await interaction.response.send_message("Use this in a server.", ephemeral=True)
-            return
-        if not interaction.user.voice or not interaction.user.voice.channel:
-            await interaction.response.send_message("Join a voice channel first.", ephemeral=True)
-            return
-        ch = interaction.user.voice.channel
+    async def _answer(self, interaction: discord.Interaction):
         if not await self._open_panel(interaction):
             await interaction.response.defer(ephemeral=True)
-        vc = await self._ensure_voice(interaction.guild, ch)
-        if not vc:
-            await interaction.followup.send("Couldn't join voice channel.", ephemeral=True)
-            return
-        await asyncio.to_thread(_set_state, voice_channel_id=str(ch.id), guild_id=str(interaction.guild.id))
-        await interaction.followup.send(f"Joined {ch.mention}.", ephemeral=True)
 
-    @app_commands.command(name="music_leave", description="Leave the voice channel")
+    @staticmethod
+    async def _say(interaction: discord.Interaction, text: str):
+        await interaction.followup.send(text[:1900], ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+
+    async def _control_refusal(self, interaction: discord.Interaction) -> Optional[str]:
+        """Only people listening, or moderators, can control what others are hearing."""
+        vc = interaction.guild.voice_client
+        if not vc or not vc.is_connected() or interaction.user.guild_permissions.move_members:
+            return None
+        voice = interaction.user.voice
+        if voice and voice.channel and voice.channel.id == vc.channel.id:
+            return None
+        return f"Join {vc.channel.mention} to control the music."
+
+    @app_commands.command(name="music_join", description="Bring the music player into your voice channel")
+    @app_commands.guild_only()
+    async def music_join(self, interaction: discord.Interaction):
+        if not interaction.user.voice or not interaction.user.voice.channel:
+            return await interaction.response.send_message("Join a voice channel first.", ephemeral=True)
+        await self._answer(interaction)
+        problem = await self._claim_channel(interaction)
+        if problem:
+            return await self._say(interaction, problem)
+        self._kick()
+        await self._say(interaction, f"Joined {interaction.user.voice.channel.mention}.")
+
+    @app_commands.command(name="music_leave", description="Stop the music and leave the voice channel")
+    @app_commands.guild_only()
     async def music_leave(self, interaction: discord.Interaction):
-        if not interaction.guild:
-            await interaction.response.send_message("Use this in a server.", ephemeral=True)
-            return
+        refusal = await self._control_refusal(interaction)
+        if refusal:
+            return await interaction.response.send_message(refusal, ephemeral=True)
+        await interaction.response.defer(ephemeral=True)
+        self._stop_count += 1
+        # forget the channel first, or the player would rejoin on its next poll
+        await asyncio.to_thread(music.set_state, voice_channel_id=None)
         vc = interaction.guild.voice_client
         if vc:
             await vc.disconnect(force=True)
-        await asyncio.to_thread(_set_now, None)
-        await interaction.response.send_message("Left voice channel.", ephemeral=True)
+        self._vc = None
+        await asyncio.to_thread(music.set_now, None)
+        await asyncio.to_thread(music.set_paused, False)
+        await self._say(interaction, "Left the voice channel. The queue is kept.")
 
-    @app_commands.command(name="music_play", description="Add a Spotify/YouTube URL or search to the music queue")
-    @app_commands.describe(query="Spotify URL, YouTube URL, or search text")
+    @app_commands.command(name="music_play", description="Add a song or playlist to the music queue")
+    @app_commands.describe(query="Song name, or a YouTube, Spotify, SoundCloud or Bandcamp link")
+    @app_commands.guild_only()
     async def music_play(self, interaction: discord.Interaction, query: str):
-        if not await self._open_panel(interaction):
-            await interaction.response.defer(ephemeral=True)
-        sp = parse_spotify_url(query)
-        if sp:
-            tracks = await asyncio.to_thread(resolve_spotify_tracks, sp["url"])
-            if tracks:
-                for tr in tracks[:200]:
-                    item = tr.to_item()
-                    item["id"] = f"{int(time.time()*1000)}-{abs(hash(item['source_url']+item.get('title','')))%100000}"
-                    item["requested_by"] = str(interaction.user.id)
-                    item["added_at"] = int(time.time())
-                    _queue_push(item)
-                await asyncio.to_thread(cmd, "SET", "music:wake", str(int(time.time())))
-                if len(tracks) == 1:
-                    t = tracks[0]
-                    await interaction.followup.send(f"Queued: **{t.title}** — {t.artist}", ephemeral=True)
-                else:
-                    await interaction.followup.send(f"Queued **{len(tracks)}** tracks from Spotify {sp['type']}.", ephemeral=True)
-                return
-            # fallback
-            try:
-                meta = await asyncio.to_thread(fetch_spotify_oembed, sp["url"])
-            except Exception:
-                meta = {}
-            source_url = sp["url"]
-            title = meta.get("title") or query
-            artist = meta.get("artist") or ""
-            thumb = meta.get("thumb") or ""
-            kind = sp["type"]
-        elif query.startswith("http://") or query.startswith("https://"):
-            source_url = query
-            title = query
-            artist = ""
-            thumb = ""
-            kind = "url"
-        else:
-            source_url = "ytsearch1:" + query
-            title = query
-            artist = ""
-            thumb = ""
-            kind = "search"
-        item = {
-            "id": f"{int(time.time()*1000)}-{abs(hash(source_url))%100000}",
-            "source_url": source_url,
-            "title": title,
-            "artist": artist,
-            "thumb": thumb,
-            "kind": kind,
-            "requested_by": str(interaction.user.id),
-            "added_at": int(time.time()),
-        }
-        # try direct start when idle (most reliable, avoids redis flakiness)
-        direct_started = False
+        await self._answer(interaction)
         try:
-            if interaction.guild:
-                vc = interaction.guild.voice_client
-                # join invoker's VC if needed
-                if (not vc or not vc.is_connected()) and isinstance(interaction.user, discord.Member) and interaction.user.voice and interaction.user.voice.channel:
-                    ch = interaction.user.voice.channel
-                    vc = await self._ensure_voice(interaction.guild, ch)
-                    try:
-                        await asyncio.to_thread(_set_state, guild_id=interaction.guild.id, voice_channel_id=ch.id)
-                    except Exception:
-                        pass
-                elif vc and isinstance(interaction.user, discord.Member) and interaction.user.voice and interaction.user.voice.channel:
-                    # if user is in a different VC, move there
-                    target = interaction.user.voice.channel
-                    if vc.channel.id != target.id:
-                        vc = await self._ensure_voice(interaction.guild, target)
-                        try:
-                            await asyncio.to_thread(_set_state, guild_id=interaction.guild.id, voice_channel_id=target.id)
-                        except Exception:
-                            pass
-                if vc and not vc.is_playing() and not vc.is_paused():
-                    await interaction.followup.send(f"Playing: **{title}** in <#{vc.channel.id}>", ephemeral=True)
-                    await self._play_item_direct(interaction.guild, vc, item)
-                    direct_started = True
+            items = await asyncio.to_thread(
+                music.resolve_add, query, str(interaction.user.id), interaction.user.display_name)
+        except ValueError as e:
+            return await self._say(interaction, str(e))
         except Exception as e:
-            log.warning("direct play failed: %s", e)
-            direct_started = False
-        if not direct_started:
-            try:
-                _queue_push(item)
-            except Exception:
-                pass
-            try:
-                await asyncio.to_thread(cmd, "SET", "music:wake", str(int(time.time())))
-            except Exception:
-                pass
-            if not interaction.response.is_done():
-                await interaction.followup.send(f"Queued: **{title}**", ephemeral=True)
-            else:
-                # already sent "Playing" only on direct path; send queued if not sent
-                try:
-                    # if we didn't send playing message above, send queued
-                    pass
-                except Exception:
-                    pass
+            log.warning("music_play could not queue: %r", e)
+            return await self._say(interaction, "I couldn't reach the queue just now. Try again in a moment.")
+        problem = await self._claim_channel(interaction)
+        await asyncio.to_thread(music.set_paused, False)
+        self._kick()
+        what = f"**{discord.utils.escape_markdown(items[0]['title'])}**" if len(items) == 1 else f"**{len(items)} tracks**"
+        await self._say(interaction, f"Added {what} to the queue." + (f"\n{problem}" if problem else ""))
+
+    async def _control(self, interaction: discord.Interaction, action: str):
+        refusal = await self._control_refusal(interaction)
+        if refusal:
+            return await interaction.response.send_message(refusal, ephemeral=True)
+        await interaction.response.defer(ephemeral=True)
+        vc = interaction.guild.voice_client
+        if not vc or not (vc.is_playing() or vc.is_paused()):
+            return await self._say(interaction, "Nothing is playing.")
+        if action == "skip":
+            await asyncio.to_thread(music.set_paused, False)
+            vc.stop()
+            self._kick()
+            return await self._say(interaction, "Skipped.")
+        await asyncio.to_thread(music.set_paused, action == "pause")
+        vc.pause() if action == "pause" else vc.resume()
+        await self._say(interaction, "Paused." if action == "pause" else "Resumed.")
 
     @app_commands.command(name="music_skip", description="Skip the current track")
+    @app_commands.guild_only()
     async def music_skip(self, interaction: discord.Interaction):
-        await asyncio.to_thread(cmd, "SET", "music:skip", str(int(time.time())))
-        if interaction.guild and interaction.guild.voice_client:
-            vc = interaction.guild.voice_client
-            if vc.is_playing() or vc.is_paused():
-                vc.stop()
-        await interaction.response.send_message("Skip requested.", ephemeral=True)
+        await self._control(interaction, "skip")
+
+    @app_commands.command(name="music_pause", description="Pause the music")
+    @app_commands.guild_only()
+    async def music_pause(self, interaction: discord.Interaction):
+        await self._control(interaction, "pause")
 
     @app_commands.command(name="music_resume", description="Resume paused music")
+    @app_commands.guild_only()
     async def music_resume(self, interaction: discord.Interaction):
-        try:
-            await asyncio.to_thread(cmd, "SET", "music:pause", "0")
-        except Exception:
-            pass
-        if interaction.guild and interaction.guild.voice_client:
-            vc = interaction.guild.voice_client
-            if vc.is_paused():
-                vc.resume()
-        await interaction.response.send_message("Resumed.", ephemeral=True)
+        await self._control(interaction, "resume")
 
-    @app_commands.command(name="music_pause", description="Pause music")
-    async def music_pause(self, interaction: discord.Interaction):
-        try:
-            await asyncio.to_thread(cmd, "SET", "music:pause", "1")
-        except Exception:
-            pass
-        if interaction.guild and interaction.guild.voice_client:
-            vc = interaction.guild.voice_client
-            if vc.is_playing():
-                vc.pause()
-        await interaction.response.send_message("Paused.", ephemeral=True)
-
-    @app_commands.command(name="music_queue", description="Show the music queue")
+    @app_commands.command(name="music_queue", description="Show what's playing and what's next")
+    @app_commands.guild_only()
     async def music_queue(self, interaction: discord.Interaction):
-        now = await asyncio.to_thread(_now)
-        raw = await asyncio.to_thread(cmd, "LRANGE", "music:queue", 0, 19) or []
-        lines = []
-        if now:
-            lines.append(f"**Now:** {now.get('title') or now.get('source_url')}")
-        for i, item in enumerate(raw[:10]):
-            try:
-                it = json.loads(item)
-            except Exception:
-                continue
-            lines.append(f"{i+1}. {it.get('title') or it.get('source_url')}")
-        if not lines:
-            lines.append("Queue is empty.")
-        await interaction.response.send_message("\n".join(lines)[:1900], ephemeral=True)
+        await interaction.response.defer(ephemeral=True)
+        state = await asyncio.to_thread(music.public_state)
+        name = lambda it: discord.utils.escape_markdown(str(it.get("title") or it.get("source_url")))[:90]
+        embed = discord.Embed(title="Music queue", color=discord.Color.blurple())
+        if state["now"]:
+            embed.add_field(name="Paused" if state["state"]["paused"] else "Now playing", value=name(state["now"]), inline=False)
+        queue = state["queue"]
+        lines = [f"{n}. {name(it)}" for n, it in enumerate(queue[:10], 1)]
+        if len(queue) > 10:
+            lines.append(f"…and {len(queue) - 10} more")
+        embed.add_field(name="Up next", value="\n".join(lines) or "Nothing queued. Add something with /music_play.", inline=False)
+        await interaction.followup.send(embed=embed, ephemeral=True)
 
-    @app_commands.command(name="music_panel", description="Open the music panel")
+    @app_commands.command(name="music_panel", description="Open the music player")
+    @app_commands.guild_only()
     async def music_panel(self, interaction: discord.Interaction):
-        import secrets
-        if not await self._open_panel(interaction):
-            await interaction.response.defer(ephemeral=True)
-        token = secrets.token_urlsafe(18)
-        await asyncio.to_thread(cmd, "SET", f"music:token:{token}", str(interaction.user.id), "EX", 60*60*24*7)
-        host = ""
+        await self._answer(interaction)
+        token = secrets.token_urlsafe(24)
+        await asyncio.to_thread(cmd, "SET", f"music:token:{token}", str(interaction.user.id), "EX", 60 * 60 * 24 * 7)
         try:
-            host = open("data/arcade_host.txt").read().strip()
-        except Exception:
+            with open("data/arcade_host.txt") as f:
+                host = f.read().strip()
+        except OSError:
             host = os.environ.get("ARCADE_HOST", "")
         if host:
-            url = f"https://{host}/music?token={token}"
-        else:
-            url = f"/music?token={token} (arcade host unknown)"
-        await interaction.followup.send(f"Outside Discord (7 days): {url}", ephemeral=True)
+            await self._say(interaction, f"Use it outside Discord for 7 days (keep this link to yourself):\nhttps://{host}/music#token={token}")
 
 
 async def setup(bot: commands.Bot):
