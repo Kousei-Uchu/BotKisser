@@ -1306,6 +1306,12 @@ async function loadSite() {
     renderSiteEditor();
   }
 
+  // Refreshes deploy progress only, so unsaved text in the editor survives
+  async function refreshSiteStatus() {
+    state.siteStatus = await api("/api/site/status");
+    renderSite();
+  }
+
   function siteSections() {
     return [
       ["hero", "Hero"],
@@ -2742,7 +2748,7 @@ async function loadSite() {
     for (let i = 0; i < 60; i++) {
       await new Promise((r) => setTimeout(r, 5000));
       if (!pageIsActive("site")) break;
-      await loadSite();
+      await refreshSiteStatus();
       if (!state.siteStatus?.deploy?.running) break;
     }
   }
@@ -2755,7 +2761,7 @@ async function loadSite() {
     try {
       await api("/api/site/deploy", { method: "POST", body: "{}" });
       showToast("Site deploy started.");
-      await loadSite();
+      await refreshSiteStatus();
       await pollSiteDeploy();
     } catch (error) {
       status.textContent = error.message;

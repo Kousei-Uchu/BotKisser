@@ -679,13 +679,18 @@ class ConfirmEnforcementView(discord.ui.View):
 
     @discord.ui.button(label="Confirm enforcement", style=discord.ButtonStyle.danger)
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button):
+        # Claim the view before the first await so a double click can't punish twice
+        if self.result is not None:
+            return await interaction.response.send_message("This has already been handled.", ephemeral=True)
+        self.result = "applying"
         for item in self.children:
             item.disabled = True
+        await interaction.response.defer()
         try:
             result = await self.cog._apply_action(guild=interaction.guild, moderator=self.moderator, target=self.target, rule=self.rule, severity=self.severity, action=self.action, reason=self.reason)
         except Exception as e:
             log.exception("Rule enforcement failed")
-            await interaction.response.edit_message(content=f"??? Enforcement failed: {e}", embed=None, view=self)
+            await interaction.edit_original_response(content=f"❌ Enforcement failed: {e}", embed=None, view=self)
             return
         self.result = "applied"
         embed = discord.Embed(title="Rule enforced", description=result, color=discord.Color.green())
@@ -694,7 +699,7 @@ class ConfirmEnforcementView(discord.ui.View):
         embed.add_field(name="Severity", value=SEVERITY_LABELS.get(self.severity or "", "N/A"), inline=True)
         embed.add_field(name="Action", value=_action_summary(self.action), inline=True)
         embed.add_field(name="Reason", value=self.reason[:1000], inline=False)
-        await interaction.response.edit_message(embed=embed, view=self)
+        await interaction.edit_original_response(embed=embed, view=self)
 
         # mod log channel embed
         log_embed = discord.Embed(title="Rule enforcement", color=discord.Color.orange(), timestamp=discord.utils.utcnow())
@@ -709,6 +714,8 @@ class ConfirmEnforcementView(discord.ui.View):
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.result is not None:
+            return await interaction.response.send_message("This has already been handled.", ephemeral=True)
         for item in self.children:
             item.disabled = True
         self.result = "cancelled"
@@ -759,18 +766,22 @@ class ReviewRequestView(discord.ui.View):
         bot_ok, bot_msg = self.cog._bot_can_apply(interaction.guild, self.target, self.action["type"])
         if not bot_ok:
             return await interaction.response.send_message(bot_msg, ephemeral=True)
+        # Claim the request before the first await so a second reviewer is turned away
+        self.status = "being applied"
+        await interaction.response.defer()
         try:
             result = await self.cog._apply_action(guild=interaction.guild, moderator=interaction.user, target=self.target, rule=self.rule, severity=self.severity, action=self.action, reason=f"{self.reason} (approved from review; requested by {self.requester})")
         except Exception as e:
             log.exception("Review approval failed")
-            return await interaction.response.send_message(f"Failed to apply: {e}", ephemeral=True)
+            self.status = "pending"
+            return await interaction.followup.send(f"Failed to apply: {e}", ephemeral=True)
         self.status = "approved"
         for item in self.children:
             item.disabled = True
         embed = self.review_embed(interaction.guild)
         embed.color = discord.Color.green()
         embed.add_field(name="Review result", value=f"Approved by {interaction.user.mention}: {result}", inline=False)
-        await interaction.response.edit_message(embed=embed, view=self)
+        await interaction.edit_original_response(embed=embed, view=self)
         try:
             await self.requester.send(f"Your rule enforcement request for **{self.target}** ({self.rule['title']}) was approved and applied.")
         except Exception:

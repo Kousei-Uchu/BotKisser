@@ -21,6 +21,7 @@ from typing import Any, Iterator
 
 import discord
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_file, session, url_for
+from flask.json.provider import DefaultJSONProvider
 from werkzeug.serving import make_server
 
 from dev.dashboard import discord_permissions
@@ -160,6 +161,22 @@ def _transaction(path: Path, timeout: float = 5) -> Iterator[sqlite3.Connection]
         connection.close()
 
 
+def _stringify_big_ints(value: Any) -> Any:
+    """JavaScript rounds integers above 2^53, which corrupts Discord IDs."""
+    if isinstance(value, dict):
+        return {key: _stringify_big_ints(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_stringify_big_ints(item) for item in value]
+    if isinstance(value, int) and abs(value) > 2**53 - 1:
+        return str(value)
+    return value
+
+
+class _SafeJSONProvider(DefaultJSONProvider):
+    def dumps(self, obj: Any, **kwargs: Any) -> str:
+        return super().dumps(_stringify_big_ints(obj), **kwargs)
+
+
 def _json_rows(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
@@ -277,6 +294,7 @@ def create_app(
         template_folder=str(Path(__file__).parent / "templates"),
         static_folder=str(Path(__file__).parent / "static"),
     )
+    app.json = _SafeJSONProvider(app)
     app.config.update(
         SECRET_KEY=os.getenv("DASHBOARD_SECRET_KEY") or secrets.token_hex(32),
         DASHBOARD_PASSWORD=password if password is not None else os.getenv("DASHBOARD_PASSWORD", ""),

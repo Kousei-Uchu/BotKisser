@@ -115,6 +115,23 @@ class Moderation(commands.Cog):
             if action["type"] == "mute" and action["guild_id"] == guild_id and action["user_id"] == user_id:
                 self.db.delete_timed_action(action["id"])
 
+    async def _lock_text_channel(self, channel):
+        """Deny @everyone sending while keeping every other overwrite (such as view_channel)."""
+        role = channel.guild.default_role
+        overwrite = channel.overwrites_for(role)
+        previous = overwrite.send_messages
+        overwrite.send_messages = False
+        await channel.set_permissions(role, overwrite=overwrite)
+        self.db.lock_channel(str(channel.guild.id), channel.id, previous)
+
+    async def _unlock_text_channel(self, channel):
+        """Put @everyone send_messages back to what it was before the lock."""
+        role = channel.guild.default_role
+        overwrite = channel.overwrites_for(role)
+        overwrite.send_messages = self.db.get_locked_prev_send(str(channel.guild.id), channel.id)
+        await channel.set_permissions(role, overwrite=None if overwrite.is_empty() else overwrite)
+        self.db.unlock_channel(str(channel.guild.id), channel.id)
+
     @tasks.loop(seconds=30)
     async def _timed_loop(self):
         now = datetime.datetime.utcnow().timestamp()
@@ -123,7 +140,7 @@ class Moderation(commands.Cog):
         for action in expired:
             guild = self.bot.get_guild(action["guild_id"])
             if not guild:
-                self.db.delete_timed_action(action["id"])
+                # Could be a temporary outage, so keep it for a later pass
                 continue
 
             user_id      = action["user_id"]
@@ -153,15 +170,21 @@ class Moderation(commands.Cog):
                 elif action_type == 'unlock_ch':
                     channel = guild.get_channel(action["channel_id"])
                     if channel:
-                        await channel.set_permissions(
-                            guild.default_role, send_messages=True
-                        )
-                        self.db.unlock_channel(str(guild.id), action["channel_id"])
+                        await self._unlock_text_channel(channel)
 
+            except discord.DiscordServerError as e:
+                # Discord's fault: retry on the next pass instead of losing the action
+                print(f"[timed_loop] Will retry action id={action['id']}: {e}")
+                continue
             except Exception as e:
                 print(f"[timed_loop] Error handling action id={action['id']}: {e}")
 
             self.db.delete_timed_action(action["id"])
+
+    @_timed_loop.before_loop
+    async def _before_timed_loop(self):
+        # Guilds aren't cached until the bot is ready
+        await self.bot.wait_until_ready()
 
     # ---------------------------------------------------------------------- #
     #  Member join – restore persisted roles                                  #
@@ -248,6 +271,7 @@ class Moderation(commands.Cog):
         msg = await interaction.followup.send(
             self.config.get('clean_message', f"Deleted {len(deleted)} messages."),
             ephemeral=True,
+            wait=True,  # without this send() returns None and delete() crashes
         )
         await asyncio.sleep(5)
         await msg.delete()
@@ -255,6 +279,8 @@ class Moderation(commands.Cog):
     @voice_grp.command(name="deafen", description="Deafen a member in voice channel")
     @app_commands.describe(member="Member to deafen")
     async def deafen(self, interaction: discord.Interaction, member: discord.Member):
+        if not await self.can_moderate_member(interaction, member):
+            return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.")
         await member.edit(deafen=True)
         await interaction.response.send_message(f"🔇 Deafened {member.mention}")
 
@@ -269,6 +295,8 @@ class Moderation(commands.Cog):
     @crisis_grp.command(name="start", description="Put a member in the Crisis Channel")
     @app_commands.describe(member="Member in crisis")
     async def crisis(self, interaction: discord.Interaction, member: discord.Member):
+        if not await self.can_moderate_member(interaction, member):
+            return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.", ephemeral=True)
         role = interaction.guild.get_role(1329393692657582141)
         await member.add_roles(role)
         await interaction.response.send_message(f"{member.mention} has been locked to crisis channel")
@@ -401,7 +429,8 @@ class Moderation(commands.Cog):
             unique_members.update(role.members)
 
         member_count = len(unique_members)
-        mentions     = [m.mention for m in list(unique_members)[:90]]
+        # 70 mentions keeps the message under Discord's 2000 character limit
+        mentions     = [m.mention for m in list(unique_members)[:70]]
         role_names   = ", ".join(f"'{r.name}'" for r in role_objects[:5])
         if len(role_objects) > 5:
             role_names += f" (and {len(role_objects)-5} more)"
@@ -553,7 +582,8 @@ class Moderation(commands.Cog):
             return await interaction.response.send_message("✅ No warnings.")
 
         embed = discord.Embed(title=f"Warnings for {member}", color=discord.Color.orange())
-        for i, w in enumerate(warns, 1):
+        # Embeds allow 25 fields; show the newest while keeping their real numbers
+        for i, w in list(enumerate(warns, 1))[-25:]:
             mod = interaction.guild.get_member(w["moderator_id"])
             embed.add_field(
                 name=f"#{i}",
@@ -597,7 +627,7 @@ class Moderation(commands.Cog):
             return await interaction.response.send_message("✅ No notes.")
 
         embed = discord.Embed(title=f"Notes for {member}", color=discord.Color.blue())
-        for i, n in enumerate(ns, 1):
+        for i, n in list(enumerate(ns, 1))[-25:]:
             mod = interaction.guild.get_member(n["moderator_id"])
             embed.add_field(
                 name=f"#{i}",
@@ -728,11 +758,7 @@ class Moderation(commands.Cog):
             except ValueError:
                 return await interaction.response.send_message("❌ Invalid duration format.", ephemeral=True)
 
-        await ch.set_permissions(
-            interaction.guild.default_role,
-            overwrite=discord.PermissionOverwrite(send_messages=False),
-        )
-        self.db.lock_channel(str(interaction.guild.id), ch.id)
+        await self._lock_text_channel(ch)
 
         if message:
             await ch.send(message)
@@ -757,11 +783,7 @@ class Moderation(commands.Cog):
         if not self.db.is_channel_locked(str(interaction.guild.id), ch.id):
             return await interaction.response.send_message("❌ Channel is not locked by the bot.", ephemeral=True)
 
-        await ch.set_permissions(
-            interaction.guild.default_role,
-            overwrite=discord.PermissionOverwrite(send_messages=True),
-        )
-        self.db.unlock_channel(str(interaction.guild.id), ch.id)
+        await self._unlock_text_channel(ch)
 
         if message:
             await ch.send(message)
@@ -776,43 +798,52 @@ class Moderation(commands.Cog):
         excluded_ch  = set(self.config.get("lockdown_channels_exclude", []))
         excluded_cat = set(self.config.get("lockdown_categories_exclude", []))
         locked_count = 0
+        failed = 0
+
+        # Editing many channels takes longer than Discord's 3 second reply window
+        await interaction.response.defer()
 
         for ch in interaction.guild.text_channels:
             if ch.id in excluded_ch or (ch.category_id and ch.category_id in excluded_cat):
                 continue
             if ch.permissions_for(interaction.guild.default_role).send_messages:
-                await ch.set_permissions(
-                    interaction.guild.default_role,
-                    overwrite=discord.PermissionOverwrite(send_messages=False),
-                )
-                self.db.lock_channel(str(interaction.guild.id), ch.id)
-                locked_count += 1
-                if message:
-                    await ch.send(message)
+                try:
+                    await self._lock_text_channel(ch)
+                    locked_count += 1
+                    if message:
+                        await ch.send(message)
+                except discord.HTTPException:
+                    failed += 1  # carry on so one bad channel doesn't stop the lockdown
 
-        await interaction.response.send_message(
-            f"🔒 Server lockdown started. Locked {locked_count} channels."
+        note = f" {failed} channels had errors; check my permissions." if failed else ""
+        await interaction.followup.send(
+            f"🔒 Server lockdown started. Locked {locked_count} channels.{note}"
         )
 
     @lockdown.command(name="end", description="End server lockdown and unlock affected channels")
     async def lockdown_end(self, interaction: discord.Interaction, message: str = None):
 
         locked_ids = self.db.get_locked_channels(str(interaction.guild.id))
-        unlocked   = 0
+        unlocked = 0
+        failed = 0
+
+        await interaction.response.defer()
 
         for ch_id in locked_ids:
             ch = interaction.guild.get_channel(ch_id)
-            if ch:
-                await ch.set_permissions(
-                    interaction.guild.default_role,
-                    overwrite=discord.PermissionOverwrite(send_messages=True),
-                )
+            if not ch:
+                self.db.unlock_channel(str(interaction.guild.id), ch_id)  # channel was deleted
+                continue
+            try:
+                await self._unlock_text_channel(ch)
+                unlocked += 1
                 if message:
                     await ch.send(message)
-                unlocked += 1
+            except discord.HTTPException:
+                failed += 1  # stays recorded, so running the command again retries it
 
-        self.db.clear_locked_channels(str(interaction.guild.id))
-        await interaction.response.send_message(f"🔓 Lockdown ended. Unlocked {unlocked} channels.")
+        note = f" {failed} failed; run this again once my permissions are fixed." if failed else ""
+        await interaction.followup.send(f"🔓 Lockdown ended. Unlocked {unlocked} channels.{note}")
 
     @case_grp.command(name="active", description="View active moderations for a member")
     @app_commands.describe(member="Member to check", page="Page (default 1)")
@@ -858,6 +889,12 @@ class Moderation(commands.Cog):
     @case_grp.command(name="duration", description="Change duration of a timed moderation")
     @app_commands.describe(case_id="Case ID", limit="New duration (e.g. 1h, 2d)")
     async def duration(self, interaction: discord.Interaction, case_id: int, limit: str):
+
+        # Validate first so a typo is never written into the case
+        try:
+            parse_time(limit)
+        except ValueError:
+            return await interaction.response.send_message("❌ Invalid duration format.", ephemeral=True)
 
         case = self.db.get_case(str(interaction.guild.id), case_id)
         if case and case["action"].lower() == "mute":

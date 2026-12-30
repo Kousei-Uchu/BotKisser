@@ -82,9 +82,15 @@ class ModerationDB:
             CREATE TABLE IF NOT EXISTS locked_channels (
                 guild_id   TEXT    NOT NULL,
                 channel_id INTEGER NOT NULL,
+                prev_send  INTEGER,
                 PRIMARY KEY (guild_id, channel_id)
             )
         """)
+
+        # Older databases were created without prev_send
+        columns = [r["name"] for r in self.sql.fetchall("PRAGMA table_info(locked_channels)")]
+        if "prev_send" not in columns:
+            self.sql.execute("ALTER TABLE locked_channels ADD COLUMN prev_send INTEGER")
 
     # ------------------------------------------------------------------ #
     #  Mod Logs                                                            #
@@ -275,11 +281,20 @@ class ModerationDB:
     #  Locked Channels                                                     #
     # ------------------------------------------------------------------ #
 
-    def lock_channel(self, guild_id: str, channel_id: int):
+    def lock_channel(self, guild_id: str, channel_id: int, prev_send: bool = None):
+        # IGNORE keeps the first stored value if the channel is locked twice
         self.sql.execute(
-            "INSERT OR IGNORE INTO locked_channels (guild_id, channel_id) VALUES (?, ?)",
+            "INSERT OR IGNORE INTO locked_channels (guild_id, channel_id, prev_send) VALUES (?, ?, ?)",
+            (guild_id, channel_id, prev_send)
+        )
+
+    def get_locked_prev_send(self, guild_id: str, channel_id: int):
+        """The @everyone send_messages value from before the lock (None means inherit)."""
+        row = self.sql.fetchone(
+            "SELECT prev_send FROM locked_channels WHERE guild_id = ? AND channel_id = ?",
             (guild_id, channel_id)
         )
+        return None if not row or row["prev_send"] is None else bool(row["prev_send"])
 
     def unlock_channel(self, guild_id: str, channel_id: int):
         self.sql.execute(

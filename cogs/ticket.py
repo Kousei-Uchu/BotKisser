@@ -36,9 +36,10 @@ class CloseConfirmButton(Button):
                 ephemeral=True
             )
 
-        self.cog.db.close_ticket(self.ticket_id)
+        # Reply first: nothing can be sent once the channel is gone
+        await interaction.response.send_message("Closing ticket...", ephemeral=True)
         await interaction.channel.delete(reason="Ticket closed")
-        await interaction.response.send_message("Ticket closed.", ephemeral=True)
+        self.cog.db.close_ticket(self.ticket_id)
 
 
 class OpenTicketView(View):
@@ -78,7 +79,9 @@ class Ticket(commands.Cog):
         self.config = self.config_manager.load_config().get("ticket", {})
         self.db = TicketDB()
 
-        self.admin_roles = set(self.config.get("staff_roles", []))
+        # IDs may be written as numbers or strings in config.json
+        self.admin_roles = {str(r) for r in self.config.get("staff_roles", [])}
+        self._creating = set()  # user IDs with a ticket channel being made
 
         # persistent views (IMPORTANT)
         self.bot.add_view(OpenTicketView(self))
@@ -96,12 +99,25 @@ class Ticket(commands.Cog):
         user_roles = {str(r.id) for r in interaction.user.roles}
         return bool(user_roles.intersection(self.admin_roles)) or interaction.user.guild_permissions.administrator
 
+    @commands.Cog.listener()
+    async def on_guild_channel_delete(self, channel):
+        # A manually deleted ticket would otherwise block its opener forever
+        ticket = self.db.get_ticket_by_channel(channel.id)
+        if ticket:
+            self.db.close_ticket(ticket["ticket_id"])
+
     # ------------------------
     # CREATE TICKET
     # ------------------------
 
     async def _create_ticket(self, interaction: discord.Interaction):
         is_staff = await self.check_staff(interaction)
+
+        if interaction.user.id in self._creating:
+            return await interaction.response.send_message(
+                "Your ticket is already being created.",
+                ephemeral=True
+            )
 
         if not is_staff:
             existing = self.db.get_user_open_ticket(
@@ -125,24 +141,40 @@ class Ticket(commands.Cog):
                 ephemeral=True
             )
 
-        channel = await interaction.guild.create_text_channel(
-            name=f"ticket-{interaction.user.display_name}",
-            category=category
-        )
-
-        await channel.set_permissions(interaction.guild.default_role, read_messages=False)
-        await channel.set_permissions(interaction.user, read_messages=True, send_messages=True)
-
+        # Set permissions as part of creation so the channel is never briefly public
+        allow = discord.PermissionOverwrite(read_messages=True, send_messages=True)
+        overwrites = {
+            interaction.guild.default_role: discord.PermissionOverwrite(read_messages=False),
+            interaction.guild.me: allow,
+            interaction.user: allow,
+        }
         for rid in self.admin_roles:
             role = interaction.guild.get_role(int(rid))
             if role:
-                await channel.set_permissions(role, read_messages=True, send_messages=True)
+                overwrites[role] = allow
+
+        # Channel creation can be slow, so acknowledge the click first
+        await interaction.response.defer(ephemeral=True)
+        self._creating.add(interaction.user.id)
+        try:
+            channel = await interaction.guild.create_text_channel(
+                name=f"ticket-{interaction.user.display_name}",
+                category=category,
+                overwrites=overwrites
+            )
+        except discord.HTTPException:
+            self._creating.discard(interaction.user.id)
+            return await interaction.followup.send(
+                "I couldn't create the ticket channel. Please tell a staff member.",
+                ephemeral=True
+            )
 
         ticket_id = self.db.create_ticket(
             interaction.guild.id,
             channel.id,
             interaction.user.id
         )
+        self._creating.discard(interaction.user.id)
 
         embed = discord.Embed(
             title="Support Ticket",
@@ -152,7 +184,7 @@ class Ticket(commands.Cog):
 
         await channel.send(embed=embed, view=ManagementView(self, ticket_id, interaction.user.id))
 
-        await interaction.response.send_message(
+        await interaction.followup.send(
             f"Ticket created: {channel.mention}",
             ephemeral=True
         )
@@ -270,6 +302,12 @@ class Ticket(commands.Cog):
             )
 
         owner = interaction.guild.get_member(ticket["owner_id"])
+
+        if not owner:
+            return await interaction.response.send_message(
+                "The ticket opener has left the server, so they can't confirm. Delete the channel manually.",
+                ephemeral=True
+            )
 
         embed = discord.Embed(
             title="Close Request",
