@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     await saveLinkedSession(session)
 
     const cookie = signState({ uid: session.discordId, u: session.username })
-    const res = NextResponse.redirect(`${origin}/verify?connected=1`)
+    const res = NextResponse.redirect(`${origin}${(parsed as any).next || "/verify"}?connected=1`)
     res.cookies.set("den_lr_session", cookie, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 30 * 24 * 60 * 60 })
     res.cookies.delete("den_lr_state")
     return res

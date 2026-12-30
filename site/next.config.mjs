@@ -7,7 +7,10 @@ const nextConfig = {
     unoptimized: true,
   },
   async redirects() {
+    const old = (form, destination) => ({ source: "/verify", has: [{ type: "query", key: "form", value: form }], destination, permanent: false })
     return [
+      old("ban-appeal", "/ban-appeal"),
+      old("moderator-application", "/moderator-application"),
       { source: "/arg/wiki", destination: "/wiki/arg/musical-memories", permanent: false },
       { source: "/arg/wiki/", destination: "/wiki/arg/musical-memories", permanent: false },
     ]
