@@ -600,7 +600,7 @@
             <button id="site-deploy-run" class="button secondary" type="button">Deploy only</button>
             <span id="site-deploy-status" class="result-count"></span>
           </div>
-          <div id="site-status-detail" class="data-table-wrap"></div>
+          <details class="tech-details"><summary>Technical details</summary><div id="site-status-detail" class="data-table-wrap"></div></details>
           <pre id="site-deploy-output" class="log-stream" aria-live="polite"></pre>
         </section>
 
@@ -638,7 +638,7 @@
           <button class="button secondary" data-refresh="forms" type="button">↻ Refresh</button>
         </div>
         <section class="panel">
-          <div class="panel-head">
+          <div class="panel-heading case-heading">
             <div><p class="eyebrow">FORMS</p><h3>Verification / application forms</h3><p class="muted">Manage questions for web forms. Saved to <code>data/forms.json</code> and pushed to Upstash for the site.</p></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button id="forms-save" class="button primary" type="button">Save forms</button>

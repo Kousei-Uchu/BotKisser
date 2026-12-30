@@ -759,3 +759,33 @@ kbd { padding: 2px 5px; border: 1px solid color-mix(in srgb, var(--surface) 25%,
 .question-card { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
 .question-card legend { padding: 0 6px; color: var(--muted); font-size: 12px; }
 @media (max-width: 760px) { .site-editor-layout { grid-template-columns: minmax(0, 1fr); } .site-section-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Forms, Site and permission pages */
+/* open <details> ignores grid gap in many browsers, so space the children directly */
+.form-card[open] { display: block; }
+.form-card > * + *, .question-card > * + * { margin-top: 14px; }
+.question-card { display: block; padding: 6px 16px 16px; background: var(--page); }
+.form-card { background: var(--surface-raised); }
+.form-card[open] > summary { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+#page-forms .field-label input, #page-forms .field-label select, #site-section-editor :is(input, select, textarea) { font-weight: 400; }
+.check-row { font-size: 13px; }
+.page-toolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+#forms-editor { margin-top: 18px; }
+#forms-add-form { justify-self: start; }
+
+#site-section-editor .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+#site-section-editor .form-grid > :is(:has(textarea), h3, h4, .panel, .stack) { grid-column: 1 / -1; }
+#site-section-editor .panel { padding: 14px; background: var(--page); box-shadow: none; }
+.site-section-list { position: sticky; top: 130px; align-content: start; }
+.site-section-list .button { justify-content: flex-start; }
+.tech-details { margin-top: 12px; color: var(--muted); font-size: 12.5px; }
+.tech-details summary { cursor: pointer; margin-bottom: 8px; }
+#site-deploy-output:empty { display: none; }
+@media (max-width: 900px) { #site-section-editor .form-grid { grid-template-columns: minmax(0, 1fr); } .site-section-list { position: static; } }
+
+.permission-command { display: grid; grid-template-columns: minmax(130px, 1fr) auto minmax(180px, 260px); align-items: center; gap: 8px 14px; padding: 10px 14px; }
+.permission-command > :is(.permission-extra, .permission-subcommands) { grid-column: 1 / -1; margin: 0; }
+.ladder-list:empty { display: none; }
+#page-hierarchy input[type="file"] { max-width: 100%; padding: 6px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 12.5px; }
+#page-hierarchy input[type="file"]::file-selector-button { margin-right: 10px; padding: 7px 12px; border: 0; border-radius: 8px; background: var(--surface-raised); color: var(--text); cursor: pointer; }
+@media (max-width: 640px) { .permission-command { grid-template-columns: minmax(0, 1fr); } }
