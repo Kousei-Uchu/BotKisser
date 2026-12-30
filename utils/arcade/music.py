@@ -2,6 +2,7 @@
 
 The panel only writes to the store; the bot (cogs/music.py) does the playing.
 """
+import base64
 import json
 import re
 import secrets
@@ -126,9 +127,9 @@ def set_paused(paused: bool):
     if not now:
         return
     if paused and not now.get("paused_at"):
-        now["paused_at"] = int(time.time())
+        now["paused_at"] = time.time()
     elif not paused and now.get("paused_at"):
-        now["started_at"] = now.get("started_at", 0) + int(time.time()) - now.pop("paused_at")
+        now["started_at"] = now.get("started_at", 0) + time.time() - now.pop("paused_at")
     else:
         return
     set_now(now)
@@ -224,6 +225,30 @@ def resolve_add(query: str, requested_by: str = "", requested_by_name: str = "")
     return items
 
 
+ART_HOSTS = ("ytimg.com", "ggpht.com", "googleusercontent.com", "scdn.co", "spotifycdn.com", "sndcdn.com", "bcbits.com")
+
+
+def _art_host(url: str) -> bool:
+    parts = urllib.parse.urlsplit(url)
+    host = parts.hostname or ""
+    return parts.scheme == "https" and any(host == h or host.endswith("." + h) for h in ART_HOSTS)
+
+
+def cover_art(url: str) -> str:
+    """The current cover as a data: URL, because the Activity can't load images from other sites."""
+    try:
+        if not _art_host(url):
+            return ""
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=6) as r:
+            kind = r.headers.get_content_type()
+            data = r.read(1_500_001)
+            if not _art_host(r.geturl()) or kind not in ("image/jpeg", "image/png", "image/webp") or len(data) > 1_500_000:
+                return ""
+    except (OSError, ValueError):
+        return ""
+    return f"data:{kind};base64," + base64.b64encode(data).decode()
+
+
 def handle(action: str, body: dict, uid: str = ""):
     if action == "add":
         try:
@@ -231,6 +256,11 @@ def handle(action: str, body: dict, uid: str = ""):
         except ValueError as e:
             return {"ok": False, "error": str(e)}
         return {"ok": True, "added": len(items), "title": items[0]["title"], "state": public_state()}
+    if action in ("art", "levels"):  # only ever about the track that's playing
+        now = _jget(KEY_NOW) or {}
+        value = (cover_art(str(now.get("thumb") or "")) if action == "art"
+                 else cmd("GET", f"music:levels:{now.get('id')}") or "")
+        return {"ok": True, "id": now.get("id"), action: value}
     if action == "skip":
         request_skip()
     elif action in ("pause", "resume"):

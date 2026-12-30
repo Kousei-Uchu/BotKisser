@@ -18,6 +18,7 @@ from discord.ext import commands, tasks
 from utils.arcade import music
 from utils.arcade.music import parse_spotify_url
 from utils.arcade.store import cmd
+from utils.music import levels
 from utils.music.match import MatchTarget, SearchCandidate, pick_audio_source
 
 log = logging.getLogger(__name__)
@@ -305,7 +306,7 @@ class MusicCog(commands.Cog):
         now = dict(item)
         now.update({k: resolved.get(k) or item.get(k) for k in ("title", "artist", "thumb", "duration")})
         now["webpage_url"] = resolved["webpage_url"]
-        now["started_at"] = int(time.time())
+        now["started_at"] = time.time()
 
         _load_opus()
         source = discord.FFmpegPCMAudio(
@@ -327,6 +328,14 @@ class MusicCog(commands.Cog):
             now["paused_at"] = now["started_at"]
         await asyncio.to_thread(music.set_now, now)
         await asyncio.to_thread(music.add_history, now)
+        if 0 < (now.get("duration") or 0) <= levels.MAX_SECONDS:
+            self._measuring = asyncio.create_task(self._measure(now["id"], resolved["stream_url"]))
+
+    async def _measure(self, item_id: str, url: str):
+        try:
+            await asyncio.to_thread(levels.publish, item_id, url)
+        except Exception as e:  # only the panel's light show depends on this
+            log.warning("could not measure the track: %s", type(e).__name__)
 
     async def _ensure_voice(self, guild: discord.Guild, channel) -> Optional[discord.VoiceClient]:
         async with self._voice_lock:

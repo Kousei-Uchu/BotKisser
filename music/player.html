@@ -12,13 +12,31 @@ body{margin:0;min-height:100vh;background:radial-gradient(120% 70% at 50% 0,#432
 main{position:relative;max-width:860px;margin:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom));display:grid;gap:16px}
 @media(min-width:720px){main #player{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}}
 #player{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
-.cabinet{padding:5px;border-radius:50% 50% 26px 26px/130px 130px 26px 26px;background:linear-gradient(160deg,var(--neon),var(--brass) 45%,var(--teal));box-shadow:0 0 36px #ff5fa244}
-.inner{border-radius:inherit;background:linear-gradient(#35181f,#180c11);padding:28px 22px 20px;text-align:center}
+.cabinet{padding:5px;border-radius:50% 50% 26px 26px/130px 130px 26px 26px;position:relative;isolation:isolate}
+.cabinet::before,.cabinet::after{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;background:conic-gradient(from var(--spin,0deg),var(--neon),var(--brass),var(--teal),#7a8cff,var(--neon));filter:brightness(var(--lit,1))}
+.cabinet::after{filter:blur(calc(14px + var(--swell,0) * 18px)) brightness(var(--lit,1));opacity:calc(.4 + var(--swell,0) * .6);inset:calc(var(--swell,0) * -7px);z-index:-2}
+.inner{position:relative;border-radius:inherit;background:linear-gradient(#35181f,#180c11);padding:28px 22px 20px;text-align:center}
 .brand{font:700 13px/1 Georgia,serif;letter-spacing:.45em;color:var(--brass);margin-bottom:16px}
-.disc{width:min(240px,70%);aspect-ratio:1;margin:auto;border-radius:50%;display:grid;place-items:center;background:repeating-radial-gradient(circle,#0b0b0d 0 3px,#1d1b1f 3px 4px);box-shadow:0 14px 34px #000a;animation:spin 6s linear infinite paused}
+.deck{position:relative;width:min(270px,84%);aspect-ratio:1;margin:auto}
+.disc{position:absolute;left:2%;top:9%;width:86%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:repeating-radial-gradient(circle,#0b0b0d 0 3px,#1d1b1f 3px 4px);box-shadow:0 14px 34px #000a;animation:spin 6s linear infinite paused}
 .playing .disc{animation-play-state:running}
-.label{width:58%;aspect-ratio:1;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--neon);font-size:34px;border:3px solid var(--brass)}
-.label img{width:100%;height:100%;object-fit:cover;grid-area:1/1}
+.label{position:relative;width:62%;aspect-ratio:1;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--neon);font-size:34px;border:3px solid var(--brass)}
+.label img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.disc::after{content:"";position:absolute;width:4%;aspect-ratio:1;border-radius:50%;background:var(--cream)}
+.arm{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+#arm{transform-origin:91px 12px;transform:rotate(-14deg);transition:transform .7s ease,filter .5s}
+.lifted #arm{filter:drop-shadow(4px 6px 2px #000a)}
+.morph,.morph i{display:block;width:22px;height:22px;margin:auto}.morph{position:relative}
+.morph i{position:absolute;background:currentColor;transition:clip-path .35s cubic-bezier(.6,0,.2,1)}
+.morph i:first-child{clip-path:polygon(15% 0,55% 25%,55% 75%,15% 100%)}.morph i:last-child{clip-path:polygon(54% 24%,95% 50%,95% 50%,54% 76%)}
+.morph.pause i:first-child{clip-path:polygon(12% 0,40% 0,40% 100%,12% 100%)}.morph.pause i:last-child{clip-path:polygon(60% 0,88% 0,88% 100%,60% 100%)}
+#skip .morph i:first-child{clip-path:polygon(0 12%,50% 50%,50% 50%,0 88%)}#skip .morph i:last-child{clip-path:polygon(50% 12%,100% 50%,100% 50%,50% 88%)}
+#skip.go i{animation:nudge .4s}@keyframes nudge{50%{transform:translateX(7px);opacity:.3}}
+.plus{display:inline-block;position:relative;width:14px;height:14px;vertical-align:-2px}
+.plus i{position:absolute;left:0;top:6px;width:14px;height:2.5px;border-radius:2px;background:currentColor;transition:.35s}
+.plus i:last-child{transform:rotate(90deg)}
+.done .plus i:first-child{width:7px;transform:translate(0,2px) rotate(45deg)}.done .plus i:last-child{width:12px;transform:translate(3px,0) rotate(-50deg)}
+.wait .plus{animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 h1{margin:18px 0 2px;font-size:22px;line-height:1.25;overflow-wrap:anywhere}
 .sub{color:var(--muted);font-size:13px}
@@ -43,7 +61,7 @@ li div{flex:1;min-width:0}li span,li small{display:block;overflow:hidden;white-s
 li span{font-weight:700}li small{color:#7a5a4c}
 li button{background:none;color:var(--ink);padding:6px 9px}
 li.empty{justify-content:center;background:none;color:var(--muted)}
-@media(prefers-reduced-motion:reduce){.disc{animation:none}}
+@media(prefers-reduced-motion:reduce){.disc,.plus,#skip i{animation:none!important}.morph i,#arm,.plus i{transition:none}}
 </style>
 </head>
 <body>
@@ -54,19 +72,23 @@ li.empty{justify-content:center;background:none;color:var(--muted)}
   <div id="player" hidden>
     <section class="cabinet" id="cabinet"><div class="inner">
       <div class="brand">DEN JUKEBOX</div>
-      <div class="disc"><div class="label"><span style="grid-area:1/1">♪</span><img id="art" alt="" hidden></div></div>
+      <div class="deck">
+        <div class="disc"><div class="label"><span>♪</span><img id="art" alt="" hidden></div></div>
+        <svg class="arm" viewBox="0 0 100 100" aria-hidden="true"><circle cx="91" cy="12" r="8" fill="#5a3a30" stroke="#e8b45a" stroke-width="1.5"/>
+          <g id="arm"><path d="M91 3V62" stroke="#d9d4cc" stroke-width="2.6" stroke-linecap="round" fill="none"/><rect x="87.5" y="1" width="7" height="8" rx="1.5" fill="#8d8781"/><rect x="88.3" y="60" width="5.4" height="9" rx="1.2" fill="#e8b45a"/></g></svg>
+      </div>
       <h1 id="title">Nothing playing</h1>
       <div class="sub" id="meta">Pick a song to get started.</div>
       <div class="bar"><i id="fill"></i></div>
       <div class="times"><span id="at">0:00</span><span id="len">0:00</span></div>
       <div class="controls">
         <span style="width:46px"></span>
-        <button class="play" id="toggle" aria-label="Pause">❚❚</button>
-        <button class="round" id="skip" aria-label="Skip">⏭</button>
+        <button class="play" id="toggle" aria-label="Pause"><span class="morph pause"><i></i><i></i></span></button>
+        <button class="round" id="skip" aria-label="Skip"><span class="morph"><i></i><i></i></span></button>
       </div>
     </div></section>
     <section>
-      <form id="add"><input id="url" maxlength="500" aria-label="Song name or link" placeholder="Song name or link"><button class="gold">Add</button></form>
+      <form id="add"><input id="url" maxlength="500" aria-label="Song name or link" placeholder="Song name or link"><button class="gold" id="addbtn"><span class="plus"><i></i><i></i></span> Add</button></form>
       <div id="msg" role="status"></div>
       <div class="head"><h2>Up next</h2><button id="clear">Clear queue</button></div>
       <ol id="queue"></ol>
@@ -80,8 +102,6 @@ const session = qs.get("session") || "";
 let token = qs.get("token") || store.get("music_token");
 let st = {queue:[], state:{}}, skew = 0, busy = false, expired = false, seq = 0;
 
-// Activities block outside images, so these go through the app's URL Mappings
-const art = u => !u || !location.hostname.endsWith("discordsays.com") ? u || "" : u.replace("https://i.ytimg.com/","/ext/yt/").replace("https://i.scdn.co/","/ext/sp/");
 const clock = s => Math.floor(s/60) + ":" + String(Math.floor(s%60)).padStart(2,"0");
 const say = (text, bad) => { $("msg").textContent = text || ""; $("msg").className = bad ? "bad" : ""; };
 
@@ -108,20 +128,18 @@ async function act(action, body) {
   finally { busy = false; render(); }
 }
 
-let shownArt = null, shownQueue = "";
+let artFor = null, levelsFor = null, levels = null, tries = 0, shownQueue = "";
 function render() {
   const n = st.now, paused = !!st.state.paused;
   $("cabinet").classList.toggle("playing", !!n && !paused);
   $("title").textContent = n ? n.title || "Untitled" : "Nothing playing";
   const by = n && n.requested_by_name ? "requested by " + n.requested_by_name : "";
   $("meta").textContent = n ? [n.artist, by].filter(Boolean).join(" · ") : "Pick a song to get started.";
-  const src = art(n && n.thumb);
-  if (src !== shownArt) {
-    shownArt = src; $("art").hidden = !src;
-    if (src) $("art").src = src; else $("art").removeAttribute("src");
-    $("glow").style.backgroundImage = src ? `url(${JSON.stringify(src)})` : "";
-  }
-  $("toggle").textContent = paused ? "▶" : "❚❚";
+  const cover = n && n.thumb ? n.id : null;
+  if (cover !== artFor) { artFor = cover; showArt(""); if (cover) fetchArt(cover); }
+  if ((n && n.id) !== levelsFor) { levelsFor = n && n.id; levels = null; tries = 0; }
+  if (n && !levels && tries < 12) fetchLevels(n.id);
+  $("toggle").firstElementChild.classList.toggle("pause", !!n && !paused);
   $("toggle").setAttribute("aria-label", paused ? "Play" : "Pause");
   $("toggle").disabled = $("skip").disabled = busy || !n;
   $("clear").disabled = busy || !st.queue.length;
@@ -139,22 +157,72 @@ function render() {
   }
   tick();
 }
+function showArt(src) {
+  $("art").hidden = !src;
+  if (src) $("art").src = src; else $("art").removeAttribute("src");
+  $("glow").style.backgroundImage = src ? `url(${JSON.stringify(src)})` : "";
+}
+async function fetchArt(id) {
+  try { const d = await api("art"); if (d.id === artFor && d.id === id) showArt(d.art); } catch {}
+}
+let asking = false;
+async function fetchLevels(id) {
+  if (asking) return;
+  asking = true; tries++;
+  try {
+    const d = await api("levels");
+    if (d.id === id && id === levelsFor && d.levels) levels = Uint8Array.from(atob(d.levels), c => c.charCodeAt(0));
+  } catch {}
+  asking = false;
+}
+const elapsed = () => {
+  const n = st.now;
+  return n && n.started_at ? Math.max(0, Math.min((n.paused_at || Date.now()/1000 + skew) - n.started_at, n.duration || Infinity)) : 0;
+};
+
+// the strip and the needle, every frame
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+let spin = 0, last = 0, band = [0,0,0], needle = "";
+function frame(t) {
+  const n = st.now, on = !!n && !st.state.paused, dt = Math.min(t - last, 100); last = t;
+  const i = Math.floor(elapsed() * 10) * 3;
+  band = band.map((v, k) => {
+    const to = on && levels && !calm.matches && i + k < levels.length ? levels[i + k] / 255 : 0;
+    return v + (to - v) * (to > v ? .5 : .12);  // quick to rise, slow to fall, so it never strobes
+  });
+  const [bass, mid, treble] = band, cab = $("cabinet").style;
+  if (!calm.matches) spin = (spin + dt * (on ? .045 + treble * .12 : .008)) % 360;
+  cab.setProperty("--spin", spin + "deg");
+  cab.setProperty("--swell", (bass * bass).toFixed(3));
+  cab.setProperty("--lit", (levels && on && !calm.matches ? .7 + mid * .55 : 1).toFixed(3));
+  const done = n && n.duration ? elapsed() / n.duration : 0;
+  const angle = `rotate(${(n ? 8 + done * 13 : -14).toFixed(1)}deg)`;
+  if (angle !== needle) $("arm").style.transform = needle = angle;  // rewriting it every frame stalls the glide
+  $("cabinet").classList.toggle("lifted", !on);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
 function tick() {
   const n = st.now, total = n && n.duration || 0;
-  const at = n && n.started_at ? Math.max(0, Math.min((n.paused_at || Date.now()/1000 + skew) - n.started_at, total || Infinity)) : 0;
+  const at = elapsed();
   $("at").textContent = clock(at); $("len").textContent = total ? clock(total) : "–:––";
   $("fill").style.width = total ? at / total * 100 + "%" : "0";
 }
 
-$("art").onerror = () => { $("art").hidden = true; };
+$("art").onerror = () => showArt("");
 $("toggle").onclick = () => act(st.state.paused ? "resume" : "pause");
-$("skip").onclick = () => act("skip");
+$("skip").onclick = () => { $("skip").classList.add("go"); setTimeout(() => $("skip").classList.remove("go"), 400); act("skip"); };
 $("add").onsubmit = async e => {
   e.preventDefault();
   const url = $("url").value.trim();
   if (!url || busy) return;
   say("Adding…");
-  if (await act("add", {url})) $("url").value = "";
+  const button = $("addbtn");
+  button.className = "gold wait";
+  const ok = await act("add", {url});
+  button.className = ok ? "gold done" : "gold";
+  if (ok) { $("url").value = ""; setTimeout(() => button.className = "gold", 1500); }
 };
 // two taps, because confirm() does nothing inside an embedded Activity
 let armed = 0;
