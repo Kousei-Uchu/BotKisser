@@ -80,6 +80,13 @@
   let eventSearchTimer;
   let levelingSearchTimer;
 
+  const requestCounts = {};
+  // Returns a check for whether this is still the newest request of its kind
+  function newestRequest(kind) {
+    const mine = (requestCounts[kind] = (requestCounts[kind] || 0) + 1);
+    return () => requestCounts[kind] === mine;
+  }
+
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (char) => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -415,7 +422,9 @@
   }
 
   async function loadMembers(query = "") {
+    const isNewest = newestRequest("members");
     const response = await api(`/api/members?${guildQuery()}&q=${encodeURIComponent(query.trim())}`);
+    if (!isNewest()) return;
     rememberMembers(response.members);
     state.assignableRoles = response.roles;
     const count = response.members.length;
@@ -676,9 +685,11 @@
   }
 
   async function loadAnalyticsDetails(offset = 0) {
+    const isNewest = newestRequest("analytics");
     const dataset = document.getElementById("analytics-dataset").value;
     const query = document.getElementById("analytics-search").value.trim();
     const response = await api(`/api/analytics/details?${guildQuery()}&dataset=${encodeURIComponent(dataset)}&offset=${offset}&limit=100&q=${encodeURIComponent(query)}`);
+    if (!isNewest()) return;
     state.analyticsOffset = response.offset;
     state.analyticsRows = response.rows;
     state.analyticsTotal = response.total;
@@ -691,12 +702,14 @@
   }
 
   async function loadEvents() {
+    const isNewest = newestRequest("events");
     const scope = document.getElementById("event-scope").value;
     const guildId = scope === "all" ? "all" : currentGuild();
     const eventType = document.getElementById("event-type").value;
     const query = document.getElementById("event-search").value.trim();
     const before = state.eventBefore ? `&before=${encodeURIComponent(state.eventBefore)}` : "";
     const response = await api(`/api/events?guild_id=${encodeURIComponent(guildId)}&type=${encodeURIComponent(eventType)}&q=${encodeURIComponent(query)}&limit=50${before}`);
+    if (!isNewest()) return;
     state.events = response.events;
     state.eventNextBefore = response.next_before;
     const typeSelect = document.getElementById("event-type");
@@ -769,13 +782,16 @@
 
   async function loadUserCheckupDetails(userId) {
     state.userCheckupId = String(userId || "").trim();
+    const isNewest = newestRequest("checkup");
     const box = document.getElementById("usercheckup-result");
     box.innerHTML = `<section class="panel"><p class="muted">Loading checkup for ${escapeHtml(state.userCheckupId)}…</p></section>`;
     try {
       const data = await api(`/api/user-checkup?${guildQuery()}&user_id=${encodeURIComponent(state.userCheckupId)}`);
+      if (!isNewest()) return;
       state.userCheckup = data;
       renderUserCheckup();
     } catch (e) {
+      if (!isNewest()) return;
       state.userCheckup = { error: e.message || String(e) };
       renderUserCheckup();
     }
@@ -917,8 +933,10 @@
   }
 
   async function loadLeveling(offset = state.levelingOffset) {
+    const isNewest = newestRequest("leveling");
     const query = document.getElementById("leveling-search").value.trim();
     const response = await api(`/api/analytics/details?${guildQuery()}&dataset=leveling&offset=${offset}&limit=100&q=${encodeURIComponent(query)}`);
+    if (!isNewest()) return;
     state.levelingRows = response.rows;
     state.levelingTotal = response.total;
     state.levelingOffset = response.offset;
@@ -926,7 +944,7 @@
       { label: "Members with XP", value: formatNumber(response.total), foot: "All recorded leveling profiles", icon: "♙" },
       { label: "Page size", value: formatNumber(response.rows.length), foot: "Members in this page", icon: "▤" },
       { label: "Leaderboard", value: "Live", foot: "Sorted by level, then XP", icon: "↑" },
-      { label: "XP curve", value: "75 + 100 × level", foot: "XP required for each next level", icon: "✦" },
+      { label: "XP curve", value: "75 + 100 × (level − 1)", foot: "XP required for each next level", icon: "✦" },
     ]);
     document.getElementById("leveling-table").innerHTML = response.rows.length ? `
       <table class="data-table">
@@ -1082,6 +1100,7 @@
         </tr>`).join("")}
       </tbody></table>`;
       table.querySelectorAll(".rr-delete").forEach(btn => btn.addEventListener("click", async () => {
+        if (!window.confirm("Remove this reaction role?")) return;
         btn.disabled = true;
         try {
           await api("/api/reaction-roles/delete", { method: "POST", body: JSON.stringify({ message_id: btn.dataset.messageId, emoji: btn.dataset.emoji }) });
@@ -1188,6 +1207,8 @@
   state.siteSection = "hero";
 
   let formsState = { forms: [] };
+  let formsDirty = false;
+  let siteDirty = false;
   const openForms = new Set([0]);
 
 function formsDefaultQuestion() {
@@ -1263,6 +1284,11 @@ function renderForms() {
 }
 
 async function loadForms() {
+  if (formsDirty) {
+    renderForms();
+    document.getElementById("forms-status").textContent = "You have unsaved changes.";
+    return;
+  }
   const res = await api("/api/forms");
   formsState = res && Array.isArray(res.forms) ? res : {forms:[]};
   renderForms();
@@ -1277,13 +1303,14 @@ document.addEventListener("click", async (e) => {
     try {
       const res = await api("/api/forms", {method:"PUT", body: JSON.stringify(formsState)});
       formsState = res.data || formsState;
+      formsDirty = false;
       renderForms();
       const status=document.getElementById("forms-status"); if(status) status.textContent = res.published ? "Saved. The site uses these now." : "Saved on the bot, but the site couldn't be reached. Save again to retry.";
     } catch (err) { showToast(err.message || "Save failed", true); }
     finally { t.removeAttribute("disabled"); }
   }
   if (t.id === "forms-apply-json") {
-    try { formsState = JSON.parse(document.getElementById("forms-json").value || "{}"); renderForms(); } catch(err){ showToast("That isn't valid JSON.", true); }
+    try { formsState = JSON.parse(document.getElementById("forms-json").value || "{}"); formsDirty = true; renderForms(); } catch(err){ showToast("That isn't valid JSON.", true); }
   }
 });
 
@@ -1293,7 +1320,7 @@ async function loadSite() {
       api("/api/site/content").catch(() => ({ content: null, generated: null })),
     ]);
     state.siteStatus = status;
-    if (contentResp) {
+    if (contentResp && !siteDirty) {
       const nextContent = contentResp.content;
       if (nextContent && typeof nextContent === "object" && Object.keys(nextContent).length > 0) {
         state.siteContent = nextContent;
@@ -1303,7 +1330,7 @@ async function loadSite() {
       state.siteGenerated = contentResp.generated || state.siteGenerated || {};
     }
     renderSite();
-    renderSiteEditor();
+    if (!siteDirty) renderSiteEditor(); // redrawing would wipe what's been typed
   }
 
   // Refreshes deploy progress only, so unsaved text in the editor survives
@@ -1508,6 +1535,7 @@ async function loadSite() {
       throw new Error("Site content is empty/invalid; refusing to save. Reload the Site page.");
     }
     await api("/api/site/content", { method: "PUT", body: JSON.stringify({ content }) });
+    siteDirty = false;
     showToast("Site content saved.");
   }
 
@@ -1954,6 +1982,9 @@ async function loadSite() {
         </label>
       `;
     }
+    if (Array.isArray(value) && value.some((item) => (item && typeof item === "object") || String(item).includes("\n"))) {
+      return `<label class="config-field"><span>${escapeHtml(label)}<small>JSON list</small></span><textarea rows="6" ${configPathAttribute(path)} data-config-type="json">${escapeHtml(JSON.stringify(value, null, 2))}</textarea></label>`;
+    }
     if (Array.isArray(value)) {
       const type = value.length ? typeof value[0] : "string";
       const likelyIdArray = (type === "number" || ["staff_roles", "lockdown_categories_exclude"].includes(key));
@@ -2304,6 +2335,8 @@ async function loadSite() {
     if (type !== "number") return value;
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) throw new Error("Enter a valid number for every numeric setting.");
+    // Discord IDs are too big for a JavaScript number; send them as text and the server converts them
+    if (/^\d+$/.test(value) && !Number.isSafeInteger(parsed)) return value;
     return parsed;
   }
 
@@ -2314,6 +2347,10 @@ async function loadSite() {
       const kind = control.dataset.configType;
       let value;
       if (kind === "boolean") value = control.checked;
+      else if (kind === "json") {
+        try { value = JSON.parse(control.value); }
+        catch { throw new Error(`${humanize(path.at(-1))} isn't valid JSON.`); }
+      } else if (control.dataset.valueType === "object" && control.value === "") value = null;
       else if (kind === "resource") value = convertValue(control.value, control.dataset.valueType);
       else if (kind === "resource-array") value = Array.from(control.selectedOptions, (option) => convertValue(option.value, control.dataset.valueType));
       else if (kind === "array") {
@@ -2407,11 +2444,18 @@ async function loadSite() {
     window.setTimeout(() => document.getElementById("member-query").focus(), 0);
   }
 
+  function okToReload() {
+    const page = document.querySelector(".page.active")?.id.replace("page-", "");
+    const unsaved = (page === "config" && document.getElementById("config-state").classList.contains("dirty"))
+      || (page === "rules" && state.rulesDirty);
+    return !unsaved || window.confirm("Discard your unsaved changes and reload?");
+  }
+
   document.querySelectorAll("[data-page]").forEach((button) => {
     button.addEventListener("click", () => switchPage(button.dataset.page));
   });
   document.querySelectorAll("[data-refresh]").forEach((button) => {
-    button.addEventListener("click", () => loadPage(button.dataset.refresh));
+    button.addEventListener("click", () => okToReload() && loadPage(button.dataset.refresh));
   });
 
   guildSelect.addEventListener("change", () => {
@@ -2423,6 +2467,7 @@ async function loadSite() {
     loadPage(document.querySelector(".page.active")?.id.replace("page-", "") || "overview");
   });
   document.getElementById("refresh-page").addEventListener("click", () => {
+    if (!okToReload()) return;
     loadPage(document.querySelector(".page.active")?.id.replace("page-", "") || "overview");
   });
   document.getElementById("quick-action-open").addEventListener("click", () => openActionDialog());
@@ -2745,7 +2790,7 @@ async function loadSite() {
   document.getElementById("db-next")?.addEventListener("click", () => { if (state.dbOffset + state.dbLimit < state.dbTotal) { state.dbOffset += state.dbLimit; loadDbRows(); } });
 
   async function pollSiteDeploy() {
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 360; i++) { // deploys can take up to 30 minutes
       await new Promise((r) => setTimeout(r, 5000));
       if (!pageIsActive("site")) break;
       await refreshSiteStatus();
@@ -2921,6 +2966,7 @@ async function loadSite() {
 
   document.addEventListener("keydown", (event) => {
     const isTyping = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
+    if (event.ctrlKey || event.metaKey || event.altKey || document.querySelector("dialog[open]")) return;
     if (!isTyping && event.key.toLowerCase() === "q") {
       event.preventDefault();
       openActionDialog();
@@ -2943,6 +2989,22 @@ async function loadSite() {
       showToast(error.message || "Could not copy to clipboard.", true);
     }
   }
+
+  const editsForms = (event) => {
+    if (event.type !== "click" || event.target.closest("[data-form-add-q], [data-form-del], [data-q-del], #forms-add-form")) formsDirty = true;
+  };
+  const editsSite = (event) => {
+    if (event.type !== "click" || event.target.closest("[data-site-add], [data-site-remove], [data-site-move], #site-raw-apply")) siteDirty = true;
+  };
+  for (const type of ["input", "change", "click"]) {
+    // capture phase: these buttons redraw the editor, which detaches them before the event bubbles up
+    document.getElementById("forms-editor")?.addEventListener(type, editsForms, true);
+    document.getElementById("site-section-editor")?.addEventListener(type, editsSite, true);
+  }
+  window.addEventListener("beforeunload", (event) => {
+    const settings = document.getElementById("config-state").classList.contains("dirty");
+    if (formsDirty || siteDirty || settings || state.rulesDirty) event.preventDefault();
+  });
 
   async function boot() {
     try {

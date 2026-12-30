@@ -111,6 +111,22 @@ def _trusted_host(host: str) -> bool:
         return False
 
 
+def _restore_big_ints(original: Any, submitted: Any) -> Any:
+    """Turn IDs sent to the browser as text (see _stringify_big_ints) back into numbers."""
+    def is_big(value):
+        return isinstance(value, str) and value.isdecimal() and int(value) > 2**53 - 1
+    if isinstance(submitted, dict):
+        original = original if isinstance(original, dict) else {}
+        return {key: _restore_big_ints(original.get(key), value) for key, value in submitted.items()}
+    if isinstance(submitted, list):
+        if isinstance(original, list) and (not original or any(type(item) is int for item in original)):
+            return [int(value) if is_big(value) else value for value in submitted]
+        original = original if isinstance(original, list) else []
+        return [_restore_big_ints(original[i] if i < len(original) else None, value)
+                for i, value in enumerate(submitted)]
+    return int(submitted) if type(original) is int and is_big(submitted) else submitted
+
+
 def _restore_sensitive(original: Any, submitted: Any) -> Any:
     if isinstance(original, dict) and isinstance(submitted, dict):
         restored = {}
@@ -886,7 +902,7 @@ def create_app(
         path = app.config["CONFIG_PATH"]
         with config_lock:
             current = _read_json(path)
-            updated = _restore_sensitive(current, payload["config"])
+            updated = _restore_sensitive(current, _restore_big_ints(current, payload["config"]))
             missing_sections = set(current) - set(updated)
             if missing_sections:
                 raise DashboardError("Existing top-level configuration sections cannot be removed.")
