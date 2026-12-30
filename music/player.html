@@ -47,7 +47,7 @@ h1{margin:18px 0 2px;font-size:22px;line-height:1.25;overflow-wrap:anywhere}
 .bar{height:5px;border-radius:9px;background:#ffffff22;margin:16px 0 6px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--neon),var(--brass))}
 .times{display:flex;justify-content:space-between;font:12px ui-monospace,monospace;color:var(--muted)}
-.controls{display:flex;justify-content:center;gap:18px;align-items:center;margin-top:10px}
+.controls{display:flex;justify-content:center;gap:10px;align-items:center;margin-top:10px}
 button{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:999px;background:#ffffff14;color:var(--text);padding:10px 16px}
 button:disabled{opacity:.4;cursor:default}button:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 .play{width:64px;height:64px;padding:0;background:var(--cream);color:var(--ink);font-size:22px}
@@ -61,6 +61,8 @@ input{flex:1;min-width:0;background:none;border:0;border-radius:999px;color:var(
 #results li:hover{background:#3a2026}
 #results li span{display:block;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #results li small{display:block;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.play,.round,.small{flex:none}
+@media(max-width:360px){.controls{gap:2px}.round,.small{width:40px;height:40px}.play{width:56px;height:56px}}
 .small{width:42px;height:42px;padding:0;font-size:16px;background:#ffffff12;color:var(--text)}
 .small.on{background:#e8b45a33;color:var(--brass);box-shadow:inset 0 0 0 1px #e8b45a88}
 .small svg{width:18px;height:18px;display:block;margin:auto;fill:currentColor}
@@ -97,7 +99,7 @@ li.empty{justify-content:center;background:none;color:var(--muted)}
         <button class="round" id="prev" aria-label="Previous" title="Previous"><svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor;display:block;margin:auto"><path d="M6 5h2v14H6zm3 7 9 7V5z"/></svg></button>
         <button class="play" id="toggle" aria-label="Pause"><span class="morph pause"><i></i><i></i></span></button>
         <button class="round" id="skip" aria-label="Skip"><span class="morph"><i></i><i></i></span></button>
-        <button class="small" id="repeat" aria-label="Repeat" title="Repeat off"><svg viewBox="0 0 24 24" id="repeatIcon"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+        <button class="small" id="repeat" aria-label="Repeat" title="Repeat off"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><text id="one" x="12" y="14.5" font-size="8" text-anchor="middle" font-weight="700" style="display:none">1</text></svg></button>
       </div>
     </div></section>
     <section>
@@ -155,17 +157,20 @@ function render() {
   if (n && !levels && tries < 12) fetchLevels(n.id);
   $("toggle").firstElementChild.classList.toggle("pause", !!n && !paused);
   $("toggle").setAttribute("aria-label", paused ? "Play" : "Pause");
-  $("toggle").disabled = $("skip").disabled = $("prev").disabled = busy || !n;
+  $("toggle").disabled = $("skip").disabled = busy || !n;
+  $("prev").disabled = busy || (!n && !st.can_back);
+  $("shuffle").disabled = $("repeat").disabled = busy;
   $("clear").disabled = busy || !st.queue.length;
   const rep = (st.state && st.state.repeat) || "off";
   const shuf = !!(st.state && st.state.shuffle);
   $("shuffle").classList.toggle("on", shuf);
+  $("shuffle").setAttribute("aria-pressed", shuf);
   $("shuffle").title = shuf ? "Shuffle on" : "Shuffle off";
   $("repeat").classList.toggle("on", rep !== "off");
   $("repeat").title = rep === "one" ? "Repeat one" : rep === "all" ? "Repeat all" : "Repeat off";
-  $("repeatIcon").innerHTML = rep === "one"
-    ? '<path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><text x="12" y="16" font-size="7" text-anchor="middle" fill="currentColor" font-weight="700">1</text>'
-    : '<path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/>';
+  $("repeat").setAttribute("aria-label", $("repeat").title);
+  $("repeat").setAttribute("aria-pressed", rep !== "off");
+  $("one").style.display = rep === "one" ? "" : "none";
   const key = JSON.stringify(st.queue.map(i => i.id));
   if (key !== shownQueue) {
     shownQueue = key;
@@ -260,7 +265,7 @@ $("shuffle").onclick = () => act(st.state && st.state.shuffle ? "unshuffle" : "s
 $("repeat").onclick = () => act("repeat");
 $("skip").onclick = () => { $("skip").classList.add("go"); setTimeout(() => $("skip").classList.remove("go"), 400); act("skip"); };
 let searchTimer = 0, searchSeq = 0;
-const hideResults = () => { $("results").hidden = true; $("results").replaceChildren(); };
+const hideResults = () => { clearTimeout(searchTimer); searchSeq++; $("results").hidden = true; $("results").replaceChildren(); };
 $("url").addEventListener("input", () => {
   clearTimeout(searchTimer);
   const q = $("url").value.trim();
@@ -276,7 +281,10 @@ $("url").addEventListener("input", () => {
         const a = document.createElement("span"); a.textContent = it.title || "Untitled";
         const b = document.createElement("small"); b.textContent = [it.artist, it.album].filter(Boolean).join(" · ");
         li.append(a,b);
+        li.tabIndex = 0; li.setAttribute("role", "button");
+        li.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); li.click(); } };
         li.onclick = async () => {
+          if (busy) return;
           hideResults();
           $("url").value = "";
           say("Adding…");

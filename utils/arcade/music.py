@@ -3,9 +3,12 @@
 The panel only writes to the store; the bot (cogs/music.py) does the playing.
 """
 import base64
+import functools
 import json
+import random
 import re
 import secrets
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -19,12 +22,24 @@ KEY_PAUSE = "music:pause"      # "1" while paused
 KEY_SKIP = "music:skip"        # set to ask the bot to skip
 KEY_ERROR = "music:error"      # last playback problem, shown in the panel for a short while
 KEY_HISTORY = "music:history"
-KEY_PREV = "music:prev"
+KEY_BACK = "music:back"        # finished tracks, newest first, for the previous button
+RESTART_AFTER = 3  # seconds into a track after which "previous" restarts it
+REPEAT_MODES = ("off", "all", "one")
+# reordering rewrites the whole list, so nothing else may change it halfway
+_queue_lock = threading.RLock()
 QUEUE_LIMIT = 200
 
 SPOTIFY_RE = re.compile(r"https?://open\.spotify\.com/(?:intl-[a-z]+/)?(track|album|playlist|artist)/([A-Za-z0-9]+)")
 # yt-dlp will fetch almost any address, including ones on the Pi's own network, so only these are accepted
 ALLOWED_HOSTS = ("youtube.com", "youtu.be", "open.spotify.com", "soundcloud.com", "bandcamp.com")
+
+
+def _locked(fn):
+    @functools.wraps(fn)
+    def run(*args):
+        with _queue_lock:
+            return fn(*args)
+    return run
 
 
 def _jget(key, default=None):
@@ -82,16 +97,55 @@ def queue_length() -> int:
     return int(cmd("LLEN", KEY_QUEUE) or 0)
 
 
+def elapsed(now) -> float:
+    if not now or not now.get("started_at"):
+        return 0.0
+    return (now.get("paused_at") or time.time()) - now["started_at"]
+
+
+def _requeued(item):
+    return {k: v for k, v in item.items() if k not in ("started_at", "paused_at", "webpage_url")}
+
+
+def pop_previous():
+    raw = cmd("LPOP", KEY_BACK)
+    try:
+        return json.loads(raw) if raw else None
+    except ValueError:
+        return None
+
+
+def finish(item, how: str):
+    """A track has stopped. how is "end", "skip" or "back"."""
+    if how == "back":
+        previous = None if elapsed(item) > RESTART_AFTER else pop_previous()
+        with _queue_lock:
+            if previous:
+                queue_remove(previous.get("id"))  # repeat all may already have queued it again
+            push_front([_requeued(i) for i in (previous, item) if i])
+        return
+    repeat = get_state()["repeat"]
+    if repeat == "one" and how == "end":
+        return push_front([_requeued(item)])
+    cmd("LPUSH", KEY_BACK, json.dumps(_requeued(item)))
+    cmd("LTRIM", KEY_BACK, 0, 49)
+    if repeat == "all":
+        push_items([_requeued(item)])
+
+
+@_locked
 def push_items(items):
     if items:
         cmd("RPUSH", KEY_QUEUE, *[json.dumps(i) for i in items])
 
 
+@_locked
 def push_front(items):
     if items:  # LPUSH reverses its arguments
         cmd("LPUSH", KEY_QUEUE, *[json.dumps(i) for i in reversed(items)])
 
 
+@_locked
 def pop_next():
     raw = cmd("LPOP", KEY_QUEUE)
     if not raw:
@@ -102,10 +156,12 @@ def pop_next():
         return None
 
 
+@_locked
 def queue_clear():
     cmd("DEL", KEY_QUEUE)
 
 
+@_locked
 def queue_remove(item_id: str) -> bool:
     """Remove by id, so a track finishing in the meantime can't shift which one is removed."""
     for raw in cmd("LRANGE", KEY_QUEUE, 0, QUEUE_LIMIT - 1) or []:
@@ -139,9 +195,9 @@ def set_paused(paused: bool):
     set_now(now)
 
 
-def request_skip():
+def request_skip(how: str = "skip"):
     set_paused(False)
-    cmd("SET", KEY_SKIP, "1", "EX", 30)  # expires, so a skip with nothing playing can't hit a later track
+    cmd("SET", KEY_SKIP, how, "EX", 30)  # expires, so a skip with nothing playing can't hit a later track
 
 
 def set_error(message: str):
@@ -166,6 +222,7 @@ def normalize_item(source_url: str, title: str = "", artist: str = "", requested
         "duration": duration,
         "kind": kind,
         "added_at": int(time.time()),
+        "order": time.time_ns(),
         **extra,
     }
 
@@ -178,7 +235,8 @@ def public_state():
         now = None
     st = get_state()
     return {"ok": True, "now": now, "queue": get_queue(),
-            "state": {"paused": paused == "1", "repeat": st.get("repeat", "off"), "shuffle": bool(st.get("shuffle"))},
+            "state": {"paused": paused == "1", "repeat": st["repeat"], "shuffle": bool(st["shuffle"])},
+            "can_back": bool(cmd("LLEN", KEY_BACK)),
             "error": error or "", "server_time": time.time()}
 
 
@@ -227,8 +285,12 @@ def resolve_add(query: str, requested_by: str = "", requested_by_name: str = "")
         items = [normalize_item(query, kind="url", **who)]
     else:
         items = [normalize_item("ytsearch1:" + query, title=query, kind="search", **who)]
-    push_items(items)
+    _enqueue(items)
     return items
+
+
+def _enqueue(items):
+    push_items(random.sample(items, len(items)) if get_state()["shuffle"] else items)
 
 
 ART_HOSTS = ("ytimg.com", "ggpht.com", "googleusercontent.com", "scdn.co", "spotifycdn.com", "sndcdn.com", "bcbits.com")
@@ -255,20 +317,33 @@ def cover_art(url: str) -> str:
     return f"data:{kind};base64," + base64.b64encode(data).decode()
 
 
-def queue_shuffle():
-    items = get_queue()
-    if len(items) < 2:
-        return items
-    import random
-    random.shuffle(items)
-    queue_clear()
-    push_items(items)
+def set_shuffle(on: bool):
+    """Shuffle the queue itself, so "up next" shows the real order. Turning it off restores the order added."""
+    with _queue_lock:
+        items = get_queue()
+        if on:
+            random.shuffle(items)
+        else:
+            items.sort(key=lambda i: i.get("order", 0))
+        set_state(shuffle=on)
+        if items:
+            queue_clear()
+            push_items(items)
+
+
+def add_result(item: dict, uid: str):
+    """Queue a search result. It comes back from the browser, so only Spotify tracks are accepted."""
+    sp = parse_spotify_url(str(item.get("source_url") or ""))
+    if not sp or sp["type"] != "track":
+        raise ValueError("That search result can't be added.")
+    if queue_length() >= QUEUE_LIMIT:
+        raise ValueError("The queue is full.")
+    text = {k: str(item.get(k) or "")[:500] for k in ("title", "artist", "thumb", "isrc", "spotify_id", "album")}
+    duration = item.get("duration")
+    duration = int(duration) if isinstance(duration, (int, float)) and 0 < duration < 86400 else 0
+    items = [normalize_item(sp["url"], requested_by=uid, duration=duration, **text)]
+    _enqueue(items)
     return items
-
-
-def request_prev():
-    # Ask bot to go to previous track
-    cmd("SET", "music:prev", "1", "EX", 30)
 
 
 def handle(action: str, body: dict, uid: str = ""):
@@ -276,47 +351,13 @@ def handle(action: str, body: dict, uid: str = ""):
         q = str(body.get("q") or body.get("query") or "").strip()[:100]
         if len(q) < 2:
             return {"ok": True, "results": []}
-        try:
-            from utils.music.spotify import search_spotify_tracks
-            results = search_spotify_tracks(q, limit=8)
-        except Exception:
-            results = []
-        out = []
-        for t in results:
-            out.append({
-                "source_url": t.get("source_url"),
-                "title": t.get("title"),
-                "artist": t.get("artist"),
-                "thumb": t.get("thumb"),
-                "duration": t.get("duration") or 0,
-                "isrc": t.get("isrc") or "",
-                "spotify_id": t.get("spotify_id") or "",
-                "album": t.get("album") or "",
-                "kind": "track",
-            })
-        return {"ok": True, "results": out}
+        from utils.music.spotify import search_spotify_tracks
+        results = search_spotify_tracks(q, limit=8)
+        return {"ok": True, "results": results}
     if action == "add":
         try:
-            # allow adding a pre-resolved search result item (Spotify track metadata)
-            item = body.get("item")
-            if isinstance(item, dict) and item.get("source_url"):
-                room = QUEUE_LIMIT - queue_length()
-                if room <= 0:
-                    raise ValueError("The queue is full.")
-                it = normalize_item(
-                    str(item.get("source_url") or ""),
-                    title=str(item.get("title") or ""),
-                    artist=str(item.get("artist") or ""),
-                    requested_by=uid,
-                    thumb=str(item.get("thumb") or ""),
-                    duration=int(item.get("duration") or 0),
-                    kind=str(item.get("kind") or "track"),
-                    isrc=str(item.get("isrc") or ""),
-                    spotify_id=str(item.get("spotify_id") or ""),
-                    album=str(item.get("album") or ""),
-                )
-                push_items([it])
-                items = [it]
+            if isinstance(body.get("item"), dict):
+                items = add_result(body["item"], uid)
             else:
                 items = resolve_add(str(body.get("url") or ""), requested_by=uid)
         except ValueError as e:
@@ -330,23 +371,23 @@ def handle(action: str, body: dict, uid: str = ""):
     if action == "skip":
         request_skip()
     elif action == "prev":
-        request_prev()
+        if _jget(KEY_NOW):
+            request_skip("back")
+        elif previous := pop_previous():  # the queue has run out: play the last track again
+            push_front([previous])
     elif action in ("pause", "resume"):
         set_paused(action == "pause")
     elif action == "clear":
         queue_clear()
     elif action == "remove":
         queue_remove(str(body.get("id") or ""))
-    elif action == "shuffle":
-        queue_shuffle()
-        set_state(shuffle=True)
-    elif action == "unshuffle":
-        set_state(shuffle=False)
+    elif action in ("shuffle", "unshuffle"):
+        set_shuffle(action == "shuffle")
     elif action == "repeat":
         mode = str(body.get("mode") or "").strip().lower()
-        if mode not in ("off", "all", "one"):
-            cur = get_state().get("repeat", "off")
-            mode = {"off": "all", "all": "one", "one": "off"}.get(cur, "off")
+        if mode not in REPEAT_MODES:  # no mode given: move on to the next one
+            current = get_state()["repeat"]
+            mode = REPEAT_MODES[(REPEAT_MODES.index(current) + 1) % 3] if current in REPEAT_MODES else "off"
         set_state(repeat=mode)
     elif action != "state":
         return {"ok": False, "error": "Unknown action"}

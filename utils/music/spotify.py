@@ -1,6 +1,7 @@
 """Spotify metadata via anonymous Web Player tokens (ported from Waveform logic)."""
 from __future__ import annotations
 
+import logging
 import base64
 import hashlib
 import hmac
@@ -468,5 +469,6 @@ class SpotifyClient:
 def search_spotify_tracks(query: str, limit: int = 8) -> list[dict[str, Any]]:
     try:
         return [t.to_item() for t in SpotifyClient().search_tracks(query, limit=limit)]
-    except Exception:
+    except Exception as e:
+        logging.getLogger(__name__).warning("Spotify search failed: %r", e)
         return []
