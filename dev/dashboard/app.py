@@ -1468,46 +1468,24 @@ def create_app(
         return ROOT / "data" / "forms.json"
 
     def _default_forms():
-        return {
-            "forms": [
-                {
-                    "id": "den-application",
-                    "name": "Den Application",
-                    "enabled": True,
-                    "description": "Main Den application / verification form.",
-                    "questions": [
-                        {"id":"preferredName","type":"text","label":"What's your preferred name?","required":True},
-                        {"id":"pronouns","type":"text","label":"What pronouns do you feel comfortable with?","required":True},
-                        {"id":"redditUsername","type":"text","label":"What is your Reddit username? Include 'u/' (optional)","required":False,"placeholder":"u/yourname","validation":"reddit"},
-                        {"id":"pronounsPage","type":"text","label":"Please link your pronouns page (optional)","required":False,"placeholder":"https://...","validation":"url"},
-                        {"id":"about","type":"textarea","label":"Tell me about you! (max 1024 chars)","required":True,"maxLength":1024},
-                        {"id":"age","type":"text","label":"How old are you?","required":True,"validation":"age"},
-                        {"id":"birthday","type":"text","label":"Birthday? Format DD/MM/YYYY (optional)","required":False,"placeholder":"DD/MM/YYYY","validation":"birthday"},
-                        {"id":"favouriteQuote","type":"text","label":"Favourite quote (optional)","required":False},
-                        {"id":"fursonaName","type":"text","label":"Fursona's name?","required":True},
-                        {"id":"fursonaSpecies","type":"text","label":"Fursona species?","required":True},
-                        {"id":"aboutFursona","type":"textarea","label":"About your fursona? (max 1024 chars)","required":True,"maxLength":1024},
-                        {"id":"joinGoals","type":"textarea","label":"What are you hoping to get out of joining?","required":True,"maxLength":1024},
-                        {"id":"discoverySource","type":"text","label":"Where did you find out about us? (optional)","required":False},
-                        {"id":"timezone","type":"timezone","label":"What timezone are you in? (optional)","required":False},
-                    ],
-                }
-            ]
-        }
+        return _read_json_file(ROOT / "site" / "content" / "forms.default.json", {"forms": []})
 
     def _load_forms():
         data = _read_json_file(_forms_path(), None)
         if not isinstance(data, dict) or not isinstance(data.get("forms"), list):
             return _default_forms()
+        ids = {f.get("id") for f in data["forms"]}
+        data["forms"] += [f for f in _default_forms()["forms"] if f["id"] not in ids]
         return data
 
-    def _push_forms_to_upstash(data):
-        # best-effort; site can also read local fallback during deploy
+    def _push_forms_to_upstash(data) -> bool:
         try:
             from utils.arcade.store import cmd as store_cmd
             store_cmd("SET", "site:forms", json.dumps(data))
-        except Exception:
-            pass
+            return True
+        except Exception as e:
+            logger.warning("Could not send forms to the site (%s)", type(e).__name__)
+            return False
 
     @app.get("/api/forms")
     def api_forms_get():
@@ -1523,20 +1501,24 @@ def create_app(
         seen = set()
         for f in payload["forms"]:
             if not isinstance(f, dict): continue
-            fid = str(f.get("id") or "").strip() or "form"
+            fid = re.sub(r"[^a-z0-9-]+", "-", str(f.get("id") or "").strip().lower()).strip("-")[:40] or "form"
             if fid in seen:
                 fid = fid + "-2"
             seen.add(fid)
             questions = []
             for q in (f.get("questions") or []):
                 if not isinstance(q, dict): continue
-                qid = str(q.get("id") or "").strip()
+                qid = str(q.get("id") or "").strip()[:60]
                 label = str(q.get("label") or "").strip()
                 if not qid or not label: continue
                 qtype = str(q.get("type") or "text").strip().lower()
                 if qtype not in {"text","textarea","timezone","select","checkbox","number"}:
                     qtype = "text"
+                extra = {k: q[k] for k in ("published", "min", "max") if q.get(k) is not None}
+                if str(q.get("description") or "").strip():
+                    extra["description"] = str(q["description"]).strip()
                 questions.append({
+                    **extra,
                     "id": qid,
                     "type": qtype,
                     "label": label,
@@ -1555,9 +1537,9 @@ def create_app(
             })
         data = {"forms": cleaned}
         _write_json_file(_forms_path(), data)
-        _push_forms_to_upstash(data)
+        published = _push_forms_to_upstash(data)
         _audit("forms.save", f"{len(cleaned)} forms")
-        return jsonify({"ok": True, "data": data})
+        return jsonify({"ok": True, "data": data, "published": published})
 
     @app.get("/api/site/status")
     def api_site_status():

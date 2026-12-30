@@ -51,9 +51,9 @@ pi_items = [
     ("SITE_AUTO_SYNC_DEBOUNCE_SECONDS","300"),
 ]
 vercel_items = [
-    ("DISCORD_CLIENT_ID", env.get("DISCORD_APP_ID","")),
+    ("DISCORD_CLIENT_ID", env.get("DISCORD_APP_ID","") or env.get("DISCORD_CLIENT_ID","")),
     ("DISCORD_CLIENT_SECRET", env.get("DISCORD_CLIENT_SECRET","")),
-    ("DISCORD_GUILD_ID", env.get("DISCORD_GUILD","") or env.get("ARCADE_SERVER_ID","")),
+    ("DISCORD_GUILD_ID", env.get("DISCORD_GUILD_ID","") or env.get("DISCORD_GUILD","") or env.get("ARCADE_SERVER_ID","")),
     ("WIKI_SESSION_SECRET",""),
     ("WIKI_ADMIN_IDS",""),
     ("WIKI_ASPEN_IDS",""),

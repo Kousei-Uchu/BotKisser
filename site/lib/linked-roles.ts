@@ -1,4 +1,5 @@
 import crypto from "crypto"
+import defaults from "@/content/forms.default.json"
 
 const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN
@@ -127,6 +128,14 @@ export async function saveFormEntry(formId: string, discordId: string, entry: Re
   await upstash(["LREM", `lr:forms:${formId}`, 0, discordId])
   await upstash(["LPUSH", `lr:forms:${formId}`, discordId])
   await upstash(["LTRIM", `lr:forms:${formId}`, 0, 499])
+}
+/** True for a built-in or dashboard-made form that is switched on. */
+export async function isOpenForm(formId: string) {
+  const raw = await upstash(["GET", "site:forms"]).catch(() => null)
+  let saved: any[] = []
+  try { saved = JSON.parse(raw || "{}").forms || [] } catch {}
+  const form = saved.find((f) => f.id === formId) || defaults.forms.find((f) => f.id === formId)
+  return !!form && form.enabled !== false
 }
 export async function clearReviewMarker(discordId: string) {
   await upstash(["DEL", `lr:review:${discordId}`]).catch(() => null)

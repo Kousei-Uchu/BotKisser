@@ -88,7 +88,7 @@ export default async function WikiPage({ params }: { params: Promise<{ slug: str
           {canEdit(page, level) && <Link href={`/wiki/edit/${slug.join("/")}`} className="inline-flex items-center rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground hover:bg-muted/60">Edit</Link>}
         </div>
       </div>
-      <WikiMarkdown body={body} />
+      <WikiMarkdown body={body.replace(/^\s*# .*\n+/, "")} />
     </article>
   )
 }

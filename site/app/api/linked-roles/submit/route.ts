@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { verifyState, getLinkedSession, saveApplication, getApplication, clearReviewMarker, saveFormEntry } from "@/lib/linked-roles"
+import { verifyState, getLinkedSession, saveApplication, getApplication, clearReviewMarker, saveFormEntry, isOpenForm } from "@/lib/linked-roles"
 
 function s(v: any, max: number) { return String(v ?? "").trim().slice(0, max) }
 
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
   const formId = String((raw as any).__formId || "den-application")
   const assistedTargetId = String((raw as any).__assistedTargetId || "").trim()
 
-  if (!["den-application", "ban-appeal", "moderator-application"].includes(formId)) {
+  if (!(await isOpenForm(formId))) {
     return NextResponse.json({ error: "That form isn't accepting submissions" }, { status: 400 })
   }
 

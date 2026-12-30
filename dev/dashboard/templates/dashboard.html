@@ -608,8 +608,8 @@
           <div class="panel-heading case-heading">
             <div><p class="eyebrow">CONTENT EDITOR</p><h3>Site sections</h3><p class="muted">Edit website content. Save to store changes, then Publish to sync live Discord data and deploy.</p></div>
           </div>
-          <div class="site-editor-layout" style="display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:start;">
-            <div id="site-section-list" class="site-section-list" style="display:grid;gap:8px;"></div>
+          <div class="site-editor-layout">
+            <div id="site-section-list" class="site-section-list"></div>
             <div id="site-section-editor" class="site-section-editor"></div>
           </div>
         </section>
@@ -641,11 +641,10 @@
           <div class="panel-head">
             <div><p class="eyebrow">FORMS</p><h3>Verification / application forms</h3><p class="muted">Manage questions for web forms. Saved to <code>data/forms.json</code> and pushed to Upstash for the site.</p></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button id="forms-add-question" class="button secondary" type="button">Add question</button>
               <button id="forms-save" class="button primary" type="button">Save forms</button>
             </div>
           </div>
-          <div id="forms-editor" style="display:grid;gap:16px;"></div>
+          <div id="forms-editor"></div>
           <details style="margin-top:16px;">
             <summary class="muted" style="cursor:pointer;">Advanced JSON</summary>
             <textarea id="forms-json" class="log-stream" style="min-height:260px;width:100%;margin-top:8px;"></textarea>

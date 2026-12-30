@@ -29,12 +29,11 @@ const FALLBACK_FORM: FormDef = {
   ],
 }
 
-const FORM_TABS = [["den-application", "Den application"], ["moderator-application", "Moderator application"], ["ban-appeal", "Ban appeal"]]
-function FormTabs({ current }: { current: string }) {
+function FormTabs({ current, forms }: { current: string; forms: FormDef[] }) {
   return (
     <nav className="flex flex-wrap gap-2 text-sm" aria-label="Forms">
-      {FORM_TABS.map(([id, label]) => (
-        <a key={id} href={`/verify?form=${id}`} aria-current={current === id ? "page" : undefined} className={`px-3 py-1.5 rounded-lg border ${current === id ? "border-primary text-foreground bg-primary/10" : "border-border text-muted-foreground"}`}>{label}</a>
+      {forms.map(({ id, name }) => (
+        <a key={id} href={`/verify?form=${id}`} aria-current={current === id ? "page" : undefined} className={`px-3 py-1.5 rounded-lg border ${current === id ? "border-primary text-foreground bg-primary/10" : "border-border text-muted-foreground"}`}>{name}</a>
       ))}
     </nav>
   )
@@ -202,6 +201,7 @@ export default function VerifyPage() {
   const [saving, setSaving] = useState(false)
   const [prefilled, setPrefilled] = useState(false)
   const [rulesAgreed, setRulesAgreed] = useState(false)
+  const [forms, setForms] = useState<FormDef[]>([])
   const [formId, setFormId] = useState("den-application")
   const [assisted, setAssisted] = useState(false)
   const [assistedTargetId, setAssistedTargetId] = useState("")
@@ -224,6 +224,7 @@ export default function VerifyPage() {
     setStatus(s)
     if (fr && fr.ok) {
       const data = await fr.json().catch(() => null)
+      setForms((data?.forms || []).filter((x: any) => x.enabled !== false))
       const wanted = (typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('form') || 'den-application') : 'den-application')
       const f = data?.forms?.find((x: any) => x.id === wanted && x.enabled !== false) || data?.forms?.find((x: any) => x.id === "den-application" && x.enabled !== false) || data?.forms?.[0]
       if (f && Array.isArray(f.questions)) { setFormDef(f); setFormId(f.id || wanted) }
@@ -327,7 +328,7 @@ export default function VerifyPage() {
         ) : (
           <div className="mt-8 space-y-6">
             <p className="text-sm text-muted-foreground">Signed in as <span className="text-foreground font-medium">{status?.user?.username}</span></p>
-            <FormTabs current={formId} />
+            <FormTabs current={formId} forms={forms} />
 
             {isDenApp && !assisted && app && (
               <div className="border border-border rounded-xl bg-card/40 p-6">
@@ -368,7 +369,7 @@ export default function VerifyPage() {
                         <label className="block">
                           {label}
                           {desc}
-                          <textarea value={form[q.id] || ""} onChange={e => set(q.id)(e.target.value)} maxLength={q.maxLength} placeholder={q.placeholder} required={!!q.required} className="mt-1 w-full min-h-[120px] rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+                          <textarea value={form[q.id] || ""} onChange={e => set(q.id)(e.target.value)} maxLength={q.maxLength || undefined} placeholder={q.placeholder} required={!!q.required} className="mt-1 w-full min-h-[120px] rounded-lg border border-border bg-background px-3 py-2 text-sm" />
                         </label>
                       ) : q.type === "timezone" ? (
                         <div className="block">
@@ -377,6 +378,11 @@ export default function VerifyPage() {
                           <div className="mt-2"><TimezonePicker value={form[q.id] || ""} onChange={set(q.id)} /></div>
                           {q.required ? <input tabIndex={-1} autoComplete="off" style={{opacity:0,height:0,position:"absolute"}} value={form[q.id] || ""} onChange={()=>{}} required /> : null}
                         </div>
+                      ) : q.type === "checkbox" ? (
+                        <label className="flex items-start gap-2">
+                          <input type="checkbox" checked={form[q.id] === "Yes"} onChange={e => set(q.id)(e.target.checked ? "Yes" : "")} required={!!q.required} className="mt-1" />
+                          <span>{label}{desc}</span>
+                        </label>
                       ) : q.type === "select" ? (
                         <label className="block">
                           {label}
@@ -399,7 +405,7 @@ export default function VerifyPage() {
                             value={form[q.id] || ""}
                             onChange={e => set(q.id)(e.target.value)}
                             placeholder={q.placeholder || (q.validation === 'birthday' ? 'DD/MM/YYYY' : q.validation === 'reddit' ? 'u/username' : undefined)}
-                            maxLength={q.maxLength}
+                            maxLength={q.maxLength || undefined}
                             required={!!q.required}
                             className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
                           />

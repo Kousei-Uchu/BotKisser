@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import os
+import sys
 from pathlib import Path
 
 from discord.ext import commands, tasks
@@ -67,14 +68,22 @@ class SiteSync(commands.Cog):
         await self.bot.wait_until_ready()
 
     async def _sync_and_maybe_deploy(self, reason: str):
-        before = GENERATED_JSON.read_text(encoding="utf-8") if GENERATED_JSON.exists() else ""
+        def meaningful():
+            # ignore the timestamp, which changes on every sync and would redeploy every time
+            try:
+                data = json.loads(GENERATED_JSON.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return None
+            data.pop("generatedAt", None)
+            return data
+
+        before = meaningful()
         try:
-            generated = await asyncio.to_thread(sync_site, self.bot)
+            await asyncio.to_thread(sync_site, self.bot)
         except Exception:
             logger.exception("Site auto-sync failed (%s)", reason)
             return
-        after = json.dumps(generated, indent=2, ensure_ascii=False) + "\n"
-        if after == before:
+        if meaningful() == before:
             return
         logger.info("Site content synced (%s)", reason)
         if not self.deploy_enabled or self._deploy_running:
@@ -82,7 +91,7 @@ class SiteSync(commands.Cog):
         self._deploy_running = True
         try:
             proc = await asyncio.create_subprocess_exec(
-                os.getenv("PYTHON", "python"), "-m", "utils.site.deploy",
+                os.getenv("PYTHON") or sys.executable, "-m", "utils.site.deploy",
                 cwd=str(Path(__file__).resolve().parents[1]),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,

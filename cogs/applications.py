@@ -455,7 +455,10 @@ class ApplicationsCog(commands.Cog):
         channel = await self._review_channel()
         if not channel:
             return
-        for form_id, title in OTHER_FORMS.items():
+        saved = (await _aget("site:forms") or {}).get("forms") or []
+        forms = {**OTHER_FORMS, **{str(f["id"]): str(f.get("name") or f["id"])[:256]
+                                  for f in saved if f.get("id") and f["id"] != "den-application"}}
+        for form_id, title in forms.items():
             ids = await asyncio.to_thread(store_cmd, "LRANGE", f"lr:forms:{form_id}", 0, 99) or []
             ids = list(dict.fromkeys(str(i) for i in ids if str(i).isdigit()))
             entries = await asyncio.to_thread(_get_many, [f"lr:form:{form_id}:{i}" for i in ids])

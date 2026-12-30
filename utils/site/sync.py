@@ -84,11 +84,15 @@ def sync_site(bot: Any = None, *, guild_id: str | None = None) -> dict[str, Any]
 
     # Testimonials from cached users
     items = ((content.get("testimonials") or {}).get("items") or [])
+    # names and avatars found last time, so a sync without the bot (the deploy step) doesn't lose them
+    known = {t.get("userId"): t for t in generated.get("testimonials") or [] if isinstance(t, dict) and t.get("userId")}
     resolved = []
     for item in items:
         if not isinstance(item, dict):
             continue
         entry = {k: str(item.get(k) or "").strip() for k in ("userId", "name", "memberSince", "quote", "image")}
+        for key in ("name", "image"):
+            entry[key] = known.get(entry["userId"], {}).get(key) or entry[key]
         if bot and entry["userId"].isdigit():
             uid = int(entry["userId"])
             user = guild.get_member(uid) if guild else None

@@ -744,3 +744,18 @@ kbd { padding: 2px 5px; border: 1px solid color-mix(in srgb, var(--surface) 25%,
 .permission-extra { grid-column: 1 / -1; justify-content: space-between; }
 .role-chip { border: 1px solid var(--line); border-radius: 99px; background: transparent; color: var(--text); padding: 3px 10px; font-size: 12px; }
 #export-link { text-decoration: none; }
+
+/* Site and Forms pages */
+.site-editor-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; align-items: start; }
+.site-section-list, #site-section-editor .form-grid, #forms-editor { display: grid; gap: 12px; }
+.field-label { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: 12.5px; }
+.field-label input, .field-label select, .field-label textarea { width: 100%; padding: 8px 10px; }
+.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.field-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.check-row { display: flex; align-items: center; gap: 8px; }
+.form-card { padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; }
+.form-card > summary { cursor: pointer; }
+.form-card[open] { display: grid; gap: 12px; }
+.question-card { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.question-card legend { padding: 0 6px; color: var(--muted); font-size: 12px; }
+@media (max-width: 760px) { .site-editor-layout { grid-template-columns: minmax(0, 1fr); } .site-section-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
