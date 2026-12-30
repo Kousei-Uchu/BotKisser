@@ -7,7 +7,7 @@ const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET
 const BOT_TOKEN = process.env.DISCORD_TOKEN || process.env.BOT_TOKEN
 
 export type LinkedRoleSession = { discordId: string; username: string; discordUsername?: string; avatar?: string | null; accessToken: string; refreshToken?: string; expiresAt: number }
-export type ApplicationData = { discordId: string; username: string; answers: Record<string, string>; submittedAt: string; status: "submitted" | "accepted" | "denied" }
+export type ApplicationData = { discordId: string; username: string; answers: Record<string, string>; submittedAt: string; status: "submitted" | "interview" | "accepted" | "denied"; editedAt?: string; introNeedsUpdate?: boolean }
 
 async function upstash(cmd: any[]) {
   if (!UPSTASH_URL || !UPSTASH_TOKEN) throw new Error("Upstash not configured")
@@ -45,7 +45,12 @@ export function verifyState(token: string) {
   const expected = b64url(crypto.createHmac("sha256", secret()).update(body).digest())
   if (sig.length !== expected.length) return null
   if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null
-  try { return JSON.parse(fromB64url(body).toString("utf8")) } catch { return null }
+  try {
+    const data = JSON.parse(fromB64url(body).toString("utf8"))
+    // matches the 30 day cookie
+    if (!data?.iat || Date.now() - Number(data.iat) > 30 * 24 * 60 * 60 * 1000) return null
+    return data
+  } catch { return null }
 }
 
 export function getOAuthUrl(origin: string, state: string) {
@@ -107,6 +112,8 @@ export async function getLinkedSession(discordId: string): Promise<LinkedRoleSes
 }
 export async function saveApplication(app: ApplicationData) {
   await upstash(["SET", `lr:app:${app.discordId}`, JSON.stringify(app)])
+  // one entry per person, newest first, so edits can't push other people off the list
+  await upstash(["LREM", "lr:apps", 0, app.discordId])
   await upstash(["LPUSH", "lr:apps", app.discordId])
   await upstash(["LTRIM", "lr:apps", 0, 499])
 }
@@ -114,6 +121,12 @@ export async function getApplication(discordId: string): Promise<ApplicationData
   const raw = await upstash(["GET", `lr:app:${discordId}`]).catch(() => null)
   if (!raw) return null
   try { return JSON.parse(raw) } catch { return null }
+}
+export async function saveFormEntry(formId: string, discordId: string, entry: Record<string, unknown>) {
+  await upstash(["SET", `lr:form:${formId}:${discordId}`, JSON.stringify(entry)])
+  await upstash(["LREM", `lr:forms:${formId}`, 0, discordId])
+  await upstash(["LPUSH", `lr:forms:${formId}`, discordId])
+  await upstash(["LTRIM", `lr:forms:${formId}`, 0, 499])
 }
 export async function clearReviewMarker(discordId: string) {
   await upstash(["DEL", `lr:review:${discordId}`]).catch(() => null)

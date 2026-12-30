@@ -7,7 +7,7 @@ export async function GET(request: NextRequest) {
   const code = url.searchParams.get("code")
   const state = url.searchParams.get("state") || ""
   const parsed = verifyState(state)
-  if (!code || !parsed) return NextResponse.redirect(`${origin}/verify?error=invalid_state`)
+  if (!code || !parsed || request.cookies.get("den_lr_state")?.value !== state) return NextResponse.redirect(`${origin}/verify?error=invalid_state`)
 
   try {
     const token = await exchangeCode(origin, code)
@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
     const cookie = signState({ uid: session.discordId, u: session.username })
     const res = NextResponse.redirect(`${origin}/verify?connected=1`)
     res.cookies.set("den_lr_session", cookie, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 30 * 24 * 60 * 60 })
+    res.cookies.delete("den_lr_state")
     return res
   } catch (e: any) {
     return NextResponse.redirect(`${origin}/verify?error=oauth_failed`)

@@ -32,20 +32,19 @@ export async function GET(request: NextRequest) {
       }
     } catch {}
   }
-  const names = new Set<string>()
-  if (state.u) names.add(String(state.u))
-  if (session?.username) names.add(String(session.username))
-  if ((session as any)?.discordUsername) names.add(String((session as any).discordUsername))
-  // also try discord username fetch? no token scope; use stored values
-  for (const name of names) {
-    const raw = await upstash(["GET", "intro:prefill:" + name.toLowerCase()])
-    if (!raw) continue
-    try {
-      const parsed = JSON.parse(raw)
-      if (parsed?.answers && typeof parsed.answers === "object") {
-        return NextResponse.json({ ok: true, answers: parsed.answers, source: "intro-sheet" })
-      }
-    } catch {}
+  // Fall back to the username only. Display names aren't unique, so matching one would hand out someone else's answers.
+  const username = String((session as any)?.discordUsername || "").toLowerCase()
+  if (username) {
+    const raw = await upstash(["GET", "intro:prefill:" + username])
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw)
+        const owner = String(parsed?.user_id || "")
+        if (parsed?.answers && typeof parsed.answers === "object" && (!owner || owner === String(state.uid))) {
+          return NextResponse.json({ ok: true, answers: parsed.answers, source: "intro-sheet" })
+        }
+      } catch {}
+    }
   }
   return NextResponse.json({ ok: false })
 }

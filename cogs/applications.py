@@ -1,4 +1,4 @@
-import os, json, logging
+import os, json, logging, asyncio
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
@@ -14,8 +14,8 @@ def _load_ids():
     cfg = ConfigManager('config.json').load_config() or {}
     app_cfg = cfg.get('applications') or cfg.get('introdms') or cfg.get('intro_dms') or {}
     # fall back to intro DMs hardcoded IDs
-    review = app_cfg.get('review_channel_id') or app_cfg.get('target_channel_id') or 1071601578181664910
-    member = app_cfg.get('member_role_id') or 1388159784221413472
+    review = os.environ.get('DEN_APPLY_REVIEW_CHANNEL_ID') or app_cfg.get('review_channel_id') or app_cfg.get('target_channel_id') or 1071601578181664910
+    member = os.environ.get('DEN_MEMBER_ROLE_ID') or app_cfg.get('member_role_id') or 1388159784221413472
     return int(review), int(member)
 
 def _get(key):
@@ -23,6 +23,59 @@ def _get(key):
     return json.loads(raw) if raw else None
 def _set(key, value):
     store_cmd("SET", key, json.dumps(value))
+async def _aget(key):
+    return await asyncio.to_thread(_get, key)
+async def _aset(key, value):
+    await asyncio.to_thread(_set, key, value)
+
+def _get_many(keys):
+    """One store command however many keys there are."""
+    if not keys:
+        return []
+    out = []
+    for raw in store_cmd("MGET", *keys):
+        try:
+            out.append(json.loads(raw) if raw else None)
+        except ValueError:
+            out.append(None)
+    return out
+
+# Forms other than the Den application. The site writes these to lr:form:<id>:<user>.
+OTHER_FORMS = {"ban-appeal": "Ban Appeal", "moderator-application": "Moderator Application"}
+LABELS = {
+    "preferredName": "Preferred Name", "pronouns": "Pronouns", "redditUsername": "Reddit",
+    "pronounsPage": "Pronouns Page", "about": "About", "age": "Age", "birthday": "Birthday",
+    "favouriteQuote": "Favourite Quote", "fursonaName": "Fursona Name", "fursonaSpecies": "Fursona Species",
+    "aboutFursona": "About Fursona", "joinGoals": "Join Goals", "discoverySource": "Discovery Source",
+    "timezone": "My Timezone",
+}
+
+def _label(key, questions=None):
+    return str(LABELS.get(key) or (questions or {}).get(key, {}).get("label") or key)[:256]
+
+def _filled(value):
+    value = str(value or "").strip()
+    return "" if value.lower() in {"", "n/a", "skipped"} else value
+
+def _fit(embed: discord.Embed, pairs):
+    """Add fields while staying inside Discord's limits (25 fields, 6000 characters)."""
+    for name, value, inline in pairs:
+        room = 5700 - len(embed)
+        if len(embed.fields) >= 24 or room <= len(name) + 20:
+            embed.add_field(name="More", value="Some answers didn't fit. See the dashboard or ask the member.", inline=False)
+            break
+        limit = min(1024, room - len(name))
+        embed.add_field(name=name, value=value if len(value) <= limit else value[:limit - 1] + "…", inline=inline)
+    return embed
+
+def _form_questions(form_id="den-application") -> dict:
+    """Question definitions saved from the dashboard, by id."""
+    try:
+        forms = (_get("site:forms") or {}).get("forms") or []
+    except Exception:
+        return {}
+    form = next((f for f in forms if f.get("id") == form_id), {})
+    return {q.get("id"): q for q in form.get("questions") or []}
 
 async def _push_metadata(session: dict, *, is_member: bool, submitted: bool):
     token = session.get("accessToken")
@@ -42,9 +95,11 @@ async def _push_metadata(session: dict, *, is_member: bool, submitted: bool):
             return r.status < 300
 
 class ReviewView(discord.ui.View):
-    def __init__(self, cog):
+    def __init__(self, cog, *, interview: bool = True):
         super().__init__(timeout=None)
         self.cog = cog
+        if not interview:  # already being interviewed: staff still need Accept and Deny
+            self.remove_item(self.interview)
 
     @discord.ui.button(label="Accept", style=discord.ButtonStyle.green, custom_id="denapp:accept")
     async def accept(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -62,6 +117,7 @@ class ApplicationsCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.review_channel_id, self.member_role_id = _load_ids()
+        self._decisions = asyncio.Lock()
         self.bot.add_view(ReviewView(self))
         self.poll.start()
 
@@ -89,34 +145,35 @@ class ApplicationsCog(commands.Cog):
         if age < 41: return "31-40"
         return "40+"
 
-    def _build_intro_embed(self, answers: dict) -> discord.Embed:
-        # Public-facing intro embed (staff-review style layout, public fields only)
-        embed = discord.Embed(title="Get to know me!", color=discord.Color.blue())
-        public_fields = [
-            ("Preferred Name", "preferredName", True),
-            ("Pronouns", "pronouns", True),
-            ("Reddit", "redditUsername", True),
-            ("Pronouns Page", "pronounsPage", True),
-            ("About", "about", False),
-            ("Fursona Name", "fursonaName", True),
-            ("Fursona Species", "fursonaSpecies", True),
-            ("About Fursona", "aboutFursona", False),
-            ("Favourite Quote", "favouriteQuote", False),
-            ("My Timezone", "timezone", True),
-        ]
-        skip = {"discoverySource", "age", "birthday", "joinGoals"}
-        for name, key, inline in public_fields:
-            val = str(answers.get(key) or "").strip()
-            if val and val.lower() not in {"", "n/a", "skipped"}:
-                embed.add_field(name=name, value=val[:1024], inline=inline)
-        # include any extra non-empty public custom fields
-        known = {k for _, k, _ in public_fields} | skip
-        for k, v in answers.items():
-            if k in known:
-                continue
-            val = str(v or "").strip()
-            if val and val.lower() not in {"", "n/a", "skipped"}:
-                embed.add_field(name=k, value=val[:1024], inline=False)
+    def _build_intro_embed(self, answers: dict, questions: dict | None = None) -> discord.Embed:
+        """The public intro. Only fields meant to be public: a custom question has to be marked public."""
+        public = ["preferredName", "pronouns", "redditUsername", "pronounsPage", "about", "fursonaName",
+                  "fursonaSpecies", "aboutFursona", "favouriteQuote", "timezone"]
+        private = {"discoverySource", "age", "birthday", "joinGoals"}
+        questions = questions or {}
+        public += [k for k, q in questions.items() if q.get("published") is True and k not in public and k not in private]
+        long = {"about", "aboutFursona", "favouriteQuote"}
+        keys = [k for k in public if questions.get(k, {}).get("published") is not False]
+        pairs = [(_label(k, questions), v, k in LABELS and k not in long) for k in keys if (v := _filled(answers.get(k)))]
+        return _fit(discord.Embed(title="Get to know me!", color=discord.Color.blue()), pairs)
+
+    def _review_embed(self, uid: str, app: dict, questions: dict) -> discord.Embed:
+        answers = app.get("answers") or {}
+        edited = app.get("editedAt")
+        embed = discord.Embed(title="Den Application" + (" (edited)" if edited else ""), color=discord.Color.blurple())
+        embed.add_field(name="User", value=f"<@{uid}> ({str(app.get('username', ''))[:80]})", inline=False)
+        embed.add_field(name="User ID", value=str(uid), inline=True)
+        age = self._calc_age(answers.get("age"))
+        if age is not None and age < 13:
+            embed.add_field(name="⚠️ Age check", value="Under 13. Discord doesn't allow this.", inline=False)
+        order = ["preferredName", "pronouns", "age", "birthday", "redditUsername", "pronounsPage", "about",
+                 "fursonaName", "fursonaSpecies", "aboutFursona", "favouriteQuote", "joinGoals",
+                 "discoverySource", "timezone"]
+        order += [k for k in answers if k not in order and not k.startswith("__")]
+        long = {"about", "aboutFursona", "joinGoals"}
+        pairs = [(_label(k, questions), v, k in LABELS and k not in long) for k in order if (v := _filled(answers.get(k)))]
+        _fit(embed, pairs)
+        embed.set_footer(text="Accepting grants the member role and posts the intro.")
         return embed
 
     async def _post_intro_from_application(self, interaction: discord.Interaction, uid: str, app: dict):
@@ -154,132 +211,130 @@ class ApplicationsCog(commands.Cog):
                     except Exception:
                         pass
 
-        embed = self._build_intro_embed(answers)
+        embed = self._build_intro_embed(answers, await asyncio.to_thread(_form_questions))
         msg = await channel.send(content=f"Here is {member.mention}'s intro!", embed=embed)
         return msg.id
 
-    async def handle_interview(self, interaction: discord.Interaction):
+    async def _application_for(self, interaction: discord.Interaction):
+        """Checks shared by the three review buttons. Acknowledges the click, then loads the application."""
         if not interaction.guild or not interaction.user.guild_permissions.manage_roles:
-            await interaction.response.send_message("No permission.", ephemeral=True)
-            return
-        uid = None
-        if interaction.message and interaction.message.embeds:
-            for f in interaction.message.embeds[0].fields:
-                if f.name == "User ID":
-                    uid = f.value.strip()
-        if not uid:
-            await interaction.response.send_message("Could not find user ID.", ephemeral=True)
-            return
-        cfg = (ConfigManager('config.json').load_config() or {})
-        app_cfg = cfg.get('applications') or cfg.get('introdms') or {}
-        target_server_id = int(app_cfg.get('target_server_id') or interaction.guild.id)
-        interview_category_id = int(app_cfg.get('interview_category_id') or cfg.get('introdms', {}).get('interview_category_id') or 1369630301235445820)
-        guild = self.bot.get_guild(target_server_id) or interaction.guild
-        category = discord.utils.get(guild.categories, id=interview_category_id)
+            await interaction.response.send_message("You need Manage Roles to review applications.", ephemeral=True)
+            return None
+        embed = interaction.message.embeds[0] if interaction.message and interaction.message.embeds else None
+        uid = next((f.value.strip() for f in embed.fields if f.name == "User ID"), None) if embed else None
+        if not uid or not uid.isdigit():
+            await interaction.response.send_message("I couldn't find the applicant's ID on this message.", ephemeral=True)
+            return None
+        # the store is slow enough to miss Discord's 3 second limit, so answer first
+        await interaction.response.defer(ephemeral=True)
+        return uid, embed, await _aget(f"lr:app:{uid}") or {}
+
+    async def _member(self, guild: discord.Guild, uid: str):
         member = guild.get_member(int(uid))
         if member is None:
             try:
                 member = await guild.fetch_member(int(uid))
-            except Exception:
+            except discord.HTTPException:
                 member = None
-        channel_name = f"interview-{(member.name if member else uid).lower()}"
-        overwrites = {
-            guild.default_role: discord.PermissionOverwrite(view_channel=False),
-            interaction.user: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True),
-        }
-        if member:
-            overwrites[member] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
-        bot_member = guild.me
-        if bot_member:
-            overwrites[bot_member] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, manage_channels=True)
-        interview_channel = await guild.create_text_channel(channel_name, category=category, overwrites=overwrites, reason=f"Interview for {uid}")
-        app = _get(f"lr:app:{uid}") or {}
-        app["status"] = "interview"
-        app["interviewBy"] = str(interaction.user.id)
-        app["interviewAt"] = discord.utils.utcnow().isoformat()
-        app["interviewChannelId"] = str(interview_channel.id)
-        _set(f"lr:app:{uid}", app)
-        _set(self._pending_key(uid), "interview")
-        embed = interaction.message.embeds[0] if interaction.message.embeds else discord.Embed(title="Application")
-        action = discord.Embed(title="Action Log", color=discord.Color.blurple())
-        action.add_field(name="Interview Opened", value=f"{interaction.user.mention} started an interview for <@{uid}>. {interview_channel.mention}", inline=False)
-        await interaction.message.edit(embeds=[embed, action], view=None)
-        await interaction.response.send_message(f"Interview channel created: {interview_channel.mention}", ephemeral=True)
+        return member
+
+    async def handle_interview(self, interaction: discord.Interaction):
+        async with self._decisions:
+            found = await self._application_for(interaction)
+            if not found:
+                return
+            uid, embed, app = found
+            if app.get("status") in {"interview", "accepted", "denied"}:
+                return await interaction.followup.send(f"This application is already {app['status']}.", ephemeral=True)
+            cfg = (ConfigManager('config.json').load_config() or {})
+            app_cfg = cfg.get('applications') or cfg.get('introdms') or {}
+            guild = self.bot.get_guild(int(app_cfg.get('target_server_id') or interaction.guild.id)) or interaction.guild
+            category_id = int(app_cfg.get('interview_category_id') or (cfg.get('introdms') or {}).get('interview_category_id') or 1369630301235445820)
+            category = discord.utils.get(guild.categories, id=category_id)
+            member = await self._member(guild, uid)
+            # start from the category's permissions so other staff can still see the channel
+            overwrites = dict(category.overwrites) if category else {}
+            overwrites[guild.default_role] = discord.PermissionOverwrite(view_channel=False)
+            allow = dict(view_channel=True, send_messages=True, read_message_history=True)
+            overwrites[interaction.user] = discord.PermissionOverwrite(**allow)
+            if member:
+                overwrites[member] = discord.PermissionOverwrite(**allow)
+            if guild.me:
+                overwrites[guild.me] = discord.PermissionOverwrite(**allow, manage_channels=True)
+            try:
+                channel = await guild.create_text_channel(
+                    f"interview-{(member.name if member else uid).lower()}", category=category,
+                    overwrites=overwrites, reason=f"Interview for {uid}")
+            except discord.HTTPException as e:
+                return await interaction.followup.send(f"I couldn't create the channel: {e.text}", ephemeral=True)
+            app.update(status="interview", interviewBy=str(interaction.user.id),
+                       interviewAt=discord.utils.utcnow().isoformat(), interviewChannelId=str(channel.id))
+            await _aset(f"lr:app:{uid}", app)
+            log = discord.Embed(title="Action Log", color=discord.Color.blurple(),
+                                description=f"{interaction.user.mention} opened an interview: {channel.mention}")
+            await interaction.message.edit(embeds=[embed, log], view=ReviewView(self, interview=False))
+            await interaction.followup.send(f"Interview channel created: {channel.mention}", ephemeral=True)
 
     async def handle_decision(self, interaction: discord.Interaction, *, accepted: bool):
-        if not interaction.guild or not interaction.user.guild_permissions.manage_roles:
-            await interaction.response.send_message("No permission.", ephemeral=True)
-            return
-        uid = None
-        # extract from embed
-        if interaction.message and interaction.message.embeds:
-            for f in interaction.message.embeds[0].fields:
-                if f.name == "User ID":
-                    uid = f.value.strip()
-        if not uid:
-            await interaction.response.send_message("Could not find user ID.", ephemeral=True)
-            return
-        app = _get(f"lr:app:{uid}") or {}
-        session = _get(f"lr:session:{uid}") or {}
-        app["status"] = "accepted" if accepted else "denied"
-        app["decidedBy"] = str(interaction.user.id)
-        app["decidedAt"] = discord.utils.utcnow().isoformat()
-        _set(f"lr:app:{uid}", app)
-        _set(self._pending_key(uid), "done")
-        pushed = await _push_metadata(session, is_member=accepted, submitted=True)
-
-        if accepted and interaction.guild:
-            member = interaction.guild.get_member(int(uid))
-            if member is None:
+        # the lock stops two staff clicking at once from posting the intro twice
+        async with self._decisions:
+            found = await self._application_for(interaction)
+            if not found:
+                return
+            uid, embed, app = found
+            if app.get("status") in {"accepted", "denied"}:
+                await interaction.message.edit(view=None)
+                return await interaction.followup.send(f"This application was already {app['status']}.", ephemeral=True)
+            session = await _aget(f"lr:session:{uid}") or {}
+            member = await self._member(interaction.guild, uid)
+            cfg = (ConfigManager('config.json').load_config() or {})
+            notes = []
+            if accepted and (cfg.get('applications') or {}).get('grant_role_on_accept', True):
+                role = interaction.guild.get_role(self.member_role_id)
                 try:
-                    member = await interaction.guild.fetch_member(int(uid))
-                except Exception:
-                    member = None
-            # Grant member role like the old DM interview accept flow (default on)
-            try:
-                cfg = (ConfigManager('config.json').load_config() or {}).get('applications') or {}
-            except Exception:
-                cfg = {}
-            grant_role = cfg.get('grant_role_on_accept', True)
-            role_given = False
-            if grant_role:
-                role = interaction.guild.get_role(self.member_role_id) if self.member_role_id else None
-                if member and role:
-                    try:
+                    if not member:
+                        notes.append("They aren't in the server, so no role or intro yet.")
+                    elif not role:
+                        notes.append("The member role is missing.")
+                    else:
                         await member.add_roles(role, reason=f"Den application accepted by {interaction.user}")
-                        role_given = True
-                    except Exception as e:
-                        logger.warning("Failed to grant denmate role: %s", e)
-            # Post intro to intro channel (ported intro process)
+                except discord.HTTPException as e:
+                    logger.warning("Failed to grant denmate role: %s", e)
+                    notes.append("I couldn't give the member role.")
+            app.update(status="accepted" if accepted else "denied", decidedBy=str(interaction.user.id),
+                       decidedAt=discord.utils.utcnow().isoformat())
+            await _aset(f"lr:app:{uid}", app)
             try:
-                intro_msg_id = await self._post_intro_from_application(interaction, uid, app)
-                if intro_msg_id:
-                    app["introMessageId"] = str(intro_msg_id)
-                    app["introChannelId"] = str((ConfigManager('config.json').load_config() or {}).get('intro', {}).get('channel_id') or '')
-                    _set(f"lr:app:{uid}", app)
+                pushed = await _push_metadata(session, is_member=accepted, submitted=True)
             except Exception as e:
-                logger.warning("Failed to post intro from application: %s", e)
-            # DM the user (like old flow)
+                logger.warning("linked role update failed: %s", e)
+                pushed = False
+            if not pushed:
+                notes.append("Linked role not updated.")
+            if accepted and member:
+                try:
+                    message_id = await self._post_intro_from_application(interaction, uid, app)
+                    if message_id:
+                        app["introMessageId"] = str(message_id)
+                        app["introChannelId"] = str((cfg.get('intro') or {}).get('channel_id') or '')
+                        await _aset(f"lr:app:{uid}", app)
+                    else:
+                        notes.append("No intro channel is configured.")
+                except Exception as e:
+                    logger.warning("Failed to post intro from application: %s", e)
+                    notes.append("I couldn't post the intro.")
             if member:
                 try:
-                    await member.send("Your application has been accepted! Welcome to The Den!")
-                except Exception:
-                    pass
-        elif not accepted and interaction.guild:
-            member = interaction.guild.get_member(int(uid))
-            if member:
-                try:
-                    await member.send("Your application was not accepted this time. You can apply again later.")
-                except Exception:
-                    pass
+                    await member.send("Your application has been accepted! Welcome to The Den!" if accepted
+                                      else "Your application was not accepted this time. You can apply again later.")
+                except discord.HTTPException:
+                    notes.append("Their DMs are closed, so they weren't told.")
 
-        status = "Accepted" if accepted else "Denied"
-        color = discord.Color.green() if accepted else discord.Color.red()
-        embed = interaction.message.embeds[0] if interaction.message.embeds else discord.Embed(title="Application")
-        action = discord.Embed(title="Action Log", color=color)
-        action.add_field(name=status, value=f"{interaction.user.mention} {status.lower()} <@{uid}>. Metadata pushed: {'yes' if pushed else 'no'}", inline=False)
-        await interaction.message.edit(embeds=[embed, action], view=None)
-        await interaction.response.send_message(f"{status} <@{uid}>.", ephemeral=True)
+            status = "Accepted" if accepted else "Denied"
+            log = discord.Embed(title="Action Log", color=discord.Color.green() if accepted else discord.Color.red(),
+                                description="\n".join([f"{status} by {interaction.user.mention}.", *notes]))
+            await interaction.message.edit(embeds=[embed, log], view=None)
+            await interaction.followup.send(" ".join([f"{status} <@{uid}>.", *notes]), ephemeral=True)
 
     async def _update_intro_message(self, app: dict, uid: str):
         cfg = (ConfigManager('config.json').load_config() or {})
@@ -313,12 +368,12 @@ class ApplicationsCog(commands.Cog):
             # No existing intro message to edit; if accepted and missing, post a new one.
             if member and channel_id:
                 channel = guild.get_channel(int(channel_id)) or await guild.fetch_channel(int(channel_id))
-                embed = self._build_intro_embed(answers)
+                embed = self._build_intro_embed(answers, await asyncio.to_thread(_form_questions))
                 msg = await channel.send(content=f"Here is {member.mention}'s intro!", embed=embed)
                 app["introMessageId"] = str(msg.id)
                 app["introChannelId"] = str(channel_id)
                 app["introNeedsUpdate"] = False
-                _set(f"lr:app:{uid}", app)
+                await _aset(f"lr:app:{uid}", app)
                 return True
             return False
         channel = guild.get_channel(int(channel_id))
@@ -332,81 +387,99 @@ class ApplicationsCog(commands.Cog):
         except Exception:
             # message missing; create new one
             if member:
-                embed = self._build_intro_embed(answers)
+                embed = self._build_intro_embed(answers, await asyncio.to_thread(_form_questions))
                 msg = await channel.send(content=f"Here is {member.mention}'s intro!", embed=embed)
                 app["introMessageId"] = str(msg.id)
                 app["introChannelId"] = str(channel_id)
                 app["introNeedsUpdate"] = False
-                _set(f"lr:app:{uid}", app)
+                await _aset(f"lr:app:{uid}", app)
                 return True
             return False
-        embed = self._build_intro_embed(answers)
+        embed = self._build_intro_embed(answers, await asyncio.to_thread(_form_questions))
         content = f"Here is {member.mention}'s intro!" if member else (msg.content or "Intro")
         await msg.edit(content=content, embed=embed)
         app["introNeedsUpdate"] = False
-        _set(f"lr:app:{uid}", app)
+        await _aset(f"lr:app:{uid}", app)
         return True
+
+    async def _review_channel(self):
+        channel = self.bot.get_channel(self.review_channel_id) if self.review_channel_id else None
+        return channel if isinstance(channel, discord.TextChannel) else None
+
+    async def _post_review(self, uid: str, app: dict, marker):
+        channel = await self._review_channel()
+        if not channel:
+            return
+        questions = await asyncio.to_thread(_form_questions)
+        embed = self._review_embed(uid, app, questions)
+        stamp = app.get("editedAt") or app.get("submittedAt")
+        if not marker:
+            message = await channel.send(embed=embed, view=ReviewView(self))
+        elif isinstance(marker, dict) and marker.get("stamp") != stamp:
+            # edited while waiting: update the message so staff approve what will actually be posted
+            try:
+                message = await channel.fetch_message(int(marker["message"]))
+            except discord.NotFound:
+                message = await channel.send(embed=embed, view=ReviewView(self))
+            else:
+                await message.edit(embeds=[embed, *message.embeds[1:]])
+        else:
+            return
+        await _aset(self._pending_key(uid), {"message": str(message.id), "stamp": stamp})
+        answers = app.get("answers") or {}
+        if answers.get("timezone"):
+            try:
+                from utils.db_handlers.timezones_db import TimezonesDB
+                TimezonesDB().set_timezone(int(uid), answers["timezone"], source="application", overwrite=False)
+            except Exception as e:
+                logger.warning("could not save the timezone for %s: %s", uid, e)
+
+    async def _poll_applications(self):
+        ids = await asyncio.to_thread(store_cmd, "LRANGE", "lr:apps", 0, 499) or []
+        ids = list(dict.fromkeys(str(i) for i in ids if str(i).isdigit()))
+        apps = await asyncio.to_thread(_get_many, [f"lr:app:{i}" for i in ids])
+        markers = await asyncio.to_thread(_get_many, [self._pending_key(i) for i in ids])
+        for uid, app, marker in zip(ids, apps, markers):
+            try:
+                if not app:
+                    continue
+                if app.get("status") == "accepted" and app.get("introNeedsUpdate"):
+                    await self._update_intro_message(app, uid)
+                elif app.get("status") in {"submitted", "interview"}:
+                    await self._post_review(uid, app, marker)
+            except Exception as e:
+                logger.warning("application poll failed for %s: %s", uid, e)
+
+    async def _poll_forms(self):
+        """Ban appeals and moderator applications: post each new one for staff."""
+        channel = await self._review_channel()
+        if not channel:
+            return
+        for form_id, title in OTHER_FORMS.items():
+            ids = await asyncio.to_thread(store_cmd, "LRANGE", f"lr:forms:{form_id}", 0, 99) or []
+            ids = list(dict.fromkeys(str(i) for i in ids if str(i).isdigit()))
+            entries = await asyncio.to_thread(_get_many, [f"lr:form:{form_id}:{i}" for i in ids])
+            seen = await asyncio.to_thread(_get_many, [f"lr:formseen:{form_id}:{i}" for i in ids])
+            for uid, entry, stamp in zip(ids, entries, seen):
+                if not entry or entry.get("submittedAt") == stamp:
+                    continue
+                questions = await asyncio.to_thread(_form_questions, form_id)
+                embed = discord.Embed(title=title, color=discord.Color.orange())
+                embed.add_field(name="User", value=f"<@{uid}> ({str(entry.get('username', ''))[:80]})", inline=False)
+                if entry.get("submittedBy"):
+                    embed.add_field(name="Filled in by", value=f"<@{entry['submittedBy']}>", inline=False)
+                _fit(embed, [(_label(k, questions), v, False) for k, raw in (entry.get("answers") or {}).items()
+                             if (v := _filled(raw))])
+                await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+                await _aset(f"lr:formseen:{form_id}:{uid}", entry.get("submittedAt"))
 
     @tasks.loop(seconds=30)
     async def poll(self):
-        try:
-            ids = await asyncio.to_thread(store_cmd, "LRANGE", "lr:apps", 0, 50) or []
-        except Exception:
-            return
-        for uid in ids:
+        for step in (self._poll_applications, self._poll_forms):
             try:
-                if not uid or not str(uid).isdigit(): continue
-                app = await asyncio.to_thread(_get, f"lr:app:{uid}")
-                if not app: continue
-
-                # Accepted intro edits: update intro message, no staff notification.
-                if app.get("status") == "accepted" and app.get("introNeedsUpdate"):
-                    try:
-                        await self._update_intro_message(app, str(uid))
-                    except Exception as e:
-                        logger.warning("intro update failed for %s: %s", uid, e)
-                    continue
-
-                if app.get("status") != "submitted": continue
-                if not self.review_channel_id:
-                    continue
-                channel = self.bot.get_channel(self.review_channel_id)
-                if not isinstance(channel, discord.TextChannel):
-                    continue
-                marker = await asyncio.to_thread(_get, self._pending_key(str(uid)))
-                if marker: continue
-                answers = app.get("answers") or {}
-                embed = discord.Embed(title="New Den Application", color=discord.Color.blurple())
-                embed.add_field(name="User", value=f"<@{uid}> ({app.get('username','')})", inline=False)
-                embed.add_field(name="User ID", value=str(uid), inline=True)
-                embed.add_field(name="Preferred Name", value=(answers.get("preferredName") or "-")[:1024], inline=True)
-                embed.add_field(name="Pronouns", value=(answers.get("pronouns") or "-")[:1024], inline=True)
-                embed.add_field(name="Age", value=(answers.get("age") or "-")[:256], inline=True)
-                embed.add_field(name="Birthday", value=(answers.get("birthday") or "-")[:256], inline=True)
-                embed.add_field(name="Reddit", value=(answers.get("redditUsername") or "-")[:256], inline=True)
-                embed.add_field(name="Pronouns Page", value=(answers.get("pronounsPage") or "-")[:256], inline=True)
-                embed.add_field(name="About", value=(answers.get("about") or "-")[:1024], inline=False)
-                embed.add_field(name="Fursona Name", value=(answers.get("fursonaName") or "-")[:256], inline=True)
-                embed.add_field(name="Fursona Species", value=(answers.get("fursonaSpecies") or "-")[:256], inline=True)
-                embed.add_field(name="About Fursona", value=(answers.get("aboutFursona") or "-")[:1024], inline=False)
-                embed.add_field(name="Join Goals", value=(answers.get("joinGoals") or answers.get("goals") or "-")[:1024], inline=False)
-                src = answers.get("discoverySource") or answers.get("source")
-                if src:
-                    embed.add_field(name="Discovery Source", value=str(src)[:256], inline=False)
-                if answers.get("timezone"):
-                    embed.add_field(name="My Timezone", value=str(answers.get("timezone"))[:256], inline=False)
-                embed.set_footer(text="Accept/deny records review status, updates metadata, grants Denmate role on accept, and posts the intro.")
-                await channel.send(embed=embed, view=ReviewView(self))
-                _set(self._pending_key(str(uid)), "posted")
-                tz = answers.get("timezone")
-                if tz:
-                    try:
-                        from utils.db_handlers.timezones_db import TimezonesDB
-                        TimezonesDB().set_timezone(int(uid), tz, source="application", overwrite=False)
-                    except Exception:
-                        pass
+                await step()
             except Exception as e:
-                logger.warning("application poll failed for %s: %s", uid, e)
+                logger.warning("application poll failed: %s", e)
 
     @poll.before_loop
     async def before_poll(self):

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { verifyState, getLinkedSession, saveApplication, getApplication, clearReviewMarker } from "@/lib/linked-roles"
+import { verifyState, getLinkedSession, saveApplication, getApplication, clearReviewMarker, saveFormEntry } from "@/lib/linked-roles"
 
 function s(v: any, max: number) { return String(v ?? "").trim().slice(0, max) }
 
@@ -49,16 +49,20 @@ export async function POST(request: NextRequest) {
   const formId = String((raw as any).__formId || "den-application")
   const assistedTargetId = String((raw as any).__assistedTargetId || "").trim()
 
+  if (!["den-application", "ban-appeal", "moderator-application"].includes(formId)) {
+    return NextResponse.json({ error: "That form isn't accepting submissions" }, { status: 400 })
+  }
+
   // known fields (default form) + keep any extra dynamic fields
   const answers: Record<string, string> = {}
-  for (const [k, v] of Object.entries(raw)) {
-    if (k === "__formId") continue
+  for (const [k, v] of Object.entries(raw).slice(0, 40)) {
+    if (k.startsWith("__") || k.length > 60) continue
     if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
       answers[k] = s(v, 2000)
     }
   }
 
-  // Ban appeal / generic form submission
+  // Ban appeal / moderator application
   if (formId !== "den-application") {
     let targetDiscordId = String(state.uid)
     let targetUsername = String(state.u || "")
@@ -67,22 +71,15 @@ export async function POST(request: NextRequest) {
       if (!ok) return NextResponse.json({ error: "Assisted mode requires Admin+" }, { status: 403 })
       if (!/^\d{15,20}$/.test(assistedTargetId)) return NextResponse.json({ error: "Invalid target user ID" }, { status: 400 })
       targetDiscordId = assistedTargetId
-      targetUsername = String((raw as any).__assistedTargetName || assistedTargetId)
-    } else {
-      const session = await getLinkedSession(String(state.uid))
-      if (!session) return NextResponse.json({ error: "Session expired, reconnect Discord" }, { status: 401 })
-      targetDiscordId = targetDiscordId; targetUsername = targetUsername
+      targetUsername = s((raw as any).__assistedTargetName || assistedTargetId, 100)
+    } else if (!(await getLinkedSession(String(state.uid)))) {
+      return NextResponse.json({ error: "Session expired, reconnect Discord" }, { status: 401 })
     }
-    if (Object.entries(answers).length === 0) return NextResponse.json({ error: "Empty submission" }, { status: 400 })
-    // store separately
-    const { UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN, KV_REST_API_URL, KV_REST_API_TOKEN } = process.env as any
-    const url = UPSTASH_REDIS_REST_URL || KV_REST_API_URL
-    const token = UPSTASH_REDIS_REST_TOKEN || KV_REST_API_TOKEN
-    if (url && token) {
-      const payload = JSON.stringify({ discordId: targetDiscordId, username: targetUsername, formId, answers, submittedAt: new Date().toISOString(), status: "submitted", submittedBy: assistedTargetId ? String(state.uid) : undefined })
-      await fetch(url, { method:"POST", headers:{ Authorization:`Bearer ${token}`, "Content-Type":"application/json" }, body: JSON.stringify(["SET", `lr:form:${formId}:${targetDiscordId}`, payload]) })
-      await fetch(url, { method:"POST", headers:{ Authorization:`Bearer ${token}`, "Content-Type":"application/json" }, body: JSON.stringify(["LPUSH", `lr:forms:${formId}`, targetDiscordId]) })
-      await fetch(url, { method:"POST", headers:{ Authorization:`Bearer ${token}`, "Content-Type":"application/json" }, body: JSON.stringify(["LTRIM", `lr:forms:${formId}`, 0, 499]) })
+    if (!Object.values(answers).some(Boolean)) return NextResponse.json({ error: "Empty submission" }, { status: 400 })
+    try {
+      await saveFormEntry(formId, targetDiscordId, { discordId: targetDiscordId, username: targetUsername, formId, answers, submittedAt: new Date().toISOString(), status: "submitted", submittedBy: assistedTargetId ? String(state.uid) : undefined })
+    } catch {
+      return NextResponse.json({ error: "Couldn't save your submission. Please try again." }, { status: 502 })
     }
     return NextResponse.json({ ok: true })
   }
@@ -100,6 +97,7 @@ export async function POST(request: NextRequest) {
       if (!answers[k]) return NextResponse.json({ error: `Missing required field: ${k}` }, { status: 400 })
     }
     if (answers.age && !/^\d{1,3}$/.test(answers.age)) return NextResponse.json({ error: "Age must be a number" }, { status: 400 })
+    if (answers.age && Number(answers.age) < 13) return NextResponse.json({ error: "You need to be at least 13 to use Discord and join The Den" }, { status: 400 })
     if (answers.redditUsername && !answers.redditUsername.includes("u/")) return NextResponse.json({ error: "Reddit username must include u/" }, { status: 400 })
     if (answers.pronounsPage && !answers.pronounsPage.includes("https://")) return NextResponse.json({ error: "Pronouns page must be a https:// link" }, { status: 400 })
     if (answers.birthday && !/^\d{2}\/\d{2}\/\d{4}$/.test(answers.birthday)) return NextResponse.json({ error: "Birthday must be DD/MM/YYYY" }, { status: 400 })
@@ -113,11 +111,8 @@ export async function POST(request: NextRequest) {
     if (!/^\d{15,20}$/.test(assistedTargetId)) return NextResponse.json({ error: "Invalid target user ID" }, { status: 400 })
     targetDiscordId = assistedTargetId
     targetUsername = String((raw as any).__assistedTargetName || assistedTargetId)
-  } else {
-    const session = await getLinkedSession(String(state.uid))
-    if (!session) return NextResponse.json({ error: "Session expired, reconnect Discord" }, { status: 401 })
-    targetDiscordId = targetDiscordId
-    targetUsername = targetUsername
+  } else if (!(await getLinkedSession(String(state.uid)))) {
+    return NextResponse.json({ error: "Session expired, reconnect Discord" }, { status: 401 })
   }
   const existing = await getApplication(targetDiscordId)
 
@@ -156,15 +151,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true, edited: true })
   }
 
-  const wasPending = existing?.status === "submitted"
+  const wasPending = existing?.status === "submitted" || existing?.status === "interview"
   const app = {
     ...(existing || {}),
     discordId: targetDiscordId,
     username: targetUsername,
     answers,
-    submittedAt: existing?.submittedAt || new Date().toISOString(),
-    editedAt: existing ? new Date().toISOString() : undefined,
-    status: "submitted" as const,
+    submittedAt: wasPending && existing?.submittedAt ? existing.submittedAt : new Date().toISOString(),
+    editedAt: wasPending ? new Date().toISOString() : undefined,
+    status: existing?.status === "interview" ? ("interview" as const) : ("submitted" as const),
   }
   await saveApplication(app)
   // Don't notify staff again for edits to a pending application.
