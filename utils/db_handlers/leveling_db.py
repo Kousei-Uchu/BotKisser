@@ -58,3 +58,10 @@ class LevelingDB:
             (str(guild_id), limit)
         )
         return [{"user_id": r["user_id"], "level": r["level"], "xp": r["xp"]} for r in rows]
+
+    async def get_full_leaderboard(self, guild_id):
+        rows = self.sql.fetchall(
+            "SELECT user_id, level, xp FROM leveling WHERE guild_id=? ORDER BY level DESC, xp DESC",
+            (str(guild_id),)
+        )
+        return [{"user_id": r["user_id"], "level": r["level"], "xp": r["xp"]} for r in rows]

@@ -3,7 +3,9 @@ from discord.ext import commands
 from discord import app_commands, Embed
 from utils.db_handlers.leveling_db import LevelingDB
 from utils.config_manager import ConfigManager
+import json
 import random
+import time
 
 class Leveling(commands.Cog):
     admin_grp = app_commands.Group(name="level-admin", description="Manage member levels and XP", guild_only=True, default_permissions=discord.Permissions(manage_guild=True))
@@ -112,33 +114,55 @@ class Leveling(commands.Cog):
 
         await interaction.response.send_message(embed=embed)
 
+    async def _sync_leaderboard(self, guild: discord.Guild):
+        """Push full leaderboard to Upstash so the website can display it."""
+        try:
+            from utils.arcade.store import cmd
+            rows = await self.db.get_full_leaderboard(guild.id)
+            out = []
+            for i, row in enumerate(rows, 1):
+                uid = str(row["user_id"])
+                member = guild.get_member(int(uid))
+                name = member.display_name if member else uid
+                avatar = str(member.display_avatar.replace(size=128).url) if member else ""
+                out.append({"rank": i, "userId": uid, "name": name, "avatar": avatar,
+                            "level": int(row["level"]), "xp": int(row["xp"])})
+            payload = {"guildId": str(guild.id), "guildName": guild.name,
+                       "updatedAt": int(time.time()), "rows": out}
+            data = json.dumps(payload)
+            cmd("SET", f"site:leaderboard:{guild.id}", data)
+            cmd("SET", "site:leaderboard", data)
+        except Exception:
+            pass  # leaderboard page will show last synced snapshot
+
     @app_commands.command(name="leaderboard", description="Check the server's leaderboard.")
     async def leaderboard(self, interaction: discord.Interaction):
-
+        await interaction.response.defer()
         top = await self.db.get_leaderboard(interaction.guild.id, limit=10)
         if not top:
-            return await interaction.response.send_message("No data found.", ephemeral=True)
+            return await interaction.followup.send("No data found.", ephemeral=True)
 
         embed = Embed(title=f"{interaction.guild.name} Leaderboard", color=discord.Color.gold())
+        lines = []
         position = 1
-
         for row in top:
-            member = interaction.guild.get_member(int(row['user_id']))
-
-            if not member:
-                continue
-
-            name = member.display_name
-
-            embed.add_field(
-                name=f"{position}. {name}",
-                value=f"Level {row['level']} ({row['xp']} XP)",
-                inline=False
-            )
-
+            uid = str(row['user_id'])
+            member = interaction.guild.get_member(int(uid))
+            name = member.display_name if member else f"<@{uid}>"
+            lines.append(f"**{position}.** {name} — Level {row['level']} ({row['xp']} XP)")
             position += 1
+        embed.description = "\n".join(lines) if lines else "No data found."
+        embed.set_footer(text="Full leaderboard on theden.rens.place")
 
-        await interaction.response.send_message(embed=embed)
+        view = discord.ui.View()
+        view.add_item(discord.ui.Button(label="Full leaderboard", url="https://theden.rens.place/leaderboard"))
+        await interaction.followup.send(embed=embed, view=view)
+
+        # sync full leaderboard for the website (best effort)
+        try:
+            await self._sync_leaderboard(interaction.guild)
+        except Exception:
+            pass
 
     # -------------------------
     # Admin Commands
