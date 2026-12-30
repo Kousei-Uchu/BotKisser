@@ -22,6 +22,7 @@ KEY_PAUSE = "music:pause"      # "1" while paused
 KEY_SKIP = "music:skip"        # set to ask the bot to skip
 KEY_ERROR = "music:error"      # last playback problem, shown in the panel for a short while
 KEY_HISTORY = "music:history"
+WAKE = "music:wake"            # published when there is something for the bot to do
 KEY_BACK = "music:back"        # finished tracks, newest first, for the previous button
 RESTART_AFTER = 3  # seconds into a track after which "previous" restarts it
 REPEAT_MODES = ("off", "all", "one")
@@ -104,7 +105,7 @@ def elapsed(now) -> float:
 
 
 def _requeued(item):
-    return {k: v for k, v in item.items() if k not in ("started_at", "paused_at", "webpage_url")}
+    return {k: v for k, v in item.items() if k not in ("started_at", "paused_at", "webpage_url", "audio", "audio_base")}
 
 
 def pop_previous():
@@ -331,29 +332,40 @@ def set_shuffle(on: bool):
             push_items(items)
 
 
+def search_songs(query: str) -> list:
+    """Apple's public song search: no key or token, and quick."""
+    params = urllib.parse.urlencode({"term": query, "entity": "song", "limit": 8, "country": "AU"})
+    req = urllib.request.Request("https://itunes.apple.com/search?" + params, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=6) as r:
+        found = json.load(r).get("results", [])
+    return [{"title": t.get("trackName", ""), "artist": t.get("artistName", ""), "album": t.get("collectionName", ""),
+             "duration": int(t.get("trackTimeMillis", 0) / 1000), "thumb": t.get("artworkUrl100", "")}
+            for t in found if t.get("trackName")]
+
+
 def add_result(item: dict, uid: str):
-    """Queue a search result. It comes back from the browser, so only Spotify tracks are accepted."""
-    sp = parse_spotify_url(str(item.get("source_url") or ""))
-    if not sp or sp["type"] != "track":
+    """Queue a search result. It comes back from the browser, so the address to play is built here."""
+    text = {k: str(item.get(k) or "")[:200] for k in ("title", "artist", "album", "thumb")}
+    if not text["title"].strip():
         raise ValueError("That search result can't be added.")
     if queue_length() >= QUEUE_LIMIT:
         raise ValueError("The queue is full.")
-    text = {k: str(item.get(k) or "")[:500] for k in ("title", "artist", "thumb", "isrc", "spotify_id", "album")}
     duration = item.get("duration")
     duration = int(duration) if isinstance(duration, (int, float)) and 0 < duration < 86400 else 0
-    items = [normalize_item(sp["url"], requested_by=uid, duration=duration, **text)]
+    query = f"ytsearch1:{text['artist']} - {text['title']} audio"
+    items = [normalize_item(query, requested_by=uid, duration=duration, **text)]
     _enqueue(items)
     return items
 
 
 def handle(action: str, body: dict, uid: str = ""):
     if action == "search":
-        q = str(body.get("q") or body.get("query") or "").strip()[:100]
-        if len(q) < 2:
-            return {"ok": True, "results": []}
-        from utils.music.spotify import search_spotify_tracks
-        results = search_spotify_tracks(q, limit=8)
-        return {"ok": True, "results": results}
+        q = str(body.get("q") or "").strip()[:100]
+        try:
+            return {"ok": True, "results": search_songs(q) if len(q) > 1 else []}
+        except Exception as e:
+            print("Song search failed:", repr(e))
+            return {"ok": False, "error": "Search isn't answering. Paste a link instead."}
     if action == "add":
         try:
             if isinstance(body.get("item"), dict):
@@ -391,4 +403,6 @@ def handle(action: str, body: dict, uid: str = ""):
         set_state(repeat=mode)
     elif action != "state":
         return {"ok": False, "error": "Unknown action"}
+    if action not in ("state", "art", "levels"):
+        cmd("PUBLISH", WAKE, "1")
     return public_state()

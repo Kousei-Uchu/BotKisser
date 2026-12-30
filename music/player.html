@@ -76,6 +76,7 @@ li span{font-weight:700}li small{color:#7a5a4c}
 li button{background:none;color:var(--ink);padding:6px 9px}
 li.empty{justify-content:center;background:none;color:var(--muted)}
 @media(prefers-reduced-motion:reduce){.disc,.plus,#skip i{animation:none!important}.morph i,#arm,.plus i{transition:none}}
+#hear{display:flex;gap:10px;align-items:center;justify-content:center;margin:6px 0}#hear[hidden]{display:none}#volume{width:110px;accent-color:var(--teal)}
 </style>
 </head>
 <body>
@@ -94,6 +95,11 @@ li.empty{justify-content:center;background:none;color:var(--muted)}
       <div class="sub" id="meta">Pick a song to get started.</div>
       <div class="bar"><i id="fill"></i></div>
       <div class="times"><span id="at">0:00</span><span id="len">0:00</span></div>
+      <div id="hear" hidden>
+        <button id="listen" class="gold" type="button">Listen on this device</button>
+        <input id="volume" type="range" min="0" max="1" step="0.05" aria-label="Volume">
+        <audio id="audio" preload="auto"></audio>
+      </div>
       <div class="controls">
         <button class="small" id="shuffle" aria-label="Shuffle" title="Shuffle off"><svg viewBox="0 0 24 24"><path d="M16 3h5v5l-1.8-1.8-3.9 3.9-1.4-1.4 3.9-3.9L16 3zM3 7h4l9 10h3v-2l4 3-4 3v-2h-4L6 9H3V7zm11.9 1.1 1.4-1.4L18 8.4 19.8 6.6 21 8v5h-5l1.8-1.8-2.9-3.1zM3 17h3l2.1-2.3 1.3 1.5L7 19H3v-2z"/></svg></button>
         <button class="round" id="prev" aria-label="Previous" title="Previous"><svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor;display:block;margin:auto"><path d="M6 5h2v14H6zm3 7 9 7V5z"/></svg></button>
@@ -103,7 +109,7 @@ li.empty{justify-content:center;background:none;color:var(--muted)}
       </div>
     </div></section>
     <section>
-      <form id="add"><input id="url" maxlength="500" aria-label="Song name or link" placeholder="Search Spotify or paste a link" autocomplete="off"><button class="gold" id="addbtn"><span class="plus"><i></i><i></i></span> Add</button></form>
+      <form id="add"><input id="url" maxlength="500" aria-label="Song name or link" placeholder="Search songs or paste a link" autocomplete="off"><button class="gold" id="addbtn"><span class="plus"><i></i><i></i></span> Add</button></form>
       <ul id="results" hidden></ul>
       <div id="msg" role="status"></div>
       <div class="head"><h2>Up next</h2><button id="clear">Clear queue</button></div>
@@ -124,13 +130,48 @@ const say = (text, bad) => { $("msg").textContent = text || ""; $("msg").classNa
 function showLogin(){ expired = true; $("player").hidden = true; $("login").hidden = $("expired").hidden = false; }
 
 async function api(action, body = {}) {
+  const sent = Date.now() / 1000;
   const r = await fetch("/api/music/" + action, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...body, session, token})});
   const d = await r.json().catch(() => ({}));
   if (r.status === 401) showLogin();
   if (!r.ok || d.ok === false) throw new Error(d.error || "That didn't work. Try again.");
+  if (d.server_time) {  // trust the quickest replies most: they pin down the server's clock best
+    const got = Date.now() / 1000;
+    clocks = [...clocks.slice(-9), {rtt: got - sent, skew: d.server_time - (sent + got) / 2}];
+    skew = clocks.reduce((a, b) => b.rtt < a.rtt ? b : a).skew;
+  }
   return d;
 }
-function take(d){ st = d; if (d.server_time) skew = d.server_time - Date.now()/1000; render(); }
+// every listener follows the same clock: seek when far out, nudge the speed when slightly out
+let clocks = [], listening = false, chased = 0;
+function sync() {
+  const n = st.now, a = $("audio");
+  $("hear").hidden = !(n && n.audio);
+  if (!n || !n.audio || !listening) { a.pause(); return; }
+  if (a.dataset.name !== n.audio) {
+    a.dataset.name = n.audio;
+    a.src = location.hostname.endsWith("discordsays.com") ? "/audio/" + n.audio : n.audio_base + "/" + n.audio;
+  }
+  const at = (st.state.paused && n.paused_at ? n.paused_at : Date.now() / 1000 + skew) - n.started_at;
+  if (n.duration && at >= n.duration - .3 && !st.state.paused && !busy && Date.now() - chased > 1000) { chased = Date.now(); refresh(); }
+  if (!a.readyState || a.seeking) return;
+  if (st.state.paused || at < 0) {
+    a.pause();
+    if (Math.abs(a.currentTime - Math.max(0, at)) > .3) a.currentTime = Math.max(0, at);
+    return;
+  }
+  if (at >= a.duration) return;
+  const drift = a.currentTime - at;
+  if (a.paused) { a.currentTime = at; a.play().catch(() => hearing(false)); }
+  else if (Math.abs(drift) > .4) a.currentTime = at;
+  else a.playbackRate = Math.abs(drift) < .05 ? 1 : drift > 0 ? .97 : 1.03;
+}
+function hearing(on) {
+  listening = on;
+  $("listen").textContent = on ? "Mute on this device" : "Listen on this device";
+  sync();
+}
+function take(d){ st = d; render(); sync(); }
 async function refresh(){
   const mine = ++seq;
   try { const d = await api("state"); if (mine === seq) { take(d); if (d.error) say(d.error, true); } }
@@ -141,7 +182,8 @@ async function act(action, body) {
   busy = true; ++seq; render();
   try { const d = await api(action, body); take(d.state && d.added ? d.state : d); if (d.added) say(d.added > 1 ? `Added ${d.added} songs.` : `Added ${d.title}.`); else say(""); return true; }
   catch (e) { say(e.message, true); return false; }
-  finally { busy = false; render(); }
+  finally {
+    setTimeout(() => { if (!busy) refresh(); }, 1200); busy = false; render(); }
 }
 
 let artFor = null, levelsFor = null, levels = null, tries = 0, shownQueue = "";
@@ -258,6 +300,14 @@ function tick() {
   $("fill").style.width = total ? at / total * 100 + "%" : "0";
 }
 
+$("listen").onclick = () => {
+  hearing(!listening);
+  if (listening) $("audio").play().catch(() => {});  // browsers only allow sound that starts from a tap
+};
+$("volume").value = store.get("music_volume") || 1;
+$("audio").volume = +$("volume").value;
+$("volume").oninput = e => { $("audio").volume = +e.target.value; store.set("music_volume", e.target.value); };
+setInterval(sync, 500);
 $("art").onerror = () => showArt("");
 $("toggle").onclick = () => act(st.state.paused ? "resume" : "pause");
 $("prev").onclick = () => act("prev");
@@ -297,8 +347,9 @@ $("url").addEventListener("input", () => {
         return li;
       }));
       $("results").hidden = items.length === 0;
-    } catch { if (mine === searchSeq) hideResults(); }
-  }, 280);
+      say(items.length ? "" : "No songs found.");
+    } catch (e) { if (mine === searchSeq) { hideResults(); say(e.message, true); } }
+  }, 450);
 });
 $("url").addEventListener("keydown", (e) => { if (e.key === "Escape") hideResults(); });
 document.addEventListener("click", (e) => { if (!e.target.closest("#add") && !e.target.closest("#results")) hideResults(); });

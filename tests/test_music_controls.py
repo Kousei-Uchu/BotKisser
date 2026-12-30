@@ -99,13 +99,13 @@ def test_previous_after_the_queue_ends():
     assert titles() == ["0"]
 
 
-@pytest.mark.parametrize("url", ["HTTP://192.168.0.1/x", "file:///etc/passwd", "ytsearch1:anything"])
-def test_search_results_must_be_spotify_tracks(url):
-    assert not music.handle("add", {"item": {"source_url": url}})["ok"]
+def test_a_search_result_never_chooses_the_address():
+    item = {"title": "x", "artist": "y", "source_url": "file:///etc/passwd", "duration": "junk"}
+    assert music.handle("add", {"item": item})["ok"]
+    queued = music.get_queue()[0]
+    assert queued["source_url"] == "ytsearch1:y - x audio" and queued["duration"] == 0
+
+
+def test_an_empty_search_result_is_refused():
+    assert not music.handle("add", {"item": {"title": " "}})["ok"]
     assert titles() == []
-
-
-def test_adding_a_search_result():
-    url = "https://open.spotify.com/track/abc123"
-    assert music.handle("add", {"item": {"source_url": url, "title": "x", "duration": "junk"}})["ok"]
-    assert music.get_queue()[0]["duration"] == 0

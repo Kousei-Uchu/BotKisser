@@ -7,9 +7,11 @@ import re
 import secrets
 import shlex
 import shutil
+import threading
 import subprocess
 import sys
 import time
+from pathlib import Path
 from typing import Optional
 
 import discord
@@ -18,8 +20,8 @@ from discord.ext import commands, tasks
 
 from utils.arcade import music
 from utils.arcade.music import parse_spotify_url
-from utils.arcade.store import cmd
-from utils.music import levels
+from utils.arcade.store import cmd, listen
+from utils.music import levels, stream
 from utils.music.match import MatchTarget, SearchCandidate, pick_audio_source
 
 log = logging.getLogger(__name__)
@@ -35,9 +37,15 @@ def _ytdlp_base() -> list[str]:
     return [found] if found else [sys.executable, "-m", "yt_dlp"]
 
 
-def ytdlp_stream_url(query: str) -> Optional[dict]:
-    """Resolve a URL or ytsearch query to a direct audio stream plus metadata."""
-    cmdline = _ytdlp_base() + ["-f", "bestaudio/best", "-J", "--no-playlist", "--quiet", "--no-warnings", "--", query]
+def ytdlp_stream_url(query: str, download: bool = False) -> Optional[dict]:
+    """Resolve a URL or ytsearch query to a direct audio stream plus metadata, optionally saving the audio."""
+    extra = []
+    if download:  # m4a plays in every browser
+        stream.CACHE.mkdir(parents=True, exist_ok=True)
+        extra = ["--no-simulate", "--match-filter", "!is_live",
+                 "-o", str(stream.CACHE / f"{secrets.token_urlsafe(24)}.%(ext)s")]
+    cmdline = _ytdlp_base() + ["-f", "bestaudio[ext=m4a]/bestaudio/best" if download else "bestaudio/best", "-J",
+                               "--no-playlist", "--quiet", "--no-warnings", *extra, "--", query]
     r = subprocess.run(cmdline, capture_output=True, text=True, timeout=90)
     if r.returncode != 0:
         log.warning("yt-dlp failed for %s: %s", query, r.stderr.strip()[-400:])
@@ -45,10 +53,12 @@ def ytdlp_stream_url(query: str) -> Optional[dict]:
     info = json.loads(r.stdout)
     if info.get("entries") is not None:  # searches come back as a list
         info = next((e for e in info["entries"] if e), None)
-    if not info or not info.get("url"):
+    saved = (info or {}).get("requested_downloads") or [{}]
+    if not info or not (saved[0].get("filepath") if download else info.get("url")):
         return None
     return {
-        "stream_url": info["url"],
+        "file": saved[0].get("filepath"),
+        "stream_url": info.get("url"),
         "headers": info.get("http_headers") or {},
         "title": info.get("title") or query,
         "artist": info.get("artist") or info.get("uploader") or "",
@@ -195,12 +205,70 @@ class MusicCog(commands.Cog):
         self._current: Optional[dict] = None  # the track handed to Discord, until it has been filed away
         self._how = "end"         # why it stopped: "end", "skip" or "back"
         self._ended_at = 0.0
+        self._prepared: dict[str, asyncio.Task] = {}  # songs being fetched ahead of time
+        self._end_timer = None
+        self._closing = threading.Event()
+        self._server = None
         self._last_error_log = 0.0
         self._tasks: set[asyncio.Task] = set()
         self.player_loop.start()
 
-    def cog_unload(self):
+    async def cog_load(self):
+        loop = asyncio.get_running_loop()
+        wake = lambda: loop.call_soon_threadsafe(self._kick)
+        threading.Thread(target=listen, args=(music.WAKE, wake, self._closing), daemon=True).start()
+        if stream.enabled():
+            self._server = await stream.serve()
+
+    async def cog_unload(self):
         self.player_loop.cancel()
+        self._closing.set()
+        if self._end_timer:
+            self._end_timer.cancel()
+        if self._server:
+            await self._server.cleanup()
+
+    async def _resolve(self, item: dict) -> Optional[dict]:
+        url = str(item.get("source_url") or "")
+        if url.startswith("http") and not music.allowed_url(url):
+            return None
+        try:
+            query = await asyncio.to_thread(resolve_to_youtube_source, item)
+            return await asyncio.to_thread(ytdlp_stream_url, query, stream.enabled())
+        except Exception as e:
+            log.warning("could not resolve %s: %r", url, e)
+            return None
+
+    async def _prefetch(self):
+        """Start fetching the next song now, so it is ready when this one ends."""
+        head = (await asyncio.to_thread(music.get_queue))[:1]
+        for item in head:
+            sp = parse_spotify_url(str(item.get("source_url") or ""))
+            if item["id"] not in self._prepared and not (sp and sp["type"] != "track"):
+                self._prepared = {item["id"]: asyncio.create_task(self._resolve(item))}
+
+    async def _activity_tick(self) -> bool:
+        """The bot is the clock for listeners' devices. True while the current song is still going."""
+        skip, paused, raw = await asyncio.to_thread(cmd, "MGET", music.KEY_SKIP, music.KEY_PAUSE, music.KEY_NOW)
+        now = json.loads(raw) if raw else None
+        if now and now.get("id") == self._current["id"]:
+            self._current = now
+        if self._end_timer:
+            self._end_timer.cancel()
+        if skip:
+            await asyncio.to_thread(cmd, "DEL", music.KEY_SKIP)
+            self._how = "back" if skip == "back" else "skip"
+        else:
+            left = (self._current.get("duration") or 600) - music.elapsed(self._current)
+            if paused == "1" or left > 0:
+                if paused != "1":
+                    self._end_timer = asyncio.get_running_loop().call_later(left + 0.05, self._kick)
+                await self._prefetch()
+                return True
+            self._how = "end"
+        self._ended_at = time.time()
+        self._next_idle_check = 0.0
+        return False
 
     def _playing(self) -> bool:
         return bool(self._vc and self._vc.is_connected() and (self._vc.is_playing() or self._vc.is_paused()))
@@ -231,6 +299,8 @@ class MusicCog(commands.Cog):
         await self.bot.wait_until_ready()
 
     async def _tick(self):
+        if self._current and self._current.get("audio") and await self._activity_tick():
+            return
         if self._playing():
             skip, paused = await asyncio.to_thread(cmd, "MGET", music.KEY_SKIP, music.KEY_PAUSE)
             if skip:
@@ -238,10 +308,12 @@ class MusicCog(commands.Cog):
                 self._how = "back" if skip == "back" else "skip"
                 self._vc.stop()
                 self._next_idle_check = 0.0
+                return
             elif paused == "1" and self._vc.is_playing():
                 self._vc.pause()
             elif paused != "1" and self._vc.is_paused():
                 self._vc.resume()
+            await self._prefetch()
             return
 
         if self._current:
@@ -258,33 +330,39 @@ class MusicCog(commands.Cog):
                 self._showing_now = False
             return
 
+        vc = None
+        if not stream.enabled():
+            vc = await self._voice_for_queue()
+            if not vc or vc.is_playing() or vc.is_paused():
+                return
+
+        item = await asyncio.to_thread(music.pop_next)
+        if item:
+            await self._play(vc, item)
+
+    async def _voice_for_queue(self) -> Optional[discord.VoiceClient]:
         # Work out where to play before taking anything off the queue, so a failure loses nothing
         stops = self._stop_count
         st = await asyncio.to_thread(music.get_state)
         guild = self.bot.get_guild(int(st["guild_id"])) if st.get("guild_id") else None
         channel = guild.get_channel(int(st["voice_channel_id"])) if guild and st.get("voice_channel_id") else None
         if not isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
-            return
+            return None
         vc = await self._ensure_voice(guild, channel)
         if not vc:
             await asyncio.to_thread(music.set_error, "Couldn't join the voice channel. The queue is kept.")
-            return
+            return None
         if stops != self._stop_count:  # /music_leave ran while we were connecting
             await vc.disconnect(force=True)
             self._vc = None
-            return
-        if vc.is_playing() or vc.is_paused():
-            return
-
-        item = await asyncio.to_thread(music.pop_next)
-        if item:
-            await self._play(vc, item)
+            return None
+        return vc
 
     async def _file_away(self, item: dict):
         if self._how != "end" or not stopped_early(item, self._ended_at):
             await asyncio.to_thread(music.finish, {k: v for k, v in item.items() if k != "retried"}, self._how)
         elif not item.get("retried"):  # one more go with a fresh link
-            again = {k: v for k, v in item.items() if k not in ("started_at", "paused_at", "webpage_url")}
+            again = {k: v for k, v in item.items() if k not in ("started_at", "paused_at", "webpage_url", "audio", "audio_base")}
             await asyncio.to_thread(music.push_front, [dict(again, retried=True)])
         else:  # leave it out, or repeat would try it forever
             await asyncio.to_thread(music.set_error, f"Couldn't play “{item.get('title')}”, so it was skipped.")
@@ -308,13 +386,8 @@ class MusicCog(commands.Cog):
             item = items[0]
 
         url = str(item.get("source_url") or "")
-        resolved = None
-        if not url.startswith("http") or music.allowed_url(url):
-            try:
-                query = await asyncio.to_thread(resolve_to_youtube_source, item)
-                resolved = await asyncio.to_thread(ytdlp_stream_url, query)
-            except Exception as e:
-                log.warning("could not resolve %s: %r", url, e)
+        ready = self._prepared.pop(item.get("id"), None)
+        resolved = await ready if ready else await self._resolve(item)
         if not resolved:
             await asyncio.to_thread(music.set_error, f"Couldn't play “{item.get('title') or url}”, so it was skipped.")
             self._next_idle_check = 0.0
@@ -322,7 +395,7 @@ class MusicCog(commands.Cog):
 
         # Finding the audio takes a while: respect a leave or skip made in the meantime
         skipped = await asyncio.to_thread(cmd, "GET", music.KEY_SKIP)
-        if stops != self._stop_count or not vc.is_connected():
+        if stops != self._stop_count or (vc and not vc.is_connected()):
             return
         if skipped:
             await asyncio.to_thread(cmd, "DEL", music.KEY_SKIP)
@@ -334,6 +407,10 @@ class MusicCog(commands.Cog):
         now.update({k: resolved.get(k) or item.get(k) for k in ("title", "artist", "thumb", "duration")})
         now["webpage_url"] = resolved["webpage_url"]
         now["started_at"] = time.time()
+
+        if not vc:
+            await self._play_in_activity(now, resolved["file"])
+            return
 
         _load_opus()
         source = discord.FFmpegPCMAudio(
@@ -361,6 +438,20 @@ class MusicCog(commands.Cog):
         await asyncio.to_thread(music.add_history, now)
         if 0 < (now.get("duration") or 0) <= levels.MAX_SECONDS:
             self._measuring = asyncio.create_task(self._measure(now["id"], resolved["stream_url"], resolved["headers"]))
+
+    async def _play_in_activity(self, now: dict, path: str):
+        now.update(audio=Path(path).name, audio_base=stream.base_url(), started_at=time.time() + stream.LEAD)
+        if await asyncio.to_thread(cmd, "GET", music.KEY_PAUSE) == "1":
+            now["paused_at"] = now["started_at"]
+        await asyncio.to_thread(music.set_now, now)
+        self._current = now
+        self._showing_now = True
+        log.info("playing: %s", now.get("title"))
+        await asyncio.to_thread(music.add_history, now)
+        await asyncio.to_thread(stream.prune)
+        if 0 < (now.get("duration") or 0) <= levels.MAX_SECONDS:
+            self._measuring = asyncio.create_task(self._measure(now["id"], path, {}))
+        self._kick()  # sets the end-of-song timer and fetches the next one
 
     async def _measure(self, item_id: str, url: str, headers: dict):
         try:
@@ -391,6 +482,8 @@ class MusicCog(commands.Cog):
 
     async def _claim_channel(self, interaction: discord.Interaction) -> Optional[str]:
         """Point playback at the caller's voice channel. Returns why it couldn't, or None."""
+        if stream.enabled():
+            return None  # listeners play it themselves, in the Activity
         voice = getattr(interaction.user, "voice", None)
         vc = interaction.guild.voice_client
         connected = bool(vc and vc.is_connected())
@@ -469,8 +562,8 @@ class MusicCog(commands.Cog):
             await vc.disconnect(force=True)
         self._vc = None
         await asyncio.to_thread(music.set_now, None)
-        await asyncio.to_thread(music.set_paused, False)
-        await self._say(interaction, "Left the voice channel. The queue is kept.")
+        await asyncio.to_thread(music.set_paused, stream.enabled())  # paused, or the Activity would carry on
+        await self._say(interaction, "Stopped. The queue is kept.")
 
     @app_commands.command(name="music_play", description="Add a song or playlist to the music queue")
     @app_commands.describe(query="Song name, or a YouTube, Spotify, SoundCloud or Bandcamp link")
@@ -497,6 +590,13 @@ class MusicCog(commands.Cog):
         if refusal:
             return await interaction.response.send_message(refusal, ephemeral=True)
         await interaction.response.defer(ephemeral=True)
+        if stream.enabled():
+            if action == "skip":
+                await asyncio.to_thread(music.request_skip)
+            else:
+                await asyncio.to_thread(music.set_paused, action == "pause")
+            self._kick()
+            return await self._say(interaction, {"skip": "Skipped.", "pause": "Paused.", "resume": "Resumed."}[action])
         vc = interaction.guild.voice_client
         if not vc or not (vc.is_playing() or vc.is_paused()):
             return await self._say(interaction, "Nothing is playing.")

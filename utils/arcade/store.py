@@ -28,6 +28,23 @@ def cmd(*args):
             st["n"] += 1
             st["db"] += (time.perf_counter() - t) * 1000
 
+def listen(channel, callback, stopped):
+    """Call callback for every message published on channel, until stopped is set. Blocks: run in a thread."""
+    while not stopped.is_set():
+        try:
+            req = urllib.request.Request(f'{os.environ["UPSTASH_REDIS_REST_URL"].rstrip("/")}/subscribe/{channel}',
+                                         headers={"Authorization": f'Bearer {os.environ["UPSTASH_REDIS_REST_TOKEN"]}',
+                                                  "Accept": "text/event-stream"})
+            with urllib.request.urlopen(req, timeout=300) as r:
+                for line in r:
+                    if stopped.is_set():
+                        return
+                    if line.startswith(b"data: message"):
+                        callback()
+        except Exception:  # quiet or dropped: polling still works while this reconnects
+            stopped.wait(2)
+
+
 def load(name):
     if name in cache:
         return cache[name]
