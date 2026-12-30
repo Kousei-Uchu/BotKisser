@@ -19,6 +19,7 @@ KEY_PAUSE = "music:pause"      # "1" while paused
 KEY_SKIP = "music:skip"        # set to ask the bot to skip
 KEY_ERROR = "music:error"      # last playback problem, shown in the panel for a short while
 KEY_HISTORY = "music:history"
+KEY_PREV = "music:prev"
 QUEUE_LIMIT = 200
 
 SPOTIFY_RE = re.compile(r"https?://open\.spotify\.com/(?:intl-[a-z]+/)?(track|album|playlist|artist)/([A-Za-z0-9]+)")
@@ -53,7 +54,10 @@ def allowed_url(url: str) -> bool:
 
 
 def get_state():
-    return _jget(KEY_STATE, {}) or {}
+    st = _jget(KEY_STATE, {}) or {}
+    st.setdefault("repeat", "off")
+    st.setdefault("shuffle", False)
+    return st
 
 
 def set_state(**patch):
@@ -172,8 +176,10 @@ def public_state():
         now = json.loads(now) if now else None
     except ValueError:
         now = None
-    return {"ok": True, "now": now, "queue": get_queue(), "state": {"paused": paused == "1"}, "error": error or "",
-            "server_time": time.time()}
+    st = get_state()
+    return {"ok": True, "now": now, "queue": get_queue(),
+            "state": {"paused": paused == "1", "repeat": st.get("repeat", "off"), "shuffle": bool(st.get("shuffle"))},
+            "error": error or "", "server_time": time.time()}
 
 
 def fetch_spotify_oembed(spotify_url: str) -> dict:
@@ -249,10 +255,70 @@ def cover_art(url: str) -> str:
     return f"data:{kind};base64," + base64.b64encode(data).decode()
 
 
+def queue_shuffle():
+    items = get_queue()
+    if len(items) < 2:
+        return items
+    import random
+    random.shuffle(items)
+    queue_clear()
+    push_items(items)
+    return items
+
+
+def request_prev():
+    # Ask bot to go to previous track
+    cmd("SET", "music:prev", "1", "EX", 30)
+
+
 def handle(action: str, body: dict, uid: str = ""):
+    if action == "search":
+        q = str(body.get("q") or body.get("query") or "").strip()[:100]
+        if len(q) < 2:
+            return {"ok": True, "results": []}
+        try:
+            from utils.music.spotify import search_spotify_tracks
+            results = search_spotify_tracks(q, limit=8)
+        except Exception:
+            results = []
+        out = []
+        for t in results:
+            out.append({
+                "source_url": t.get("source_url"),
+                "title": t.get("title"),
+                "artist": t.get("artist"),
+                "thumb": t.get("thumb"),
+                "duration": t.get("duration") or 0,
+                "isrc": t.get("isrc") or "",
+                "spotify_id": t.get("spotify_id") or "",
+                "album": t.get("album") or "",
+                "kind": "track",
+            })
+        return {"ok": True, "results": out}
     if action == "add":
         try:
-            items = resolve_add(str(body.get("url") or ""), requested_by=uid)
+            # allow adding a pre-resolved search result item (Spotify track metadata)
+            item = body.get("item")
+            if isinstance(item, dict) and item.get("source_url"):
+                room = QUEUE_LIMIT - queue_length()
+                if room <= 0:
+                    raise ValueError("The queue is full.")
+                it = normalize_item(
+                    str(item.get("source_url") or ""),
+                    title=str(item.get("title") or ""),
+                    artist=str(item.get("artist") or ""),
+                    requested_by=uid,
+                    thumb=str(item.get("thumb") or ""),
+                    duration=int(item.get("duration") or 0),
+                    kind=str(item.get("kind") or "track"),
+                    isrc=str(item.get("isrc") or ""),
+                    spotify_id=str(item.get("spotify_id") or ""),
+                    album=str(item.get("album") or ""),
+                )
+                push_items([it])
+                items = [it]
+            else:
+                items = resolve_add(str(body.get("url") or ""), requested_by=uid)
         except ValueError as e:
             return {"ok": False, "error": str(e)}
         return {"ok": True, "added": len(items), "title": items[0]["title"], "state": public_state()}
@@ -263,12 +329,25 @@ def handle(action: str, body: dict, uid: str = ""):
         return {"ok": True, "id": now.get("id"), action: value}
     if action == "skip":
         request_skip()
+    elif action == "prev":
+        request_prev()
     elif action in ("pause", "resume"):
         set_paused(action == "pause")
     elif action == "clear":
         queue_clear()
     elif action == "remove":
         queue_remove(str(body.get("id") or ""))
+    elif action == "shuffle":
+        queue_shuffle()
+        set_state(shuffle=True)
+    elif action == "unshuffle":
+        set_state(shuffle=False)
+    elif action == "repeat":
+        mode = str(body.get("mode") or "").strip().lower()
+        if mode not in ("off", "all", "one"):
+            cur = get_state().get("repeat", "off")
+            mode = {"off": "all", "all": "one", "one": "off"}.get(cur, "off")
+        set_state(repeat=mode)
     elif action != "state":
         return {"ok": False, "error": "Unknown action"}
     return public_state()

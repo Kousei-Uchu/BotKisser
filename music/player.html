@@ -56,6 +56,14 @@ form{display:flex;gap:8px;padding:6px;border-radius:999px;background:#0006;borde
 input{flex:1;min-width:0;background:none;border:0;border-radius:999px;color:var(--text);font:inherit;padding:8px 12px}
 .gold{background:var(--brass);color:var(--ink)}
 #msg{min-height:20px;margin:6px 4px;font-size:13px;color:var(--teal)}#msg.bad{color:#ffb4a8}
+#results{list-style:none;margin:8px 0 0;padding:8px;display:grid;gap:6px;background:#0005;border:1px solid #e8b45a44;border-radius:14px}
+#results li{background:#2a171b;color:var(--text);border-radius:8px;padding:8px 10px;cursor:pointer}
+#results li:hover{background:#3a2026}
+#results li span{display:block;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#results li small{display:block;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.small{width:42px;height:42px;padding:0;font-size:16px;background:#ffffff12;color:var(--text)}
+.small.on{background:#e8b45a33;color:var(--brass);box-shadow:inset 0 0 0 1px #e8b45a88}
+.small svg{width:18px;height:18px;display:block;margin:auto;fill:currentColor}
 .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 h2{margin:0;font:700 13px Georgia,serif;letter-spacing:.25em;text-transform:uppercase;color:var(--brass)}
 ol{list-style:none;margin:0;padding:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;background:var(--wood);border:2px solid var(--brass);border-radius:16px}
@@ -85,13 +93,16 @@ li.empty{justify-content:center;background:none;color:var(--muted)}
       <div class="bar"><i id="fill"></i></div>
       <div class="times"><span id="at">0:00</span><span id="len">0:00</span></div>
       <div class="controls">
-        <span style="width:46px"></span>
+        <button class="small" id="shuffle" aria-label="Shuffle" title="Shuffle off"><svg viewBox="0 0 24 24"><path d="M16 3h5v5l-1.8-1.8-3.9 3.9-1.4-1.4 3.9-3.9L16 3zM3 7h4l9 10h3v-2l4 3-4 3v-2h-4L6 9H3V7zm11.9 1.1 1.4-1.4L18 8.4 19.8 6.6 21 8v5h-5l1.8-1.8-2.9-3.1zM3 17h3l2.1-2.3 1.3 1.5L7 19H3v-2z"/></svg></button>
+        <button class="round" id="prev" aria-label="Previous" title="Previous"><svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor;display:block;margin:auto"><path d="M6 5h2v14H6zm3 7 9 7V5z"/></svg></button>
         <button class="play" id="toggle" aria-label="Pause"><span class="morph pause"><i></i><i></i></span></button>
         <button class="round" id="skip" aria-label="Skip"><span class="morph"><i></i><i></i></span></button>
+        <button class="small" id="repeat" aria-label="Repeat" title="Repeat off"><svg viewBox="0 0 24 24" id="repeatIcon"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       </div>
     </div></section>
     <section>
-      <form id="add"><input id="url" maxlength="500" aria-label="Song name or link" placeholder="Song name or link"><button class="gold" id="addbtn"><span class="plus"><i></i><i></i></span> Add</button></form>
+      <form id="add"><input id="url" maxlength="500" aria-label="Song name or link" placeholder="Search Spotify or paste a link" autocomplete="off"><button class="gold" id="addbtn"><span class="plus"><i></i><i></i></span> Add</button></form>
+      <ul id="results" hidden></ul>
       <div id="msg" role="status"></div>
       <div class="head"><h2>Up next</h2><button id="clear">Clear queue</button></div>
       <ol id="queue"></ol>
@@ -144,8 +155,17 @@ function render() {
   if (n && !levels && tries < 12) fetchLevels(n.id);
   $("toggle").firstElementChild.classList.toggle("pause", !!n && !paused);
   $("toggle").setAttribute("aria-label", paused ? "Play" : "Pause");
-  $("toggle").disabled = $("skip").disabled = busy || !n;
+  $("toggle").disabled = $("skip").disabled = $("prev").disabled = busy || !n;
   $("clear").disabled = busy || !st.queue.length;
+  const rep = (st.state && st.state.repeat) || "off";
+  const shuf = !!(st.state && st.state.shuffle);
+  $("shuffle").classList.toggle("on", shuf);
+  $("shuffle").title = shuf ? "Shuffle on" : "Shuffle off";
+  $("repeat").classList.toggle("on", rep !== "off");
+  $("repeat").title = rep === "one" ? "Repeat one" : rep === "all" ? "Repeat all" : "Repeat off";
+  $("repeatIcon").innerHTML = rep === "one"
+    ? '<path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><text x="12" y="16" font-size="7" text-anchor="middle" fill="currentColor" font-weight="700">1</text>'
+    : '<path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/>';
   const key = JSON.stringify(st.queue.map(i => i.id));
   if (key !== shownQueue) {
     shownQueue = key;
@@ -235,11 +255,50 @@ function tick() {
 
 $("art").onerror = () => showArt("");
 $("toggle").onclick = () => act(st.state.paused ? "resume" : "pause");
+$("prev").onclick = () => act("prev");
+$("shuffle").onclick = () => act(st.state && st.state.shuffle ? "unshuffle" : "shuffle");
+$("repeat").onclick = () => act("repeat");
 $("skip").onclick = () => { $("skip").classList.add("go"); setTimeout(() => $("skip").classList.remove("go"), 400); act("skip"); };
+let searchTimer = 0, searchSeq = 0;
+const hideResults = () => { $("results").hidden = true; $("results").replaceChildren(); };
+$("url").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  const q = $("url").value.trim();
+  if (q.length < 2 || /^https?:\/\//i.test(q) || q.startsWith("spotify:")) { hideResults(); return; }
+  searchTimer = setTimeout(async () => {
+    const mine = ++searchSeq;
+    try {
+      const d = await api("search", {q});
+      if (mine !== searchSeq) return;
+      const items = d.results || [];
+      $("results").replaceChildren(...items.map(it => {
+        const li = document.createElement("li");
+        const a = document.createElement("span"); a.textContent = it.title || "Untitled";
+        const b = document.createElement("small"); b.textContent = [it.artist, it.album].filter(Boolean).join(" · ");
+        li.append(a,b);
+        li.onclick = async () => {
+          hideResults();
+          $("url").value = "";
+          say("Adding…");
+          const button = $("addbtn");
+          button.className = "gold wait";
+          const ok = await act("add", {item: it});
+          button.className = ok ? "gold done" : "gold";
+          if (ok) setTimeout(() => button.className = "gold", 1500);
+        };
+        return li;
+      }));
+      $("results").hidden = items.length === 0;
+    } catch { if (mine === searchSeq) hideResults(); }
+  }, 280);
+});
+$("url").addEventListener("keydown", (e) => { if (e.key === "Escape") hideResults(); });
+document.addEventListener("click", (e) => { if (!e.target.closest("#add") && !e.target.closest("#results")) hideResults(); });
 $("add").onsubmit = async e => {
   e.preventDefault();
   const url = $("url").value.trim();
   if (!url || busy) return;
+  hideResults();
   say("Adding…");
   const button = $("addbtn");
   button.className = "gold wait";

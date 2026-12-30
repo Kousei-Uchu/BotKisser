@@ -185,6 +185,8 @@ class MusicCog(commands.Cog):
         self._next_idle_check = 0.0
         self._showing_now = True  # clear any "now playing" left over from before a restart
         self._stop_count = 0      # bumped by /music_leave so a track still loading is dropped
+        self._manual_skip = False
+        self._current_item = None
         self._last_error_log = 0.0
         self._tasks: set[asyncio.Task] = set()
         self.player_loop.start()
@@ -222,9 +224,35 @@ class MusicCog(commands.Cog):
 
     async def _tick(self):
         if self._playing():
-            skip, paused = await asyncio.to_thread(cmd, "MGET", music.KEY_SKIP, music.KEY_PAUSE)
+            skip, prev, paused = await asyncio.to_thread(cmd, "MGET", music.KEY_SKIP, music.KEY_PREV, music.KEY_PAUSE)
+            if prev:
+                await asyncio.to_thread(cmd, "DEL", music.KEY_PREV)
+                now = await asyncio.to_thread(lambda: music._jget(music.KEY_NOW))
+                hist = []
+                try:
+                    for raw in (cmd("LRANGE", music.KEY_HISTORY, 0, 10) or []):
+                        hist.append(json.loads(raw))
+                except Exception:
+                    hist = []
+                # history[0] is usually current; find previous different item
+                prev_item = None
+                now_id = (now or {}).get("id")
+                for h in hist:
+                    if h.get("id") != now_id:
+                        prev_item = h
+                        break
+                if prev_item:
+                    # push current back then previous so previous plays next
+                    if now:
+                        await asyncio.to_thread(music.push_front, [now])
+                    await asyncio.to_thread(music.push_front, [prev_item])
+                self._manual_skip = True
+                self._vc.stop()
+                self._next_idle_check = 0.0
+                return
             if skip:
                 await asyncio.to_thread(cmd, "DEL", music.KEY_SKIP)
+                self._manual_skip = True
                 self._vc.stop()
                 self._next_idle_check = 0.0
             elif paused == "1" and self._vc.is_playing():
@@ -232,6 +260,20 @@ class MusicCog(commands.Cog):
             elif paused != "1" and self._vc.is_paused():
                 self._vc.resume()
             return
+
+        # handle prev when idle
+        prev = await asyncio.to_thread(cmd, "GET", music.KEY_PREV)
+        if prev:
+            await asyncio.to_thread(cmd, "DEL", music.KEY_PREV)
+            hist = []
+            try:
+                for raw in (cmd("LRANGE", music.KEY_HISTORY, 0, 10) or []):
+                    hist.append(json.loads(raw))
+            except Exception:
+                hist = []
+            if hist:
+                await asyncio.to_thread(music.push_front, [hist[0]])
+                self._next_idle_check = 0.0
 
         if time.monotonic() < self._next_idle_check:
             return
@@ -318,8 +360,22 @@ class MusicCog(commands.Cog):
         def _after(err):
             if err:
                 log.warning("player error: %s", err)
+            try:
+                manual = self._manual_skip
+                self._manual_skip = False
+                if not manual and not err:
+                    st = music.get_state()
+                    rep = st.get("repeat", "off")
+                    cur = self._current_item
+                    if cur and rep == "one":
+                        music.push_front([cur])
+                    elif cur and rep == "all":
+                        music.push_items([cur])
+            except Exception:
+                pass
             self._next_idle_check = 0.0  # start the next track on the next poll
 
+        self._current_item = dict(item)
         vc.play(source, after=_after)
         self._showing_now = True
         log.info("playing: %s", now.get("title"))
@@ -470,6 +526,7 @@ class MusicCog(commands.Cog):
             return await self._say(interaction, "Nothing is playing.")
         if action == "skip":
             await asyncio.to_thread(music.set_paused, False)
+            self._manual_skip = True
             vc.stop()
             self._kick()
             return await self._say(interaction, "Skipped.")

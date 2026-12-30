@@ -336,9 +336,9 @@ class SpotifyClient:
             if n:
                 names.append(n)
         author = ", ".join(names) if names else "Unknown Artist"
-        album = track.get("albumOfTrack") if isinstance(track.get("albumOfTrack"), dict) else {}
-        cover = self._extract_image(track.get("visualIdentity")) or self._extract_image(album.get("coverArt"))
-        dur = ((track.get("duration") or {}).get("totalMilliseconds")) or 0
+        album = track.get("albumOfTrack") if isinstance(track.get("albumOfTrack"), dict) else (track.get("album") if isinstance(track.get("album"), dict) else {})
+        cover = self._extract_image(track.get("visualIdentity")) or self._extract_image(album.get("coverArt")) or self._extract_image({"sources": album.get("images") if isinstance(album.get("images"), list) else []})
+        dur = ((track.get("duration") or {}).get("totalMilliseconds")) or track.get("duration_ms") or 0
         ext = track.get("externalIds") or track.get("external_ids") or {}
         isrc = ext.get("isrc") or ""
         return SpotifyTrack(
@@ -442,3 +442,31 @@ class SpotifyClient:
         if kind == "artist":
             return self.get_artist_top_tracks(sid)
         raise ValueError(f"Unsupported Spotify type: {kind}")
+
+    def search_tracks(self, query: str, limit: int = 8) -> list[SpotifyTrack]:
+        """Search Spotify tracks without user auth (anonymous web-player token)."""
+        q = (query or "").strip()
+        if not q:
+            return []
+        access = self.auth.token()
+        params = urllib.parse.urlencode({"q": q, "type": "track", "limit": str(max(1, min(limit, 20)))})
+        data = _http_json(f"https://api.spotify.com/v1/search?{params}", headers={
+            "Authorization": f"Bearer {access}",
+            "Accept": "application/json",
+            "User-Agent": USER_AGENT,
+        })
+        items = (((data.get("tracks") or {}).get("items")) or [])
+        out: list[SpotifyTrack] = []
+        for t in items:
+            if isinstance(t, dict):
+                mt = self._map_track(t)
+                if mt:
+                    out.append(mt)
+        return out
+
+
+def search_spotify_tracks(query: str, limit: int = 8) -> list[dict[str, Any]]:
+    try:
+        return [t.to_item() for t in SpotifyClient().search_tracks(query, limit=limit)]
+    except Exception:
+        return []
