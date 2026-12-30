@@ -1,39 +1,18 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { cookies } from "next/headers"
+import { getWikiUser } from "@/lib/wiki-auth"
 import { Buffer } from "buffer"
-
-const REQUIRED_SERVER_ID = "1071601574616498248"
 
 export async function POST(request: NextRequest) {
   try {
-    // Get user from session
-    const cookieStore = await cookies()
-    const userSession = cookieStore.get("user_session")
+    const user = await getWikiUser()
+    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+    if (!user.guildMember) return NextResponse.json({ error: "You must be in the server to use this feature" }, { status: 403 })
 
-    if (!userSession) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
-    }
-
-    const user = JSON.parse(userSession.value)
     const { timezone } = await request.json()
-
-    if (!timezone) {
-      return NextResponse.json({ error: "Timezone is required" }, { status: 400 })
-    }
-
-    const guildsResponse = await fetch("https://discord.com/api/users/@me/guilds", {
-      headers: {
-        Authorization: `Bearer ${user.accessToken}`,
-      },
-    })
-
-    if (guildsResponse.ok) {
-      const guilds = await guildsResponse.json()
-      const isInServer = guilds.some((guild: any) => guild.id === REQUIRED_SERVER_ID)
-
-      if (!isInServer) {
-        return NextResponse.json({ error: "You must be in the server to use this feature" }, { status: 403 })
-      }
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: String(timezone || "-") })
+    } catch {
+      return NextResponse.json({ error: "Pick a valid timezone" }, { status: 400 })
     }
 
     // Generate UUID for user (use Discord ID as UUID for simplicity)
@@ -42,9 +21,9 @@ export async function POST(request: NextRequest) {
     const userData = {
       uuid,
       discordUsername: user.username,
-      discordDisplayName: user.displayName,
+      discordDisplayName: user.globalName || undefined,
       discordId: user.id,
-      avatarUrl: user.avatarUrl,
+      avatarUrl: user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128` : undefined,
       timezone,
       updatedAt: new Date().toISOString(),
     }

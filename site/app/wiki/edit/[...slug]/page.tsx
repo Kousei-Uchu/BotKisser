@@ -1,20 +1,7 @@
+import { levelFromUser, canEdit } from "@/lib/wiki-permissions"
 import { getWikiUser } from "@/lib/wiki-auth"
 import { wikiPages } from "@/content/wiki-data"
 import { WikiEditor } from "@/components/wiki-editor"
-
-function levelFromUser(user: any) {
-  if (!user || !user.guildMember) return "public"
-  if (user.permissionLevel === "Aspen Only" || user.permissionLevel === "Admin") return "admin"
-  if (user.permissionLevel === "Mod") return "staff"
-  return "member"
-}
-function canEdit(page: any, level: string) {
-  if (!page) return false
-  if (level === "admin") return true
-  const locked = page.group === "Botkisser" || page.group === "Botkisser Commands" || page.group === "Staff & Admin" || page.group.startsWith("ARG") || page.slug.join("/") === "the-den/rules" || page.slug.join("/") === "the-den/about"
-  if (locked) return false
-  return level === "staff" || level === "member"
-}
 
 export default async function WikiEditPage({ params }: { params: Promise<{ slug: string[] }> }) {
   const { slug } = await params

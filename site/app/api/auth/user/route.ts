@@ -1,18 +1,13 @@
 import { NextResponse } from "next/server"
-import { cookies } from "next/headers"
+import { getWikiUser } from "@/lib/wiki-auth"
 
 export async function GET() {
-  try {
-    const cookieStore = await cookies()
-    const userSession = cookieStore.get("user_session")
-
-    if (!userSession) {
-      return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
-    }
-
-    const user = JSON.parse(userSession.value)
-    return NextResponse.json(user)
-  } catch (error) {
-    return NextResponse.json({ error: "Invalid session" }, { status: 401 })
-  }
+  const user = await getWikiUser()
+  if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
+  return NextResponse.json({
+    id: user.id,
+    username: user.username,
+    displayName: user.globalName || undefined,
+    avatarUrl: user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128` : undefined,
+  })
 }

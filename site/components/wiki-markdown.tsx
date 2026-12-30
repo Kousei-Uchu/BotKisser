@@ -1,5 +1,12 @@
 import React from "react"
 
+// Wiki text is written by members: only ordinary web, mail and same-site addresses become links
+function safeUrl(url: string) {
+  const u = url.trim()
+  return /^(https?:\/\/|mailto:|#|\/(?![\/\\]))/i.test(u) ? u : null
+}
+const isWord = (c: string | undefined) => !!c && /[A-Za-z0-9]/.test(c)
+
 function inlineNodes(text: string): React.ReactNode[] {
   const out: React.ReactNode[] = []
   let i = 0
@@ -11,7 +18,7 @@ function inlineNodes(text: string): React.ReactNode[] {
       const endAlt = text.indexOf("](", i + 2)
       if (endAlt !== -1) {
         const endSrc = text.indexOf(")", endAlt + 2)
-        if (endSrc !== -1) {
+        if (endSrc !== -1 && safeUrl(text.slice(endAlt + 2, endSrc))) {
           const alt = text.slice(i + 2, endAlt)
           const src = text.slice(endAlt + 2, endSrc)
           out.push(<img key={key++} src={src} alt={alt} className="my-4 max-w-full rounded-lg border border-border" />)
@@ -25,7 +32,7 @@ function inlineNodes(text: string): React.ReactNode[] {
       const endText = text.indexOf("](", i + 1)
       if (endText !== -1) {
         const endUrl = text.indexOf(")", endText + 2)
-        if (endUrl !== -1) {
+        if (endUrl !== -1 && safeUrl(text.slice(endText + 2, endUrl))) {
           const label = text.slice(i + 1, endText)
           const href = text.slice(endText + 2, endUrl)
           const ext = /^https?:\/\//.test(href)
@@ -45,7 +52,7 @@ function inlineNodes(text: string): React.ReactNode[] {
       }
     }
     // bold **text** or __text__
-    if ((text.startsWith("**", i) || text.startsWith("__", i))) {
+    if (text.startsWith("**", i) || (text.startsWith("__", i) && !isWord(text[i - 1]))) {
       const delim = text.slice(i, i + 2)
       const end = text.indexOf(delim, i + 2)
       if (end !== -1) {
@@ -55,10 +62,10 @@ function inlineNodes(text: string): React.ReactNode[] {
       }
     }
     // italic *text* or _text_
-    if ((text[i] === "*" || text[i] === "_") && text[i + 1] !== text[i]) {
+    if ((text[i] === "*" || (text[i] === "_" && !isWord(text[i - 1]))) && text[i + 1] !== text[i]) {
       const delim = text[i]
       const end = text.indexOf(delim, i + 1)
-      if (end > i + 1) {
+      if (end > i + 1 && (delim === "*" || !isWord(text[end + 1]))) {
         out.push(<em key={key++}>{inlineNodes(text.slice(i + 1, end))}</em>)
         i = end + 1
         continue
@@ -164,7 +171,7 @@ function parseBlocks(body: string): Block[] {
 export function WikiMarkdown({ body }: { body: string }) {
   const embed = body.match(/^\[\[EMBED:(.+)\]\]$/)
   if (embed) {
-    const src = embed[1]
+    const src = safeUrl(embed[1]) || "/wiki"
     return (
       <div className="border border-border rounded-xl bg-card/40 p-6">
         <p className="text-muted-foreground">This page used to be an embedded archive.</p>

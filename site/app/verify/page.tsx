@@ -29,6 +29,17 @@ const FALLBACK_FORM: FormDef = {
   ],
 }
 
+const FORM_TABS = [["den-application", "Den application"], ["moderator-application", "Moderator application"], ["ban-appeal", "Ban appeal"]]
+function FormTabs({ current }: { current: string }) {
+  return (
+    <nav className="flex flex-wrap gap-2 text-sm" aria-label="Forms">
+      {FORM_TABS.map(([id, label]) => (
+        <a key={id} href={`/verify?form=${id}`} aria-current={current === id ? "page" : undefined} className={`px-3 py-1.5 rounded-lg border ${current === id ? "border-primary text-foreground bg-primary/10" : "border-border text-muted-foreground"}`}>{label}</a>
+      ))}
+    </nav>
+  )
+}
+
 function tzOffsetMinutes(zone: string, date = new Date()) {
   try {
     const dtf = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "shortOffset", hour: "2-digit" })
@@ -75,12 +86,6 @@ function TimezonePicker({ value, onChange }: { value: string; onChange: (v: stri
     try { return (Intl as any).supportedValuesOf ? (Intl as any).supportedValuesOf("timeZone") as string[] : Object.values(TZ_GROUPS).flat() } catch { return Object.values(TZ_GROUPS).flat() }
   }, [])
   useEffect(() => { const t = setInterval(() => setNowTick(x => x + 1), 1000); return () => clearInterval(t) }, [])
-  useEffect(() => {
-    if (!value) {
-      try { onChange(Intl.DateTimeFormat().resolvedOptions().timeZone) } catch {}
-    }
-  }, []) // eslint-disable-line
-
   const info = useMemo(() => { try { return value ? tzInfo(value) : null } catch { return null } }, [value, nowTick])
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -279,14 +284,17 @@ export default function VerifyPage() {
     setMsg("")
     const err = validateBeforeSubmit()
     if (err) { setMsg(err); return }
-    if (isDenApp && !isAccepted && !isPending && !rulesAgreed) { setMsg("Please read and agree to the rules before applying."); return }
+    if (isDenApp && !assisted && !isAccepted && !isPending && !rulesAgreed) { setMsg("Please read and agree to the rules before applying."); return }
+    if (assisted && !assistedTargetId.trim()) { setMsg("Enter the member's Discord user ID."); return }
     setSaving(true)
-    const payload: any = { ...form, __formId: formId }
+    const payload: any = Object.fromEntries(formDef.questions.filter(q => form[q.id]).map(q => [q.id, form[q.id]]))
+    payload.__formId = formId
     if (assisted) { payload.__assistedTargetId = assistedTargetId; payload.__assistedTargetName = assistedTargetName }
-    const r = await fetch("/api/linked-roles/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+    const r = await fetch("/api/linked-roles/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).catch(() => null)
+    if (!r) { setMsg("Couldn't reach the server. Your answers are still here, so try again."); setSaving(false); return }
     const d = await r.json().catch(() => ({}))
     if (!r.ok) { setMsg(d.error || "Failed to submit"); setSaving(false); return }
-    setMsg(d.edited ? "Saved. Your intro will be updated shortly (no staff review needed for edits)." : (formId === 'ban-appeal' ? "Ban appeal submitted. Staff will review it." : "Submitted. Staff will review your application."))
+    setMsg(d.edited ? "Saved. Your intro will be updated shortly (no staff review needed for edits)." : (formId === 'ban-appeal' ? "Ban appeal submitted. Staff will review it." : assisted ? "Submitted for that member." : "Submitted. Staff will review your application."))
     if (formId === 'den-application') await load()
     setSaving(false)
   }
@@ -295,7 +303,7 @@ export default function VerifyPage() {
   const app = status?.application
   const isDenApp = formId === "den-application"
   const isAccepted = isDenApp && app?.status === "accepted"
-  const isPending = isDenApp && app?.status === "submitted"
+  const isPending = isDenApp && (app?.status === "submitted" || app?.status === "interview")
   const set = (k: string) => (v: string) => setForm(prev => ({ ...prev, [k]: v }))
 
   const formTitle = isAccepted ? "Edit your intro" : (formDef.name || "Application")
@@ -307,37 +315,19 @@ export default function VerifyPage() {
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <p className="text-xs font-semibold tracking-[1.4px] text-primary uppercase">The Den</p>
         <h1 className="mt-3 text-4xl font-bold tracking-[-1px]">The Den Forms</h1>
-        <p className="mt-3 text-muted-foreground">Connect your Discord account to apply, edit your intro, submit a moderator application, or send a ban appeal.</p>
-
+        
         {!connected ? (
           <div className="mt-8 space-y-6">
             <div className="border border-border rounded-xl bg-card/40 p-6">
               <h2 className="text-xl font-semibold">Connect Discord</h2>
-              <p className="mt-2 text-muted-foreground">We use Discord to confirm who you are.</p>
+              <p className="mt-2 text-muted-foreground">We use Discord to confirm who you are. Then you can apply, edit your intro, apply to moderate or appeal a ban.</p>
               <a href="/api/linked-roles" className="mt-4 inline-flex items-center justify-center rounded-lg bg-[#5865F2] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#4752C4] transition-colors">Connect Discord</a>
-            </div>
-            <div className="border border-border rounded-xl bg-card/40 p-6">
-              <h2 className="text-lg font-semibold">Forms</h2>
-              <p className="mt-2 text-sm text-muted-foreground">Sign in with Discord to access forms.</p>
-              <div className="mt-3 flex flex-wrap gap-2 text-sm">
-                <a href="/verify?form=den-application" className="px-3 py-1.5 rounded-lg border border-border text-muted-foreground">Den application</a>
-                <a href="/verify?form=moderator-application" className="px-3 py-1.5 rounded-lg border border-border text-muted-foreground">Moderator application</a>
-                <a href="/verify?form=ban-appeal" className="px-3 py-1.5 rounded-lg border border-border text-muted-foreground">Ban appeal</a>
-              </div>
             </div>
           </div>
         ) : (
           <div className="mt-8 space-y-6">
-            <div className="border border-border rounded-xl bg-card/40 p-6">
-              <h2 className="text-xl font-semibold">Connected</h2>
-              <p className="mt-2 text-muted-foreground">Signed in as <span className="text-foreground font-medium">{status?.user?.username}</span> ({status?.user?.id}).</p>
-              <p className="mt-2 text-sm text-muted-foreground">Your Discord account is connected.</p>
-              <div className="mt-3 flex flex-wrap gap-2 text-sm">
-                <a href="/verify?form=den-application" className={`px-3 py-1.5 rounded-lg border ${formId==='den-application'?'border-primary text-foreground':'border-border text-muted-foreground'}`}>Den application</a>
-                <a href="/verify?form=moderator-application" className={`px-3 py-1.5 rounded-lg border ${formId==='moderator-application'?'border-primary text-foreground':'border-border text-muted-foreground'}`}>Moderator application</a>
-                <a href="/verify?form=ban-appeal" className={`px-3 py-1.5 rounded-lg border ${formId==='ban-appeal'?'border-primary text-foreground':'border-border text-muted-foreground'}`}>Ban appeal</a>
-              </div>
-            </div>
+            <p className="text-sm text-muted-foreground">Signed in as <span className="text-foreground font-medium">{status?.user?.username}</span></p>
+            <FormTabs current={formId} />
 
             {isDenApp && !assisted && app && (
               <div className="border border-border rounded-xl bg-card/40 p-6">
@@ -349,36 +339,16 @@ export default function VerifyPage() {
               </div>
             )}
 
-            {( !app || app.status === "denied" || isAccepted || isPending ) && (
+            {( !isDenApp || assisted || !app || app.status === "denied" || isAccepted || isPending ) && (
               <form onSubmit={submit} className="border border-border rounded-xl bg-card/40 p-6 space-y-4">
                 <h2 className="text-xl font-semibold">{formTitle}</h2>
                 {formDef.description ? <p className="text-sm text-muted-foreground -mt-2">{formDef.description}</p> : null}
                 <p className="text-xs text-muted-foreground">Fields marked <span className="text-foreground">*</span> are required. Fields marked <span className="text-foreground">Public</span> may appear on your intro in The Den. Fields marked <span className="text-foreground">Private</span> are for staff/review only.</p>
 
-                <div className="rounded-lg border border-border bg-background/60 p-4 space-y-3">
-                  <label className="flex items-start gap-2 text-sm text-muted-foreground">
-                    <input type="checkbox" checked={assisted} onChange={e => setAssisted(e.target.checked)} className="mt-1" />
-                    <span><span className="text-foreground font-medium">Staff assisted mode (Admin+)</span> — fill this out on behalf of a user.</span>
-                  </label>
-                  {assisted && (
-                    <div className="grid sm:grid-cols-2 gap-3">
-                      <label className="block">
-                        <span className="text-sm font-medium text-foreground">Target Discord User ID *</span>
-                        <input value={assistedTargetId} onChange={e=>setAssistedTargetId(e.target.value)} placeholder="e.g. 123456789012345678" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-                      </label>
-                      <label className="block">
-                        <span className="text-sm font-medium text-foreground">Target name (optional)</span>
-                        <input value={assistedTargetName} onChange={e=>setAssistedTargetName(e.target.value)} placeholder="Display name / username" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-                      </label>
-                      <p className="text-xs text-muted-foreground sm:col-span-2">Only Admin+ users can submit in assisted mode. The submission will be recorded for the target user.</p>
-                    </div>
-                  )}
-                </div>
-
-                {isDenApp && !isAccepted && !isPending && (
+                {isDenApp && !assisted && !isAccepted && !isPending && (
                   <div className="rounded-lg border border-border bg-background/60 p-4 space-y-3">
                     <h3 className="font-medium text-foreground">Rules</h3>
-                    <p className="text-sm text-muted-foreground">Please read the <a href="/rules" className="underline text-foreground" target="_blank" rel="noreferrer">Den Rules</a> before applying. By applying, you agree to follow them.</p>
+                    <p className="text-sm text-muted-foreground">Please read the <a href="/#rules" className="underline text-foreground" target="_blank" rel="noreferrer">Den Rules</a> before applying. By applying, you agree to follow them.</p>
                     <label className="flex items-start gap-2 text-sm text-muted-foreground">
                       <input type="checkbox" checked={rulesAgreed} onChange={e => setRulesAgreed(e.target.checked)} className="mt-1" />
                       <span>I have read and agree to the Den Rules.</span>
@@ -441,9 +411,33 @@ export default function VerifyPage() {
                     </div>
                   )
                 })}
-                <div className="flex items-center gap-3">
+                <details open={assisted} className="text-sm text-muted-foreground">
+                  <summary className="cursor-pointer">Filling this in for someone else? (staff)</summary>
+                  <div className="mt-3">
+                <div className="rounded-lg border border-border bg-background/60 p-4 space-y-3">
+                  <label className="flex items-start gap-2 text-sm text-muted-foreground">
+                    <input type="checkbox" checked={assisted} onChange={e => { setAssisted(e.target.checked); setForm(e.target.checked ? {} : (app?.answers || {})) }} className="mt-1" />
+                    <span><span className="text-foreground font-medium">Staff assisted mode (Admin+)</span>: fill this out for someone else.</span>
+                  </label>
+                  {assisted && (
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <label className="block">
+                        <span className="text-sm font-medium text-foreground">Target Discord User ID *</span>
+                        <input value={assistedTargetId} onChange={e=>setAssistedTargetId(e.target.value)} placeholder="e.g. 123456789012345678" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+                      </label>
+                      <label className="block">
+                        <span className="text-sm font-medium text-foreground">Target name (optional)</span>
+                        <input value={assistedTargetName} onChange={e=>setAssistedTargetName(e.target.value)} placeholder="Display name / username" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+                      </label>
+                      <p className="text-xs text-muted-foreground sm:col-span-2">Only Admin+ users can submit in assisted mode. The submission will be recorded for the target user.</p>
+                    </div>
+                  )}
+                </div>
+                  </div>
+                </details>
+                <div className="flex flex-wrap items-center gap-3">
                   <button disabled={saving} className="inline-flex items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{saving ? "Saving..." : submitLabel}</button>
-                  <span className="text-sm text-muted-foreground">{msg}</span>
+                  <span role="status" className="text-sm text-foreground">{msg}</span>
                 </div>
               </form>
             )}
@@ -451,22 +445,5 @@ export default function VerifyPage() {
         )}
       </div>
     </main>
-  )
-}
-
-function Field({ label, value, onChange, placeholder, maxLength, required }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; maxLength?: number; required?: boolean }) {
-  return (
-    <label className="block">
-      <span className="text-sm font-medium text-foreground">{label}</span>
-      <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} maxLength={maxLength} required={required} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-    </label>
-  )
-}
-function Area({ label, value, onChange, maxLength, placeholder, required }: { label: string; value: string; onChange: (v: string) => void; maxLength?: number; placeholder?: string; required?: boolean }) {
-  return (
-    <label className="block">
-      <span className="text-sm font-medium text-foreground">{label}</span>
-      <textarea value={value} onChange={e => onChange(e.target.value)} maxLength={maxLength} placeholder={placeholder} required={required} className="mt-1 w-full min-h-[120px] rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-    </label>
   )
 }

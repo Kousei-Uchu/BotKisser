@@ -31,13 +31,14 @@ export function Navigation() {
 
           {/* Desktop Navigation */}
           <div className="hidden md:flex items-center gap-7">
-            <Link href="#about" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">About</Link>
-            <Link href="#features" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">Features</Link>
-            <Link href="#rules" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">Rules</Link>
+            <Link href="/#about" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">About</Link>
+            <Link href="/#features" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">Features</Link>
+            <Link href="/#rules" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">Rules</Link>
+            <Link href="/verify" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">Apply</Link>
             <Link href="/wiki" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">Wiki</Link>
             <Link href="/time" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">Member Times</Link>
             <Button asChild size="sm" className="rounded-lg">
-              <Link href="#join">Join Us</Link>
+              <Link href="/#join">Join Us</Link>
             </Button>
           </div>
 
@@ -54,13 +55,14 @@ export function Navigation() {
         {/* Mobile Navigation */}
         {isOpen && (
           <div className="md:hidden py-4 space-y-2 border-t border-border">
-            <Link href="#about" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>About</Link>
-            <Link href="#features" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>Features</Link>
-            <Link href="#rules" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>Rules</Link>
+            <Link href="/#about" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>About</Link>
+            <Link href="/#features" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>Features</Link>
+            <Link href="/#rules" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>Rules</Link>
+            <Link href="/verify" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>Apply</Link>
             <Link href="/wiki" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>Wiki</Link>
             <Link href="/time" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>Member Times</Link>
             <Button asChild className="w-full rounded-lg" onClick={() => setIsOpen(false)}>
-              <Link href="#join">Join Us</Link>
+              <Link href="/#join">Join Us</Link>
             </Button>
           </div>
         )}

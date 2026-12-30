@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { signSession, sessionCookieName } from "@/lib/wiki-auth"
+import { signSession, sessionCookieName, safeNext, STATE_COOKIE } from "@/lib/wiki-auth"
 
 type Level = "Public" | "Helper" | "Mod" | "Admin" | "Aspen Only"
 
@@ -23,12 +23,14 @@ export async function GET(request: NextRequest) {
   const url = new URL(request.url)
   const code = url.searchParams.get("code")
   const origin = url.origin
-  if (!code) return NextResponse.redirect(`${origin}/wiki?auth=missing_code`)
+  if (!code) return NextResponse.redirect(`${origin}/wiki-login?auth=missing_code`)
+  const [state, next] = (request.cookies.get(STATE_COOKIE)?.value || "").split("|")
+  if (!state || url.searchParams.get("state") !== state) return NextResponse.redirect(`${origin}/wiki-login?auth=invalid_state`)
 
   const clientId = process.env.DISCORD_CLIENT_ID || process.env.DISCORD_APP_ID
   const clientSecret = process.env.DISCORD_CLIENT_SECRET
   const guildId = process.env.DISCORD_GUILD_ID || process.env.DISCORD_GUILD || process.env.ARCADE_SERVER_ID
-  if (!clientId || !clientSecret) return NextResponse.redirect(`${origin}/wiki?auth=not_configured`)
+  if (!clientId || !clientSecret) return NextResponse.redirect(`${origin}/wiki-login?auth=not_configured`)
 
   const tokenRes = await fetch("https://discord.com/api/oauth2/token", {
     method: "POST",
@@ -42,14 +44,14 @@ export async function GET(request: NextRequest) {
     }),
     cache: "no-store",
   })
-  if (!tokenRes.ok) return NextResponse.redirect(`${origin}/wiki?auth=token_failed`)
+  if (!tokenRes.ok) return NextResponse.redirect(`${origin}/wiki-login?auth=token_failed`)
   const token = await tokenRes.json() as any
 
   const userRes = await fetch("https://discord.com/api/users/@me", {
     headers: { Authorization: `Bearer ${token.access_token}` },
     cache: "no-store",
   })
-  if (!userRes.ok) return NextResponse.redirect(`${origin}/wiki?auth=user_failed`)
+  if (!userRes.ok) return NextResponse.redirect(`${origin}/wiki-login?auth=user_failed`)
   const user = await userRes.json() as any
 
   let guildMember = false
@@ -77,7 +79,8 @@ export async function GET(request: NextRequest) {
     permissionLevel,
   })
 
-  const res = NextResponse.redirect(`${origin}/wiki`)
+  const res = NextResponse.redirect(`${origin}${safeNext(next)}`)
+  res.cookies.delete(STATE_COOKIE)
   res.cookies.set(sessionCookieName(), session, {
     httpOnly: true,
     secure: true,

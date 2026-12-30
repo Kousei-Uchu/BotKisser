@@ -1,7 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { cookies } from "next/headers"
-
-const REQUIRED_SERVER_ID = "1071601574616498248"
+import { getWikiUser } from "@/lib/wiki-auth"
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,30 +10,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Username is required" }, { status: 400 })
     }
 
-    const cookieStore = await cookies()
-    const userSession = cookieStore.get("user_session")
-
-    if (!userSession) {
-      return NextResponse.json({ error: "You must be signed in to search for members" }, { status: 401 })
-    }
-
-    const user = JSON.parse(userSession.value)
-
-    // Verify searcher is in the required server
-    const guildsResponse = await fetch("https://discord.com/api/users/@me/guilds", {
-      headers: {
-        Authorization: `Bearer ${user.accessToken}`,
-      },
-    })
-
-    if (guildsResponse.ok) {
-      const guilds = await guildsResponse.json()
-      const isInServer = guilds.some((guild: any) => guild.id === REQUIRED_SERVER_ID)
-
-      if (!isInServer) {
-        return NextResponse.json({ error: "You must be in the server to search for members" }, { status: 403 })
-      }
-    }
+    const user = await getWikiUser()
+    if (!user) return NextResponse.json({ error: "You must be signed in to search for members" }, { status: 401 })
+    if (!user.guildMember) return NextResponse.json({ error: "You must be in the server to search for members" }, { status: 403 })
 
     const githubToken = process.env.GITHUB_TOKEN
     const githubRepo = process.env.GITHUB_REPO
@@ -65,7 +42,7 @@ export async function GET(request: NextRequest) {
         const fileResponse = await fetch(file.download_url)
         const userData = await fileResponse.json()
 
-        const usernameMatch = userData.discordUsername.toLowerCase() === username.toLowerCase()
+        const usernameMatch = userData.discordUsername?.toLowerCase() === username.toLowerCase()
         const displayNameMatch =
           userData.discordDisplayName && userData.discordDisplayName.toLowerCase() === username.toLowerCase()
 

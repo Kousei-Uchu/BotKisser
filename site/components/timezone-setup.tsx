@@ -73,7 +73,7 @@ export function TimezoneSetup() {
   }
 
   const handleDiscordLogin = () => {
-    window.location.href = "/api/auth/discord"
+    window.location.href = "/api/auth/discord?next=/time"
   }
 
   const handleSave = async () => {

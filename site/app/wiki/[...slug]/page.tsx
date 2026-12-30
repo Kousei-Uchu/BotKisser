@@ -1,3 +1,4 @@
+import { canEdit, canSee, levelFromUser } from "@/lib/wiki-permissions"
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import { wikiPages } from "@/content/wiki-data"
@@ -5,17 +6,6 @@ import { getWikiUser } from "@/lib/wiki-auth"
 import { getWikiPageOverride } from "@/lib/wiki-store"
 import { WikiMarkdown } from "@/components/wiki-markdown"
 import generated from "@/content/generated.json"
-
-function levelFromUser(user: any) {
-  if (!user || !user.guildMember) return "public"
-  if (user.permissionLevel === "Aspen Only" || user.permissionLevel === "Admin") return "admin"
-  if (user.permissionLevel === "Mod") return "staff"
-  return "member"
-}
-function canSee(access: string, level: string) {
-  const order = ["public", "member", "staff", "admin"]
-  return order.indexOf(level) >= order.indexOf(access)
-}
 
 export default async function WikiPage({ params }: { params: Promise<{ slug: string[] }> }) {
   const { slug } = await params
@@ -95,7 +85,7 @@ export default async function WikiPage({ params }: { params: Promise<{ slug: str
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <span className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground">{page.access}</span>
-          <Link href={`/wiki/edit/${slug.join("/")}`} className="inline-flex items-center rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground hover:bg-muted/60">Edit</Link>
+          {canEdit(page, level) && <Link href={`/wiki/edit/${slug.join("/")}`} className="inline-flex items-center rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground hover:bg-muted/60">Edit</Link>}
         </div>
       </div>
       <WikiMarkdown body={body} />

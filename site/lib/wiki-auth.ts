@@ -12,6 +12,12 @@ export type WikiUser = {
 }
 
 const COOKIE = "den_wiki_session"
+export const STATE_COOKIE = "den_wiki_state"
+
+/** Only paths on this site, so sign-in can't be used to bounce someone elsewhere. */
+export function safeNext(next: string | null | undefined) {
+  return next && /^\/(?![\/\\])[\w\-./@?=&%]*$/.test(next) ? next : "/wiki"
+}
 
 function secret() {
   return process.env.WIKI_SESSION_SECRET || process.env.DISCORD_CLIENT_SECRET || ""
@@ -58,7 +64,7 @@ export function sessionCookieName() {
   return COOKIE
 }
 
-export function getDiscordAuthUrl(origin: string) {
+export function getDiscordAuthUrl(origin: string, state: string) {
   const clientId = process.env.DISCORD_CLIENT_ID || process.env.DISCORD_APP_ID || ""
   const redirect = `${origin}/api/auth/callback`
   const params = new URLSearchParams({
@@ -67,6 +73,7 @@ export function getDiscordAuthUrl(origin: string) {
     response_type: "code",
     scope: "identify guilds guilds.members.read",
     prompt: "consent",
+    state,
   })
   return `https://discord.com/api/oauth2/authorize?${params.toString()}`
 }
