@@ -1,5 +1,5 @@
 """Upstash Redis over HTTPS, shared by the Pi and Vercel."""
-import os, json, time, secrets, asyncio, contextlib, contextvars, urllib.request
+import os, json, time, secrets, asyncio, contextlib, contextvars, urllib.error, urllib.request
 cache = {}
 stats = contextvars.ContextVar("stats", default=None)
 
@@ -8,7 +8,14 @@ def _cmd(*args):
     token = os.environ["UPSTASH_REDIS_REST_TOKEN"].strip()
     data = json.dumps([str(a) for a in args]).encode()
     req = urllib.request.Request(url, data=data, headers={"Authorization": "Bearer " + token})
-    with urllib.request.urlopen(req, timeout=8) as r:
+    try:
+        response = urllib.request.urlopen(req, timeout=8)
+    except urllib.error.URLError as e:
+        # a handshake that timed out never sent the command, so it is safe to send again
+        if "handshake" not in str(e.reason):
+            raise
+        response = urllib.request.urlopen(req, timeout=8)
+    with response as r:
         return json.load(r)["result"]
 
 def cmd(*args):

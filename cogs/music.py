@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import sys
@@ -48,6 +49,7 @@ def ytdlp_stream_url(query: str) -> Optional[dict]:
         return None
     return {
         "stream_url": info["url"],
+        "headers": info.get("http_headers") or {},
         "title": info.get("title") or query,
         "artist": info.get("artist") or info.get("uploader") or "",
         "thumb": info.get("thumbnail") or "",
@@ -162,6 +164,11 @@ def resolve_to_youtube_source(item: dict) -> str:
     return f"ytsearch1:{q} audio"
 
 
+def stopped_early(item: dict, ended_at: float) -> bool:
+    """The audio gave out almost at once, which is what a refused stream link looks like."""
+    return (item.get("duration") or 0) > 15 and ended_at - item.get("started_at", 0) < 5
+
+
 def _load_opus():
     if not discord.opus.is_loaded():
         try:
@@ -187,6 +194,7 @@ class MusicCog(commands.Cog):
         self._stop_count = 0      # bumped by /music_leave so a track still loading is dropped
         self._current: Optional[dict] = None  # the track handed to Discord, until it has been filed away
         self._how = "end"         # why it stopped: "end", "skip" or "back"
+        self._ended_at = 0.0
         self._last_error_log = 0.0
         self._tasks: set[asyncio.Task] = set()
         self.player_loop.start()
@@ -237,7 +245,7 @@ class MusicCog(commands.Cog):
             return
 
         if self._current:
-            await asyncio.to_thread(music.finish, self._current, self._how)
+            await self._file_away(self._current)
             self._current = None
 
         if time.monotonic() < self._next_idle_check:
@@ -271,6 +279,15 @@ class MusicCog(commands.Cog):
         item = await asyncio.to_thread(music.pop_next)
         if item:
             await self._play(vc, item)
+
+    async def _file_away(self, item: dict):
+        if self._how != "end" or not stopped_early(item, self._ended_at):
+            await asyncio.to_thread(music.finish, {k: v for k, v in item.items() if k != "retried"}, self._how)
+        elif not item.get("retried"):  # one more go with a fresh link
+            again = {k: v for k, v in item.items() if k not in ("started_at", "paused_at", "webpage_url")}
+            await asyncio.to_thread(music.push_front, [dict(again, retried=True)])
+        else:  # leave it out, or repeat would try it forever
+            await asyncio.to_thread(music.set_error, f"Couldn't play “{item.get('title')}”, so it was skipped.")
 
     async def _play(self, vc: discord.VoiceClient, item: dict):
         stops = self._stop_count
@@ -321,11 +338,13 @@ class MusicCog(commands.Cog):
         _load_opus()
         source = discord.FFmpegPCMAudio(
             resolved["stream_url"],
-            before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin",
+            before_options="-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin "
+                           + shlex.join(levels.header_args(resolved["headers"])),
             options="-vn",
         )
 
         def _after(err):
+            self._ended_at = time.time()
             if err:
                 log.warning("player error: %s", err)
             self._next_idle_check = 0.0  # start the next track on the next poll
@@ -341,11 +360,11 @@ class MusicCog(commands.Cog):
         await asyncio.to_thread(music.set_now, now)
         await asyncio.to_thread(music.add_history, now)
         if 0 < (now.get("duration") or 0) <= levels.MAX_SECONDS:
-            self._measuring = asyncio.create_task(self._measure(now["id"], resolved["stream_url"]))
+            self._measuring = asyncio.create_task(self._measure(now["id"], resolved["stream_url"], resolved["headers"]))
 
-    async def _measure(self, item_id: str, url: str):
+    async def _measure(self, item_id: str, url: str, headers: dict):
         try:
-            await asyncio.to_thread(levels.publish, item_id, url)
+            await asyncio.to_thread(levels.publish, item_id, url, headers)
         except Exception as e:  # only the panel's light show depends on this
             log.warning("could not measure the track: %s", type(e).__name__)
 

@@ -12,13 +12,19 @@ FPS, RATE, SIZE, BINS, MAX_SECONDS = 10, 16000, 1024, 32, 1200
 _one_at_a_time = threading.Lock()  # the Pi is also encoding the audio
 
 
-def analyse(source: str) -> str:
+def header_args(headers) -> list:
+    """ffmpeg options that send the same headers yt-dlp did, or YouTube may refuse the link."""
+    lines = "".join(f"{k}: {v}\r\n" for k, v in (headers or {}).items() if "\r" not in f"{k}{v}" and "\n" not in f"{k}{v}")
+    return ["-headers", lines] if lines else []
+
+
+def analyse(source: str, headers=None) -> str:
     """base64 of BINS loudness bytes, low to high pitch, for every tenth of a second."""
     import numpy as np  # here, so a missing install only costs the light show
 
     reconnect = ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5"]
     pcm = subprocess.run(
-        ["ffmpeg", "-nostdin", "-v", "error", *(reconnect if source.startswith("http") else []),
+        ["ffmpeg", "-nostdin", "-v", "error", *(reconnect + header_args(headers) if source.startswith("http") else []),
          "-t", str(MAX_SECONDS), "-i", source, "-vn", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"],
         capture_output=True, timeout=90, check=True).stdout
     samples = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<i2").astype(np.float32)
@@ -41,8 +47,8 @@ def analyse(source: str) -> str:
     return base64.b64encode((np.clip((db - top + 45) / 45, 0, 1) * 255).astype(np.uint8).tobytes()).decode()
 
 
-def publish(item_id: str, source: str) -> None:
+def publish(item_id: str, source: str, headers=None) -> None:
     with _one_at_a_time:
         if (music._jget(music.KEY_NOW) or {}).get("id") != item_id:
             return  # skipped while waiting
-        music.cmd("SET", f"music:levels:{item_id}", analyse(source), "EX", 3600)
+        music.cmd("SET", f"music:levels:{item_id}", analyse(source, headers), "EX", 3600)
