@@ -129,13 +129,19 @@ export async function saveFormEntry(formId: string, discordId: string, entry: Re
   await upstash(["LPUSH", `lr:forms:${formId}`, discordId])
   await upstash(["LTRIM", `lr:forms:${formId}`, 0, 499])
 }
-/** True for a built-in or dashboard-made form that is switched on. */
-export async function isOpenForm(formId: string) {
-  const raw = await upstash(["GET", "site:forms"]).catch(() => null)
-  let saved: any[] = []
-  try { saved = JSON.parse(raw || "{}").forms || [] } catch {}
-  const form = saved.find((f) => f.id === formId) || defaults.forms.find((f) => f.id === formId)
-  return !!form && form.enabled !== false
+/** The built-in or dashboard-made form, if it is switched on. */
+export async function getOpenForm(formId: string): Promise<any | null> {
+  const raw = await upstash(["GET", "site:forms"])
+  let saved: any = {}
+  try { saved = JSON.parse(raw || "{}") } catch {}
+  const form = (saved.forms || []).find((f: any) => f.id === formId)
+    || ((saved.removed || []).includes(formId) ? null : defaults.forms.find((f) => f.id === formId))
+  return form && form.enabled !== false ? form : null
+}
+/** For writes: a store error must not look like "no application yet". */
+export async function readApplication(discordId: string): Promise<ApplicationData | null> {
+  const raw = await upstash(["GET", `lr:app:${discordId}`])
+  return raw ? JSON.parse(raw) : null
 }
 export async function clearReviewMarker(discordId: string) {
   await upstash(["DEL", `lr:review:${discordId}`]).catch(() => null)

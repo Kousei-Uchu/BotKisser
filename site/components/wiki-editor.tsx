@@ -11,11 +11,15 @@ export function WikiEditor({ slug }: { slug: string }) {
   const [status, setStatus] = useState("")
   const [history, setHistory] = useState<Rev[]>([])
   const [title, setTitle] = useState("")
+  const [base, setBase] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState("")
 
   async function load() {
     setLoading(true)
-    const res = await fetch(`/api/wiki/edit?slug=${encodeURIComponent(slug)}`, { cache: "no-store" })
-    const data = await res.json()
+    const res = await fetch(`/api/wiki/edit?slug=${encodeURIComponent(slug)}`, { cache: "no-store" }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    if (!res?.ok || !data) { setLoadError(data?.error || "Couldn't load this page."); setLoading(false); return }
+    setBase(data.override?.revisionId || null)
     setTitle(data.page?.title || slug)
     setContent(data.override?.content || data.page?.source || "")
     setHistory(data.history || [])
@@ -29,16 +33,17 @@ export function WikiEditor({ slug }: { slug: string }) {
     const res = await fetch("/api/wiki/edit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slug, content, message }),
-    })
-    const data = await res.json()
-    if (!res.ok) { setStatus(data.error || "Save failed"); return }
+      body: JSON.stringify({ slug, content, message, baseRevisionId: base }),
+    }).catch(() => null)
+    const data = (await res?.json().catch(() => null)) || {}
+    if (!res?.ok) { setStatus(data.error || "Save failed"); return }
     setStatus(`Saved revision ${String(data.revision?.id || "").slice(0, 8)}`)
     setMessage("")
     await load()
   }
 
   if (loading) return <p className="text-muted-foreground">Loading editor...</p>
+  if (loadError) return <p role="alert" className="text-foreground">{loadError}</p>
   return (
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">

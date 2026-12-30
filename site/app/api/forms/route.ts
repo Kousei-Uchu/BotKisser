@@ -20,7 +20,7 @@ export async function GET() {
       const parsed = JSON.parse(data.result)
       if (parsed && Array.isArray(parsed.forms)) {
         // Merge in any missing default forms (e.g. newly added ban-appeal/mod apps)
-        const ids = new Set(parsed.forms.map((f: any) => f.id))
+        const ids = new Set([...parsed.forms.map((f: any) => f.id), ...(parsed.removed || [])])
         for (const df of DEFAULT.forms) {
           if (!ids.has(df.id)) parsed.forms.push(df as any)
         }

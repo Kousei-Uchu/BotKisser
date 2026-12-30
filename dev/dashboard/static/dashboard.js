@@ -1468,7 +1468,8 @@ async function loadSite() {
     if (state.siteSection === "raw") {
       const raw = document.getElementById("site-raw-json");
       if (raw) {
-        try { state.siteContent = JSON.parse(raw.value); } catch {}
+        try { state.siteContent = JSON.parse(raw.value); }
+        catch { throw new Error("The raw JSON isn't valid. Fix it first."); }
       }
       return state.siteContent || {};
     }
@@ -2814,7 +2815,7 @@ async function loadSite() {
   document.getElementById("site-section-list")?.addEventListener("click", (event) => {
     const btn = event.target.closest("[data-site-section]");
     if (!btn) return;
-    collectSiteEditor();
+    try { collectSiteEditor(); } catch (error) { showToast(error.message, true); return; }
     state.siteSection = btn.dataset.siteSection;
     renderSiteEditor();
   });

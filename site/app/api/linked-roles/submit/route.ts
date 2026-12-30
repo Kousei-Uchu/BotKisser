@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
-import { verifyState, getLinkedSession, saveApplication, getApplication, clearReviewMarker, saveFormEntry, isOpenForm } from "@/lib/linked-roles"
+import { checkAnswers } from "@/lib/form-answers"
+import { verifyState, getLinkedSession, saveApplication, readApplication, clearReviewMarker, saveFormEntry, getOpenForm } from "@/lib/linked-roles"
 
 function s(v: any, max: number) { return String(v ?? "").trim().slice(0, max) }
 
@@ -41,6 +42,14 @@ async function isGuildAdmin(discordId: string): Promise<boolean> {
 }
 
 export async function POST(request: NextRequest) {
+  try {
+    return await submit(request)
+  } catch {
+    return NextResponse.json({ error: "Couldn't save your submission. Please try again." }, { status: 502 })
+  }
+}
+
+async function submit(request: NextRequest) {
   const cookie = request.cookies.get("den_lr_session")?.value || ""
   const state = verifyState(cookie)
   if (!state?.uid) return NextResponse.json({ error: "Not connected" }, { status: 401 })
@@ -49,18 +58,12 @@ export async function POST(request: NextRequest) {
   const formId = String((raw as any).__formId || "den-application")
   const assistedTargetId = String((raw as any).__assistedTargetId || "").trim()
 
-  if (!(await isOpenForm(formId))) {
+  const form = await getOpenForm(formId)
+  if (!form) {
     return NextResponse.json({ error: "That form isn't accepting submissions" }, { status: 400 })
   }
-
-  // known fields (default form) + keep any extra dynamic fields
-  const answers: Record<string, string> = {}
-  for (const [k, v] of Object.entries(raw).slice(0, 40)) {
-    if (k.startsWith("__") || k.length > 60) continue
-    if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
-      answers[k] = s(v, 2000)
-    }
-  }
+  const { answers, error } = checkAnswers(form, raw as Record<string, unknown>)
+  if (error) return NextResponse.json({ error }, { status: 400 })
 
   // Ban appeal / moderator application
   if (formId !== "den-application") {
@@ -84,25 +87,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true })
   }
 
-  // Basic validation for default den-application fields when present/expected
-  const required = ["preferredName","pronouns","about","age","fursonaName","fursonaSpecies","aboutFursona","joinGoals"]
-  for (const k of required) {
-    if (k in answers && !answers[k]) return NextResponse.json({ error: `${k} is required` }, { status: 400 })
-    // if the form sent this field set at all, enforce; if using a custom form it may omit
-  }
-  // If it's the default-style submission (has preferredName key), enforce requireds
-  const looksLikeDefault = "preferredName" in answers || "aboutFursona" in answers
-  if (looksLikeDefault) {
-    for (const k of required) {
-      if (!answers[k]) return NextResponse.json({ error: `Missing required field: ${k}` }, { status: 400 })
-    }
-    if (answers.age && !/^\d{1,3}$/.test(answers.age)) return NextResponse.json({ error: "Age must be a number" }, { status: 400 })
-    if (answers.age && Number(answers.age) < 13) return NextResponse.json({ error: "You need to be at least 13 to use Discord and join The Den" }, { status: 400 })
-    if (answers.redditUsername && !answers.redditUsername.includes("u/")) return NextResponse.json({ error: "Reddit username must include u/" }, { status: 400 })
-    if (answers.pronounsPage && !answers.pronounsPage.includes("https://")) return NextResponse.json({ error: "Pronouns page must be a https:// link" }, { status: 400 })
-    if (answers.birthday && !/^\d{2}\/\d{2}\/\d{4}$/.test(answers.birthday)) return NextResponse.json({ error: "Birthday must be DD/MM/YYYY" }, { status: 400 })
-  }
-
   let targetDiscordId = String(state.uid)
   let targetUsername = String(state.u || "")
   if (assistedTargetId) {
@@ -110,14 +94,14 @@ export async function POST(request: NextRequest) {
     if (!ok) return NextResponse.json({ error: "Assisted mode requires Admin+" }, { status: 403 })
     if (!/^\d{15,20}$/.test(assistedTargetId)) return NextResponse.json({ error: "Invalid target user ID" }, { status: 400 })
     targetDiscordId = assistedTargetId
-    targetUsername = String((raw as any).__assistedTargetName || assistedTargetId)
+    targetUsername = s((raw as any).__assistedTargetName || assistedTargetId, 100)
   } else if (!(await getLinkedSession(String(state.uid)))) {
     return NextResponse.json({ error: "Session expired, reconnect Discord" }, { status: 401 })
   }
-  const existing = await getApplication(targetDiscordId)
+  const existing = await readApplication(targetDiscordId)
 
   // Birthday/age consistency check (default form)
-  if (looksLikeDefault && answers.birthday && answers.age) {
+  if (answers.birthday && answers.age) {
     const m = answers.birthday.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
     const ageNum = parseInt(answers.age, 10)
     if (m && !Number.isNaN(ageNum)) {

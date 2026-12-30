@@ -299,7 +299,7 @@ def create_app(
     @app.after_request
     def set_security_headers(response):
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; style-src 'self'; "
+            "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; "
             "img-src 'self' data: https://cdn.discordapp.com https://media.discordapp.net; "
             "connect-src 'self'; frame-ancestors 'none'; "
             "base-uri 'self'; form-action 'self'"
@@ -1475,6 +1475,7 @@ def create_app(
         if not isinstance(data, dict) or not isinstance(data.get("forms"), list):
             return _default_forms()
         ids = {f.get("id") for f in data["forms"]}
+        ids |= set(data.get("removed") or [])
         data["forms"] += [f for f in _default_forms()["forms"] if f["id"] not in ids]
         return data
 
@@ -1503,14 +1504,21 @@ def create_app(
             if not isinstance(f, dict): continue
             fid = re.sub(r"[^a-z0-9-]+", "-", str(f.get("id") or "").strip().lower()).strip("-")[:40] or "form"
             if fid in seen:
-                fid = fid + "-2"
+                raise DashboardError(f"Two forms use the ID '{fid}'. Give each form its own.")
             seen.add(fid)
             questions = []
             for q in (f.get("questions") or []):
                 if not isinstance(q, dict): continue
                 qid = str(q.get("id") or "").strip()[:60]
                 label = str(q.get("label") or "").strip()
-                if not qid or not label: continue
+                if not qid or not label:
+                    raise DashboardError("Every question needs its text and an ID.")
+                if any(x["id"] == qid for x in questions):
+                    raise DashboardError(f"Two questions in one form use the ID '{qid}'.")
+                try:
+                    max_length = max(0, int(q.get("maxLength") or 0)) or None
+                except (TypeError, ValueError) as exc:
+                    raise DashboardError("Max length must be a whole number.") from exc
                 qtype = str(q.get("type") or "text").strip().lower()
                 if qtype not in {"text","textarea","timezone","select","checkbox","number"}:
                     qtype = "text"
@@ -1524,7 +1532,7 @@ def create_app(
                     "label": label,
                     "required": bool(q.get("required")),
                     "placeholder": str(q.get("placeholder") or ""),
-                    "maxLength": int(q.get("maxLength") or 0) or None,
+                    "maxLength": max_length,
                     "validation": str(q.get("validation") or ""),
                     "options": [str(x) for x in (q.get("options") or []) if str(x).strip()][:100],
                 })
@@ -1535,7 +1543,10 @@ def create_app(
                 "description": str(f.get("description") or ""),
                 "questions": questions,
             })
-        data = {"forms": cleaned}
+        if "den-application" not in seen:
+            raise DashboardError("The Den application can't be deleted. Turn off 'Accepting submissions' instead.")
+        removed = [f["id"] for f in _default_forms()["forms"] if f["id"] not in seen]
+        data = {"forms": cleaned, "removed": removed}
         _write_json_file(_forms_path(), data)
         published = _push_forms_to_upstash(data)
         _audit("forms.save", f"{len(cleaned)} forms")
@@ -1765,8 +1776,7 @@ def create_app(
                 except Exception:
                     pass
             resolved.append(entry)
-        if resolved:
-            generated["testimonials"] = resolved
+        generated["testimonials"] = resolved
         generated["generatedAt"] = datetime.now(timezone.utc).isoformat()
         generated["_debug_sync"] = debug
         _write_json_file(_site_generated_path(), generated)
