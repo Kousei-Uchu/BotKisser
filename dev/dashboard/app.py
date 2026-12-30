@@ -97,6 +97,20 @@ def _is_tailscale_ip(value: str) -> bool:
     return address in tailscale_network
 
 
+def _trusted_host(host: str) -> bool:
+    """Without a password, refuse public domain names: a website could point one at us (DNS rebinding)."""
+    name = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+    name = name.strip("[]").lower().rstrip(".")
+    allowed = {h.strip().lower() for h in os.getenv("DASHBOARD_ALLOWED_HOSTS", "").split(",") if h.strip()}
+    if name in allowed or "." not in name or name.endswith(".ts.net"):
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return False
+
+
 def _restore_sensitive(original: Any, submitted: Any) -> Any:
     if isinstance(original, dict) and isinstance(submitted, dict):
         restored = {}
@@ -154,6 +168,7 @@ def _open_readonly(path: Path) -> sqlite3.Connection | None:
 @contextmanager
 def _transaction(path: Path, timeout: float = 5) -> Iterator[sqlite3.Connection]:
     connection = sqlite3.connect(path, timeout=timeout)
+    connection.row_factory = sqlite3.Row
     try:
         with connection:
             yield connection
@@ -344,6 +359,8 @@ def create_app(
         if request.endpoint in {"static", "login", "debrief_preview_file", "oauth_callback"}:  # the preview files check their own signed link
             return None
         password = app.config["DASHBOARD_PASSWORD"]
+        if not password and not _trusted_host(request.host):
+            return "Open the dashboard by its Tailscale address, or add this name to DASHBOARD_ALLOWED_HOSTS.", 403
         if not password and not app.config["DASHBOARD_TAILSCALE_ONLY"]:
             if request.path.startswith("/api/"):
                 return jsonify({"error": "Passwordless access requires a Tailscale-only listener."}), 503
@@ -733,8 +750,8 @@ def create_app(
         if cog is None:
             raise DashboardError("Maintenance cog is not loaded.", 503)
         async def run_cleanup():
-            warn_deleted = cog.mod_db.cleanup_warnings_duplicates()
-            modlog_deleted = cog.mod_db.cleanup_modlogs_duplicates()
+            warn_deleted = cog.mod_db.clean_warnings_duplicates()
+            modlog_deleted = cog.mod_db.clean_modlogs_duplicates()
             status_deleted = await asyncio.to_thread(cog.analytics_db.cleanup_old_entries, cog.archive_days, cog.archive_dir)
             return {"warning_duplicates_removed": warn_deleted, "modlog_duplicates_removed": modlog_deleted,
                     "analytics_archived_removed": status_deleted}
@@ -1040,13 +1057,6 @@ def create_app(
                     bot_member = guild.me
                     if bot_member is None or not channel.permissions_for(bot_member).send_messages:
                         raise DashboardError("The bot cannot send messages in the selected rules channel.", 403)
-                    # delete old published messages
-                    for mid in list(published_message_ids):
-                        try:
-                            msg = await channel.fetch_message(int(mid))
-                            await msg.delete()
-                        except Exception:
-                            pass
                     # build new messages (chunked)
                     lines = [f"**Server Rules (v{new_version})**", ""]
                     for i, rule in enumerate(draft_rules, 1):
@@ -1069,11 +1079,28 @@ def create_app(
                         chunks.append(current.strip())
                     if not chunks:
                         chunks = [text[:1900]]
-                    new_ids = []
-                    for chunk in chunks[:10]:
-                        sent = await channel.send(chunk)
-                        new_ids.append(str(sent.id))
-                    return new_ids
+                    if len(chunks) > 10:
+                        raise DashboardError("The rules are too long to publish (over 10 messages). Shorten some.")
+
+                    sent_messages = []
+                    try:
+                        for chunk in chunks:
+                            sent_messages.append(await channel.send(chunk))
+                    except Exception:
+                        for sent in sent_messages:  # keep the old rules up, not half of the new ones
+                            try:
+                                await sent.delete()
+                            except Exception:
+                                pass
+                        raise
+
+                    for mid in list(published_message_ids):
+                        try:
+                            msg = await channel.fetch_message(int(mid))
+                            await msg.delete()
+                        except Exception:
+                            pass
+                    return [str(sent.id) for sent in sent_messages]
                 published_message_ids = _run_discord(publish_messages())
             merged["published_message_ids"] = published_message_ids
             _save_rules_cfg(current, merged)
