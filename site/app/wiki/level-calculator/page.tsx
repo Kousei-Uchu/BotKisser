@@ -7,7 +7,7 @@ export default function LevelCalculatorWikiPage() {
     <article>
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold tracking-[1.4px] text-muted-foreground uppercase">Botkisser Features</p>
+          <p className="text-xs font-semibold tracking-[1.4px] text-muted-foreground uppercase">Botkisser · Features</p>
           <h1 className="mt-2 text-2xl font-bold tracking-[-0.5px]">Level XP Calculator</h1>
           <p className="mt-2 text-sm text-muted-foreground">Figure out how much XP and how many messages you need to reach a level.</p>
         </div>
