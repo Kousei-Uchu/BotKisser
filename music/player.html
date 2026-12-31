@@ -167,6 +167,58 @@ async function probe(url, label) {
     dbg(label + ' fetch error', String(e));
   }
 }
+function rewriteYTScript(src) {
+  // Discord Activity proxy: rewrite hardcoded YouTube URLs so follow-up loads stay inside mapped prefixes.
+  if (!inDiscord) return src;
+  const base = location.origin;
+  return src
+    .replaceAll('https:\\/\\/www.youtube.com', (base + '/.proxy/youtube').replaceAll('/', '\\/'))
+    .replaceAll('https:\\/\\/www.youtube-nocookie.com', (base + '/.proxy/youtube-nocookie').replaceAll('/', '\\/'))
+    .replaceAll('https:\\/\\/s.ytimg.com', (base + '/.proxy/sytimg').replaceAll('/', '\\/'))
+    .replaceAll('https:\\/\\/i.ytimg.com', (base + '/.proxy/ytimg').replaceAll('/', '\\/'))
+    .replaceAll('https://www.youtube.com', base + '/.proxy/youtube')
+    .replaceAll('https://www.youtube-nocookie.com', base + '/.proxy/youtube-nocookie')
+    .replaceAll('https://s.ytimg.com', base + '/.proxy/sytimg')
+    .replaceAll('https://i.ytimg.com', base + '/.proxy/ytimg');
+}
+function installYTProxyHook() {
+  if (!inDiscord || window.__ytProxyHook) return;
+  window.__ytProxyHook = true;
+  const _create = document.createElement.bind(document);
+  document.createElement = function(tag) {
+    const el = _create(tag);
+    if (String(tag).toLowerCase() === 'script') {
+      const desc = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, 'src');
+      if (desc && desc.set) {
+        Object.defineProperty(el, 'src', {
+          set(v) { const rv = rewriteYTScript(String(v)); if (rv !== String(v)) dbg('rewrote script src', {from:String(v), to:rv}); desc.set.call(this, rv); },
+          get() { return desc.get ? desc.get.call(this) : el.getAttribute('src'); },
+          configurable: true
+        });
+      }
+    }
+    return el;
+  };
+  dbg('yt proxy hook installed');
+}
+async function loadYTScriptProxied() {
+  try {
+    installYTProxyHook();
+    dbg('fetching yt api for rewrite', ytApi);
+    const r = await fetch(ytApi, {cache:'no-store'});
+    const src = await r.text();
+    dbg('yt api fetched', {status:r.status, len:src.length});
+    const rewritten = rewriteYTScript(src);
+    dbg('yt api rewritten', {changed: rewritten !== src, len: rewritten.length});
+    const tag = document.createElement('script');
+    tag.text = rewritten;
+    tag.onerror = (e) => dbg('rewritten yt script ERROR', String(e));
+    document.head.appendChild(tag);
+    dbg('rewritten yt script injected');
+  } catch (e) {
+    dbg('yt api rewrite load failed', String(e));
+  }
+}
 function ensureYT() {
   if (window.YT && window.YT.Player) { dbg('ensureYT: YT already ready'); loadYTPlayer(); return; }
   if (window.__ytLoading) { dbg('ensureYT: already loading'); return; }
@@ -174,11 +226,15 @@ function ensureYT() {
   dbg('ensureYT: loading script', ytApi);
   probe(ytApi, 'probe ytApi');
   window.onYouTubeIframeAPIReady = () => { dbg('onYouTubeIframeAPIReady'); ytReady = true; loadYTPlayer(); };
-  const tag = document.createElement('script');
-  tag.src = ytApi;
-  tag.onload = () => { dbg('yt api script loaded', ytApi, {hasYT:!!window.YT, hasYTPlayer:!!(window.YT&&window.YT.Player)}); setTimeout(() => dbg('yt after load', {hasYT:!!window.YT, keys: window.YT ? Object.keys(window.YT).slice(0,10) : []}), 2000); };
-  tag.onerror = (e) => dbg('yt api script ERROR', ytApi, String(e));
-  document.head.appendChild(tag);
+  if (inDiscord) {
+    loadYTScriptProxied();
+  } else {
+    const tag = document.createElement('script');
+    tag.src = ytApi;
+    tag.onload = () => { dbg('yt api script loaded', ytApi, {hasYT:!!window.YT, hasYTPlayer:!!(window.YT&&window.YT.Player)}); setTimeout(() => dbg('yt after load', {hasYT:!!window.YT, keys: window.YT ? Object.keys(window.YT).slice(0,10) : []}), 2000); };
+    tag.onerror = (e) => dbg('yt api script ERROR', ytApi, String(e));
+    document.head.appendChild(tag);
+  }
   setTimeout(() => dbg('yt timeout check', {hasYT:!!window.YT, hasYTPlayer:!!(window.YT&&window.YT.Player), loading:window.__ytLoading, ready:ytReady}), 5000);
 }
 function loadYTPlayer() {
