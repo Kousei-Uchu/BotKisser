@@ -1,7 +1,9 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { midnightIn, targetYear } from "@/lib/new-year"
+import { createFireworks } from "./nye-fireworks"
+import "./nye.css"
 
 type Member = { id: string; name: string; avatar: string | null; zone: string }
 
@@ -16,7 +18,48 @@ export function NyeTracker({ userId }: { userId: string }) {
   const [error, setError] = useState("")
   const [now, setNow] = useState(0)
 
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const show = useRef<ReturnType<typeof createFireworks> | null>(null)
+  const openedAt = useRef(0)
+  const celebrated = useRef(new Set<string>())
+  const preview = useRef<Map<string, number> | null>(null)
+  const [mine, setMine] = useState<"off" | "show" | "message">("off")
+  const ready = !!members && !!now
+
+  // ?preview fakes a few midnights just after the page opens, on your screen only
+  if (members && !preview.current && typeof window !== "undefined" && new URLSearchParams(window.location.search).has("preview")) {
+    const t = Date.now()
+    preview.current = new Map(members.filter((m) => m.id !== userId).slice(0, 2).map((m, i) => [m.id, t + 5000 + i * 7000]))
+    preview.current.set(userId, t + 20000)
+  }
+  const atFor = (m: Member, year: number) => preview.current?.get(m.id) ?? midnightIn(m.zone, year)
+
   useEffect(() => {
+    if (!ready || !canvas.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const fx = (show.current = createFireworks(canvas.current))
+    fx.volley(3, 0.8)
+    const ambient = setInterval(() => fx.volley(1, 0.6), 7000)
+    return () => { clearInterval(ambient); fx.destroy(); show.current = null }
+  }, [ready])
+
+  // Set off fireworks for every midnight that passes while the page is open
+  useEffect(() => {
+      if (!members || !now) return
+    const year = targetYear(now)
+    for (const m of members) {
+      const at = atFor(m, year), key = `${m.id}:${year}`
+      if (at > now || at <= openedAt.current || celebrated.current.has(key)) continue
+      celebrated.current.add(key)
+      if (m.id === userId) {
+        setMine("show")
+        if (show.current) show.current.finale(60, () => setMine("message"))
+        else setMine("message")
+      } else show.current?.volley(8)
+    }
+  }, [members, now, userId])
+
+  useEffect(() => {
+    openedAt.current = Date.now()
     const load = async () => {
       try {
         const res = await fetch("/api/timezone/members", { cache: "no-store" })
@@ -38,35 +81,52 @@ export function NyeTracker({ userId }: { userId: string }) {
   if (!members || !now) return <p className="px-4 py-32 text-center text-muted-foreground" role="status">{error || "Loading the countdown…"}</p>
 
   const year = targetYear(now)
-  const all = members.map((m) => ({ ...m, at: midnightIn(m.zone, year) }))
-  const waiting = all.filter((m) => m.at > now).sort((a, b) => a.at - b.at || a.name.localeCompare(b.name))
-  const arrived = all.filter((m) => m.at <= now).sort((a, b) => b.at - a.at || a.name.localeCompare(b.name))
+  const all = members.map((m) => ({ ...m, at: atFor(m, year) }))
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
+  const fresh = all.filter((m) => m.at <= now && now - m.at < 5 * 60_000).sort((a, b) => b.at - a.at || byName(a, b))
+  const waiting = all.filter((m) => m.at > now).sort((a, b) => a.at - b.at || byName(a, b))
+  const arrived = all.filter((m) => now - m.at >= 5 * 60_000).sort((a, b) => b.at - a.at || byName(a, b))
 
-  const list = (title: string, people: typeof all, empty: string) => (
-    <section>
-      <h2 className="mb-3 text-lg font-semibold">{title} ({people.length})</h2>
-      {people.length === 0 && <p className="text-muted-foreground">{empty}</p>}
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {people.map((m) => (
-          <li key={m.id} className={`flex items-center gap-3 rounded-xl border p-3 ${m.id === userId ? "border-primary" : "border-border"}`}>
-            {m.avatar && <img src={m.avatar} alt="" className="h-10 w-10 rounded-full object-cover" />}
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-semibold">{m.name}{m.id === userId ? " (you)" : ""}</p>
-              <p className="truncate text-sm text-muted-foreground">{new Date(now).toLocaleTimeString([], { timeZone: m.zone, hour: "numeric", minute: "2-digit" })} · {m.zone}</p>
-            </div>
-            <span className="font-bold tabular-nums">{m.at > now ? countdown(m.at - now) : "🎆"}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
+  const cards = (people: typeof all, isFresh = false) => (
+    <ul className="flex flex-wrap justify-center gap-4">
+      {people.map((m) => (
+        <li key={m.id} className={`nye-card ${isFresh ? "nye-fresh" : ""} ${m.id === userId ? "nye-you" : ""}`}>
+          {isFresh && [["8%", "18%", "0s"], ["88%", "30%", ".6s"], ["75%", "82%", "1.2s"]].map(([left, top, animationDelay]) => <span key={left} aria-hidden className="nye-pop" style={{ left, top, animationDelay }} />)}
+          {m.avatar ? <img src={m.avatar} alt="" /> : <span className="nye-face" aria-hidden>🐾</span>}
+          <p className="mt-2 w-full truncate font-semibold">{m.name}{m.id === userId ? " (you)" : ""}</p>
+          <p className="text-xs opacity-70">{new Date(now).toLocaleTimeString([], { timeZone: m.zone, hour: "numeric", minute: "2-digit" })} in {m.zone.split("/").pop()!.replace(/_/g, " ")}</p>
+          <p className="mt-1 font-bold tabular-nums text-[#ffd77a]">{m.at > now ? countdown(m.at - now) : isFresh ? "Happy New Year!" : "🥂"}</p>
+        </li>
+      ))}
+    </ul>
   )
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 px-4 pb-16 pt-28 sm:px-6">
-      <h1 className="text-4xl font-bold md:text-5xl" style={{ fontFamily: "var(--font-display)" }}>New Year {year}</h1>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {list("Still counting down", waiting, "Everyone is in the new year!")}
-      {list(`Already in ${year}`, arrived, "Nobody yet.")}
+    <div className="nye">
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Limelight&display=swap" />
+      <div className="nye-stars" aria-hidden />
+      <div className="nye-lights" aria-hidden>
+        {Array.from({ length: 18 }, (_, i) => <i key={i} style={{ color: ["#ffd77a", "#ff9ec4", "#bcf28b", "#c1a8ff"][i % 4], animationDelay: `${(i % 5) * 0.3}s`, marginTop: i % 3 === 1 ? 10 : 2 }} />)}
+      </div>
+      <div className="mx-auto max-w-5xl space-y-14 px-4 pb-20 pt-12">
+        <h1 className="nye-title"><span className="text-2xl">The Den rings in</span><span className="nye-year">{year}</span></h1>
+        {error && <p role="alert" className="text-center text-sm text-destructive">{error}</p>}
+        <div aria-live="polite">{fresh.length > 0 && <section><h2>Just arrived in {year}</h2>{cards(fresh, true)}</section>}</div>
+        {waiting.length > 0
+          ? <section><h2>Waiting for midnight</h2>{cards(waiting)}</section>
+          : <h2>The whole Den has made it to {year}</h2>}
+        {arrived.length > 0 && <section><h2>Already celebrating</h2>{cards(arrived)}</section>}
+      </div>
+      {mine !== "off" && (
+        <>
+          <div className="nye-night" />
+          <div className="nye-message" role="status" style={mine === "show" ? { placeContent: "end center", paddingBottom: "3rem" } : undefined}>
+            {mine === "message" && <p>Happy New Year from The Den!</p>}
+            <button onClick={() => { show.current?.stop(); setMine("off") }}>{mine === "message" ? "Back to the party" : "Skip the show"}</button>
+          </div>
+        </>
+      )}
+      <canvas ref={canvas} className="nye-canvas" aria-hidden />
     </div>
   )
 }

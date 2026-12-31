@@ -1,0 +1,25 @@
+.nye{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(#0a0b24,#1b1440 55%,#2a1a45);color:#fff4d6}
+.nye-stars{position:absolute;inset:0;z-index:-1;background-image:radial-gradient(1px 1px at 20px 30px,#fff,transparent),radial-gradient(1.5px 1.5px at 130px 90px,#ffd77a,transparent),radial-gradient(1px 1px at 80px 160px,#c1a8ff,transparent);background-size:190px 210px;animation:nye-twinkle 4s ease-in-out infinite alternate}
+.nye-lights{display:flex;justify-content:space-between;border-top:2px solid #56467e;padding:0 8px;overflow:hidden}
+.nye-lights i{width:10px;height:15px;border-radius:50%;background:currentColor;box-shadow:0 0 14px 4px currentColor;animation:nye-twinkle 1.6s ease-in-out infinite alternate}
+.nye-title{font-family:Limelight,Georgia,serif;text-align:center;line-height:1}
+.nye-year{display:block;font-size:clamp(5rem,24vw,13rem);background:linear-gradient(100deg,#c99532 20%,#fff4d6 45%,#ffd77a 60%,#c99532 80%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:nye-shine 5s linear infinite}
+.nye h2{font-family:Limelight,Georgia,serif;font-size:1.6rem;text-align:center;color:#ffd77a;margin-bottom:1.25rem}
+.nye-card{position:relative;display:flex;flex-direction:column;align-items:center;width:10rem;padding:1.25rem .75rem;text-align:center;border:1px solid #ffd77a55;border-radius:6rem 6rem 1rem 1rem;background:#ffffff0d}
+.nye-card img,.nye-face{width:4rem;height:4rem;border-radius:50%;object-fit:cover;border:2px solid #ffd77a;background:#2a1a45}
+.nye-face{display:grid;place-items:center;font-size:1.5rem}
+.nye-you{border:2px solid #bcf28b;box-shadow:0 0 24px #bcf28b55}
+.nye-fresh{width:13rem;background:#ffd77a1f;animation:nye-glow 1.4s ease-in-out infinite alternate}
+.nye-pop{position:absolute;width:5px;height:5px;border-radius:50%;pointer-events:none;animation:nye-pop 1.8s ease-out infinite;box-shadow:0 -28px #ffd77a,20px -20px #ff9ec4,28px 0 #bcf28b,20px 20px #8fd8ff,0 28px #ffd77a,-20px 20px #c1a8ff,-28px 0 #ff9ec4,-20px -20px #bcf28b}
+.nye-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:40}
+.nye-night{position:fixed;inset:0;z-index:55;background:#070718e6}
+.nye-night~.nye-canvas{z-index:60}
+.nye-message{position:fixed;inset:0;z-index:70;display:grid;place-content:center;justify-items:center;gap:1.5rem;padding:1.5rem;text-align:center;pointer-events:none}
+.nye-message p{font-family:Limelight,Georgia,serif;font-size:clamp(2.2rem,8vw,5rem);text-shadow:0 0 30px #ffb52e;animation:nye-in 1.2s ease-out both}
+.nye-message button{pointer-events:auto;border:1px solid #ffd77a;border-radius:99px;padding:.5rem 1.5rem;background:#1b1440}
+@keyframes nye-twinkle{from{opacity:.35}to{opacity:1}}
+@keyframes nye-shine{to{background-position:-250% 0}}
+@keyframes nye-glow{from{box-shadow:0 0 10px #ffd77a44}to{box-shadow:0 0 36px #ffd77acc}}
+@keyframes nye-pop{0%{transform:scale(0);opacity:1}70%{opacity:1}100%{transform:scale(1.5);opacity:0}}
+@keyframes nye-in{from{opacity:0;transform:scale(.6)}}
+@media (prefers-reduced-motion:reduce){.nye *{animation:none!important}.nye-pop,.nye-canvas{display:none}}
