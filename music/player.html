@@ -150,7 +150,7 @@ const ytHost = inDiscord ? (location.origin + "/.proxy/youtube-nocookie") : "htt
 const ytApi  = inDiscord ? "/.proxy/youtube/iframe_api" : "https://www.youtube.com/iframe_api";
 function dbg(...args) {
   // log the once-a-second messages only the first time
-  if (/^(sync: waiting|ensureYT: YT already|loadYTPlayer: skip)/.test(args[0]) && (dbg[args[0]] = (dbg[args[0]] || 0) + 1) > 1) return;
+  if (/^(yt playVideo|sync: waiting|ensureYT: YT already|loadYTPlayer: skip)/.test(args[0]) && (dbg[args[0]] = (dbg[args[0]] || 0) + 1) > 1) return;
   const msg = args.map(a => { try { return typeof a === 'string' ? a : JSON.stringify(a); } catch { return String(a); } }).join(' ');
   console.log('[music]', ...args);
   let box = document.getElementById('dbg');
@@ -253,6 +253,15 @@ function loadDiscordPlayer() {
         } catch (e) {}
       }, 3000);
       sync();
+      // if it still hasn't started, report what the player asked YouTube for and what came back
+      setTimeout(() => {
+        const w = frame.contentWindow, d = w.document, v = d.querySelector('video');
+        dbg('after 10s requests', w.performance.getEntriesByType('resource')
+          .filter(r => /youtubei\/v1\/(player|next)|videoplayback|generate_204/.test(r.name))
+          .slice(-12).map(r => r.responseStatus + ' ' + new URL(r.name).host.split('.')[0] + new URL(r.name).pathname));
+        dbg('after 10s video', {ready: v?.readyState, network: v?.networkState, error: v?.error?.code, hasSrc: !!v?.currentSrc,
+          shown: (d.querySelector('.ytp-error')?.innerText || '').slice(0, 150)});
+      }, 10000);
     } else if (++tries > 100) { clearInterval(timer); dbg('direct player never appeared'); }
   }, 200);
 }
