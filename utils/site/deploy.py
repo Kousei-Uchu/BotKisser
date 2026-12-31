@@ -131,6 +131,11 @@ def _stage_arcade(stage: Path) -> None:
             shutil.copytree(cand, dst)
             print("Arcade debrief static staged.")
             break
+    # Ensure no-debrief page exists (never show server-only debrief)
+    no_debrief_src = SITE / "public" / "debrief" / "no-debrief.html"
+    if no_debrief_src.exists():
+        (pub / "debrief").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(no_debrief_src, pub / "debrief" / "no-debrief.html")
     # vercel.json rewrites for arcade python API
     vercel_json = {
         "functions": {"api/arcade.py": {"maxDuration": 30}},

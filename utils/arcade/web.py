@@ -1,5 +1,5 @@
 """Vercel entry point (deployed as api/index.py)."""
-import os, sys, json, time, asyncio, threading, secrets
+import os, sys, json, time, asyncio, threading, secrets, hmac, hashlib, base64
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -26,6 +26,62 @@ def release_ms(rec):
     if d.tzinfo is None:
         d = d.replace(tzinfo=ZoneInfo("Australia/Sydney"))
     return int(d.timestamp() * 1000)
+
+DENMATE_ROLE_ID = str(os.environ.get("DEN_MEMBER_ROLE_ID") or os.environ.get("WIKI_MEMBER_ROLE_ID") or "1388159784221413472")
+SITE_SESSION_COOKIE = "den_wiki_session"
+
+
+def _b64url_decode(s: str) -> bytes:
+    s = str(s or "")
+    return base64.urlsafe_b64decode(s + ("=" * (-len(s) % 4)))
+
+
+def _verify_site_session(token: str | None) -> dict | None:
+    secret = os.environ.get("WIKI_SESSION_SECRET") or os.environ.get("DISCORD_CLIENT_SECRET") or ""
+    if not token or not secret or "." not in token:
+        return None
+    body, sig = token.split(".", 1)
+    if not body or not sig:
+        return None
+    expected = base64.urlsafe_b64encode(hmac.new(secret.encode(), body.encode(), hashlib.sha256).digest()).decode().rstrip("=")
+    if not hmac.compare_digest(sig, expected):
+        # also accept padded form just in case
+        expected2 = base64.urlsafe_b64encode(hmac.new(secret.encode(), body.encode(), hashlib.sha256).digest()).decode()
+        if not hmac.compare_digest(sig, expected2):
+            return None
+    try:
+        data = json.loads(_b64url_decode(body).decode("utf-8"))
+    except Exception:
+        return None
+    if not isinstance(data, dict) or not data.get("id") or not data.get("iat"):
+        return None
+    if time.time() * 1000 - float(data.get("iat", 0)) > 14 * 24 * 60 * 60 * 1000:
+        return None
+    return data
+
+
+def _get_cookie(headers: dict, name: str) -> str | None:
+    raw = headers.get("Cookie") or headers.get("cookie") or ""
+    for part in str(raw).split(";"):
+        part = part.strip()
+        if not part or "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        if k.strip() == name:
+            return v.strip()
+    return None
+
+
+def _site_user(headers: dict) -> dict | None:
+    user = _verify_site_session(_get_cookie(headers, SITE_SESSION_COOKIE))
+    if not user or not user.get("guildMember"):
+        return None
+    roles = {str(r) for r in (user.get("roles") or [])}
+    level = str(user.get("permissionLevel") or "")
+    if DENMATE_ROLE_ID in roles or level in {"Admin", "Aspen Only", "Mod", "Helper"}:
+        return user
+    return None
+
 
 def debrief_record():
     rec = load("debrief")
@@ -85,15 +141,15 @@ def reload_check(b):
 
 def countdown(b):
     """No sign-in: for the countdown page opened in an ordinary browser. ?debug=<key> skips the wait.
-    It only ever leads to the server story; personal pages need the Discord sign-in."""
+    It only ever leads to the personal debrief resolver (never the server-only debrief)."""
     rec, base, now, release, is_open = debrief_record()
     given, key = str(b.get("debug") or ""), rec.get("debug_key") or ""
     if key and secrets.compare_digest(given.encode(), key.encode()):
-        return web.json_response({"url": f"{base}/index.html", "now": now})
+        return web.json_response({"url": "/debrief", "now": now})
     if winter.gate_on(rec):
         raise web.HTTPForbidden(text="Open this from the Den Activity")
     if is_open:
-        return web.json_response({"url": f"{base}/index.html", "now": now})
+        return web.json_response({"url": "/debrief", "now": now})
     return web.json_response({"release": release, "now": now})
 
 async def no_refill(*args):  # the Pi restocks questions
@@ -150,7 +206,8 @@ async def login(b):
     return web.json_response({"session": key, "access_token": token, "game": slug, "mode": mode,
                               "reload": reload_token()})
 
-async def route(method, path, body):
+async def route(method, path, body, headers=None):
+    headers = headers or {}
     if method == "GET" and path == "/":
         return await game.shell(None)
     if method == "GET" and path.startswith("/game/") and path[6:] in arcade.games():
@@ -201,17 +258,27 @@ async def route(method, path, body):
         return web.Response(text=Path("winter/hearthwild.html").read_text(encoding="utf-8"), content_type="text/html")
     if method == "POST" and path.startswith("/api/winter/"):
         key = str(body.get("session"))
-        s = game.sessions.get(key)
-        game.sessions.local.pop(key, None)
-        if not s:
-            raise web.HTTPUnauthorized(text="Reopen the Activity")
-        game.sessions[key] = s
-        rec, _, _, _, is_open = debrief_record()
-        demo = s.get("mode") == "debug" and s["uid"] in rec.get("debug_ids", [])
-        out = winter.handle(path[12:], body, rec, s["uid"], demo)
+        s = game.sessions.get(key) if key else None
+        site_user = _site_user(headers)
+        uid = None
+        demo = False
+        if s:
+            game.sessions.local.pop(key, None)
+            game.sessions[key] = s
+            uid = str(s.get("uid") or "")
+            rec, _, _, _, is_open = debrief_record()
+            # Demo/debug mode only for Discord Activity testers, never for website users.
+            demo = s.get("mode") == "debug" and uid in rec.get("debug_ids", [])
+        elif site_user:
+            uid = str(site_user.get("id") or "")
+            rec, _, _, _, is_open = debrief_record()
+            demo = False
+        else:
+            raise web.HTTPUnauthorized(text="Sign in required")
+        out = winter.handle(path[12:], body, rec, uid, demo)
         if path == "/api/winter/state":
             if not demo:
-                cmd("SADD", "ws:members", str(s["uid"]))
+                cmd("SADD", "ws:members", str(uid))
             out["open"] = is_open
         return web.json_response(out)
     if method == "GET" and path == "/music":
@@ -220,6 +287,7 @@ async def route(method, path, body):
         action = path[len("/api/music/"):]
         key = str(body.get("session") or "")
         s = game.sessions.get(key) if key else None
+        site_user = _site_user(headers)
         if s:
             game.sessions.local.pop(key, None)
             game.sessions[key] = s
@@ -233,11 +301,19 @@ async def route(method, path, body):
             out = await asyncio.to_thread(music.handle, action, body, str(s.get("uid") or ""))
             return web.json_response(out)
         token = str(body.get("token") or body.get("key") or "")
+        uid = None
         if token:
             uid = cmd("GET", f"music:token:{token}")
-            if uid:
-                out = await asyncio.to_thread(music.handle, action, body, str(uid))
-                return web.json_response(out)
+        if not uid and site_user:
+            uid = str(site_user.get("id") or "")
+            # website users: auto-generate/use a token when asked, or just act as the signed-in user
+            if action == "bootstrap" or action == "link":
+                new = secrets.token_urlsafe(24)
+                cmd("SET", f"music:token:{new}", uid, "EX", 60 * 60 * 24 * 7)
+                return web.json_response({"ok": True, "token": new, "uid": uid})
+        if uid:
+            out = await asyncio.to_thread(music.handle, action, body, str(uid))
+            return web.json_response(out)
         return web.json_response({"ok": False, "error": "This link has expired. Run /music_panel for a new one."}, status=401)
     if method == "POST" and path == "/api/debrief":
         key = str(body.get("session"))
@@ -261,10 +337,10 @@ async def route(method, path, body):
                 return web.json_response({"teaser": True, "url": "/debrief/teaser.html", "release": release, "now": now})
         if not (is_open or debug):  # the countdown page, and nothing about what is behind it
             return web.json_response({"teaser": True, "url": "/debrief/teaser.html", "release": release, "now": now})
-        tok = rec["pages"].get(view or s["uid"])  # no page (joined since the last render): server debrief only
-        if view and not tok:
-            raise web.HTTPNotFound(text="That member has no personal page in the last deploy")
-        url = f"{base}/u/{tok}.html" if tok else f"{base}/index.html"
+        tok = rec["pages"].get(view or s["uid"])  # no personal page: never show the server-only debrief
+        if not tok:
+            return web.json_response({"url": "/debrief/no-debrief.html", "now": now})
+        url = f"{base}/u/{tok}.html"
         track = "&preview" if debug or view else ""
         return web.json_response({"url": f"{url}?guided{track}", "now": now})
     if method == "POST" and path.startswith("/api/"):
@@ -299,8 +375,9 @@ class handler(BaseHTTPRequestHandler):
         try:
             size = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(size)) if 0 < size < 10000 else {}
+            headers = {k: v for k, v in self.headers.items()}
             r = asyncio.run_coroutine_threadsafe(
-                route(self.command, path, body), loop
+                route(self.command, path, body, headers), loop
             ).result()
             status, text, kind = r.status, r.text, r.content_type
         except web.HTTPException as e:

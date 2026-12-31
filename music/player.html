@@ -108,8 +108,8 @@ body:not(.in-activity) .vol{grid-column:2;grid-row:2}
 <div id="yt-wrap" style="position:fixed;right:8px;bottom:8px;width:200px;height:113px;opacity:0.01;pointer-events:none"><div id="yt-player"></div></div>
 <audio id="audio" preload="auto"></audio>
 <main>
-  <form id="login" hidden><input id="token" autocomplete="off" aria-label="Link or token" placeholder="Paste your /music_panel link"><button class="gold">Connect</button></form>
-  <p id="expired" class="sub" hidden>This link has expired or is incomplete. Run /music_panel in The Den for a new one.</p>
+  <form id="login" hidden><input id="token" autocomplete="off" aria-label="Link or token" placeholder="Paste your /music_panel link (or sign in on theden.rens.place)"><button class="gold">Connect</button></form>
+  <p id="expired" class="sub" hidden>This link has expired or is incomplete. If you're on theden.rens.place, refresh the page. Otherwise run /music_panel in The Den for a new one.</p>
   <div id="player" hidden>
     <div class="stage">
     <aside class="speaker left" aria-hidden="true"><i class="tweet"></i><i class="woof"></i><div class="vu"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div><small>LEFT</small></aside>
@@ -163,7 +163,19 @@ async function api(action, body = {}) {
   const sent = Date.now() / 1000;
   const r = await fetch("/api/music/" + action, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...body, session, token})});
   const d = await r.json().catch(() => ({}));
-  if (r.status === 401) showLogin();
+  if (r.status === 401) {
+    const ok = await bootstrap();
+    if (!ok) { showLogin(); throw new Error("Sign-in required."); }
+    const r2 = await fetch("/api/music/" + action, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...body, session, token})});
+    const d2 = await r2.json().catch(() => ({}));
+    if (r2.status === 401 || !r2.ok || d2.ok === false) { showLogin(); throw new Error(d2.error || "Sign-in required."); }
+    if (d2.server_time) {
+      const got2 = Date.now() / 1000;
+      clocks = [...clocks.slice(-9), {rtt: got2 - sent, skew: d2.server_time - (sent + got2) / 2}];
+      skew = clocks.reduce((a, b) => b.rtt < a.rtt ? b : a).skew;
+    }
+    return d2;
+  }
   if (!r.ok || d.ok === false) throw new Error(d.error || "That didn't work. Try again.");
   if (d.server_time) {  // trust the quickest replies most: they pin down the server's clock best
     const got = Date.now() / 1000;
@@ -478,7 +490,8 @@ $("login").onsubmit = e => {
   expired = false; $("login").hidden = $("expired").hidden = true; $("player").hidden = false; refresh();
 };
 if (linkToken) store.set("music_token", token);
-if (session || token) { $("player").hidden = false; refresh(); } else showLogin();
+if (session || token) { $("player").hidden = false; refresh(); }
+else { bootstrap().then(ok => { if (!ok) showLogin(); }); }
 setInterval(() => { if (!document.hidden && !expired && !busy) refresh(); }, 4000);
 setInterval(tick, 1000);
 </script>
