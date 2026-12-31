@@ -145,172 +145,22 @@ async function api(action, body = {}) {
 }
 // every listener follows the same clock: seek when far out, nudge the speed when slightly out
 let clocks = [], listening = false, chased = 0, ytPlayer = null, ytReady = false, ytWanted = null;
-const inDiscord = location.hostname.endsWith("discordsays.com");
-const ytHost = inDiscord ? (location.origin + "/.proxy/youtube-nocookie") : "https://www.youtube-nocookie.com";
-const ytApi  = inDiscord ? "/.proxy/youtube/iframe_api" : "https://www.youtube.com/iframe_api";
-function dbg(...args) {
-  // log the once-a-second messages only the first time
-  if (/^(yt playVideo|sync: waiting|ensureYT: YT already|loadYTPlayer: skip)/.test(args[0]) && (dbg[args[0]] = (dbg[args[0]] || 0) + 1) > 1) return;
-  const msg = args.map(a => { try { return typeof a === 'string' ? a : JSON.stringify(a); } catch { return String(a); } }).join(' ');
-  console.log('[music]', ...args);
-  let box = document.getElementById('dbg');
-  if (!box) { box = document.createElement('pre'); box.id='dbg'; box.style.cssText='white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto;padding:8px;margin:8px 0;background:#111;color:#9f9;border:1px solid #333;border-radius:8px;'; const m=document.querySelector('main')||document.body; m.appendChild(box); }
-  const line = document.createElement('div'); line.textContent = new Date().toLocaleTimeString() + ' ' + msg; box.appendChild(line); box.scrollTop = box.scrollHeight;
-}
-window.addEventListener('error', e => dbg('window.error', e.message, e.filename, e.lineno));
-window.addEventListener('unhandledrejection', e => dbg('unhandledrejection', String(e.reason)));
-dbg('init', {inDiscord, ytHost, ytApi, href: location.href});
-async function probe(url, label) {
-  try {
-    const r = await fetch(url, {cache:'no-store'});
-    const txt = await r.text();
-    dbg(label, {status:r.status, type:r.headers.get('content-type'), len:txt.length, head:txt.slice(0,120)});
-  } catch (e) {
-    dbg(label + ' fetch error', String(e));
-  }
-}
-function rewriteYTScript(src) {
-  // Discord Activity proxy: rewrite hardcoded YouTube URLs so follow-up loads stay inside mapped prefixes.
-  if (!inDiscord) return src;
-  const base = location.origin;
-  return src
-    .replaceAll('https:\\/\\/www.youtube.com', (base + '/.proxy/youtube').replaceAll('/', '\\/'))
-    .replaceAll('https:\\/\\/www.youtube-nocookie.com', (base + '/.proxy/youtube-nocookie').replaceAll('/', '\\/'))
-    .replaceAll('https:\\/\\/s.ytimg.com', (base + '/.proxy/sytimg').replaceAll('/', '\\/'))
-    .replaceAll('https:\\/\\/i.ytimg.com', (base + '/.proxy/ytimg').replaceAll('/', '\\/'))
-    .replaceAll('https://www.youtube.com', base + '/.proxy/youtube')
-    .replaceAll('https://www.youtube-nocookie.com', base + '/.proxy/youtube-nocookie')
-    .replaceAll('https://s.ytimg.com', base + '/.proxy/sytimg')
-    .replaceAll('https://i.ytimg.com', base + '/.proxy/ytimg');
-}
-function installYTProxyHook() {
-  if (!inDiscord || window.__ytProxyHook) return;
-  window.__ytProxyHook = true;
-  const _create = document.createElement.bind(document);
-  document.createElement = function(tag) {
-    const el = _create(tag);
-    if (String(tag).toLowerCase() === 'script') {
-      const desc = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, 'src');
-      if (desc && desc.set) {
-        Object.defineProperty(el, 'src', {
-          set(v) { const rv = rewriteYTScript(String(v)); if (rv !== String(v)) dbg('rewrote script src', {from:String(v), to:rv}); desc.set.call(this, rv); },
-          get() { return desc.get ? desc.get.call(this) : el.getAttribute('src'); },
-          configurable: true
-        });
-      }
-    }
-    return el;
-  };
-  dbg('yt proxy hook installed');
-}
-async function loadYTScriptProxied() {
-  try {
-    installYTProxyHook();
-    // The loader is only a stub that names the real script, so read the version and load that ourselves.
-    const src = await (await fetch(ytApi, {cache:'no-store'})).text();
-    // The loader writes its slashes as \/, so drop the backslashes before matching.
-    const version = src.replace(/\\/g, '').match(/player\/([\w-]+)\/www-widgetapi/);
-    if (!version) { dbg('yt api: no player version in loader', src.slice(0, 200)); return; }
-    const waiting = [];
-    window.YT = { loading: 1, loaded: 0, ready: f => window.YT.loaded ? f() : waiting.push(f) };
-    window.YTConfig = { host: location.origin + '/.proxy/youtube' };
-    window.YT.setConfig = c => Object.assign(window.YTConfig, c);
-    window.onYTReady = () => { window.YT.loaded = 1; waiting.forEach(f => f()); if (window.onYouTubeIframeAPIReady) window.onYouTubeIframeAPIReady(); };
-    const tag = document.createElement('script');
-    tag.id = 'www-widgetapi-script';
-    tag.onload = () => dbg('widgetapi loaded', {hasPlayer: !!(window.YT && window.YT.Player)});
-    tag.onerror = () => dbg('widgetapi FAILED to load', tag.src);
-    tag.src = '/.proxy/youtube/s/player/' + version[1] + '/www-widgetapi.vflset/www-widgetapi.js';
-    document.head.appendChild(tag);
-  } catch (e) {
-    dbg('yt api load failed', String(e));
-  }
-}
-// In Discord the widget API's messaging never completes through the proxy. The iframe is same-origin,
-// so use the player inside it: #movie_player has the same methods (playVideo, seekTo, setVolume...).
-function loadDiscordPlayer() {
-  if (window.__discordPlayer) return;
-  window.__discordPlayer = true;
-  const frame = document.createElement('iframe');
-  frame.allow = 'autoplay; encrypted-media';
-  frame.width = 200; frame.height = 113;
-  frame.src = ytHost + '/embed/M7lc1UVf-VE?controls=0&playsinline=1&rel=0';
-  document.getElementById('yt-player').replaceChildren(frame);
-  let tries = 0, lastStatus = '';
-  const timer = setInterval(() => {
-    let player;
-    try { player = frame.contentDocument && frame.contentDocument.getElementById('movie_player'); } catch (e) { dbg('frame not reachable', String(e)); }
-    if (player && player.loadVideoById) {
-      clearInterval(timer);
-      ytPlayer = player; ytReady = true;
-      dbg('direct player ready');
-      // report playback problems, such as a bot check or a refused stream
-      setInterval(() => {
-        try {
-          const p = player.getPlayerResponse?.()?.playabilityStatus;
-          const status = JSON.stringify([player.getPlayerState(), p?.status, p?.reason, Math.floor(player.getCurrentTime()) > 0]);
-          if (status !== lastStatus) dbg('player [state, status, reason, moving]', lastStatus = status);
-        } catch (e) {}
-      }, 3000);
-      sync();
-      // if it still hasn't started, report what the player asked YouTube for and what came back
-      setTimeout(() => {
-        const w = frame.contentWindow, d = w.document, v = d.querySelector('video');
-        dbg('after 10s requests', w.performance.getEntriesByType('resource')
-          .filter(r => /youtubei\/v1\/(player|next)|videoplayback|generate_204/.test(r.name))
-          .slice(-12).map(r => r.responseStatus + ' ' + new URL(r.name).host.split('.')[0] + new URL(r.name).pathname));
-        dbg('after 10s video', {ready: v?.readyState, network: v?.networkState, error: v?.error?.code, hasSrc: !!v?.currentSrc,
-          shown: (d.querySelector('.ytp-error')?.innerText || '').slice(0, 150)});
-      }, 10000);
-    } else if (++tries > 100) { clearInterval(timer); dbg('direct player never appeared'); }
-  }, 200);
-}
 function ensureYT() {
-  if (inDiscord) { loadDiscordPlayer(); return; }
-  if (window.YT && window.YT.Player) { dbg('ensureYT: YT already ready'); loadYTPlayer(); return; }
-  if (window.__ytLoading) { return; }
+  if (window.YT && window.YT.Player) { loadYTPlayer(); return; }
+  if (window.__ytLoading) return;
   window.__ytLoading = true;
-  dbg('ensureYT: loading script', ytApi);
-  probe(ytApi, 'probe ytApi');
-  window.onYouTubeIframeAPIReady = () => { dbg('onYouTubeIframeAPIReady'); ytReady = true; loadYTPlayer(); };
-  if (inDiscord) {
-    loadYTScriptProxied();
-  } else {
-    const tag = document.createElement('script');
-    tag.src = ytApi;
-    tag.onload = () => { dbg('yt api script loaded', ytApi, {hasYT:!!window.YT, hasYTPlayer:!!(window.YT&&window.YT.Player)}); setTimeout(() => dbg('yt after load', {hasYT:!!window.YT, keys: window.YT ? Object.keys(window.YT).slice(0,10) : []}), 2000); };
-    tag.onerror = (e) => dbg('yt api script ERROR', ytApi, String(e));
-    document.head.appendChild(tag);
-  }
-  setTimeout(() => dbg('yt timeout check', {hasYT:!!window.YT, hasYTPlayer:!!(window.YT&&window.YT.Player), loading:window.__ytLoading, ready:ytReady}), 5000);
+  window.onYouTubeIframeAPIReady = () => { ytReady = true; loadYTPlayer(); };
+  const tag = document.createElement('script');
+  tag.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(tag);
 }
 function loadYTPlayer() {
-  if (ytPlayer || !window.YT || !window.YT.Player) { dbg('loadYTPlayer: skip', {hasPlayer:!!ytPlayer, hasYT:!!window.YT, hasYTPlayer:!!(window.YT&&window.YT.Player)}); return; }
-  dbg('loadYTPlayer: creating player', {host: ytHost, origin: location.origin});
+  if (ytPlayer || !window.YT || !window.YT.Player) return;
   ytPlayer = new YT.Player('yt-player', {
-    host: ytHost,
     height: '113', width: '200', videoId: 'M7lc1UVf-VE',
-    playerVars: { autoplay: 0, controls: 0, disablekb: 1, playsinline: 1, rel: 0, origin: location.origin },
-    events: {
-      onReady: (e) => { dbg('yt player ready'); ytReady = true; sync(); },
-      onStateChange: (e) => { dbg('yt state', e && e.data); },
-      onError: (e) => { dbg('yt player error', e && e.data); },
-    }
+    playerVars: { autoplay: 0, controls: 0, disablekb: 1, playsinline: 1, rel: 0 },
+    events: { onReady: () => { ytReady = true; sync(); } }
   });
-  // report what happened inside the (same-origin) YouTube iframe
-  setTimeout(() => {
-    try {
-      const w = document.querySelector('iframe').contentWindow, d = w.document;
-      dbg('frame state', {path: w.location.pathname, ready: d.readyState, ytcfg: !!w.ytcfg, video: !!d.querySelector('video'), text: (d.body?.innerText || '').trim().slice(0, 150)});
-      dbg('frame scripts', [...d.scripts].map(x => x.getAttribute('src')).filter(Boolean));
-      dbg('frame failed requests', w.performance.getEntriesByType('resource').filter(r => r.responseStatus >= 400).slice(0, 15).map(r => r.responseStatus + ' ' + new URL(r.name).pathname));
-    } catch (e) { dbg('frame report failed', String(e)); }
-  }, 8000);
-  // log iframe src once it appears
-  setTimeout(() => {
-    const iframe = document.querySelector('#yt-player iframe') || (document.getElementById('yt-player') && document.getElementById('yt-player').tagName==='IFRAME' ? document.getElementById('yt-player') : null);
-    dbg('yt iframe', iframe ? iframe.src : 'none');
-  }, 1000);
 }
 function ytState() { try { return ytPlayer && ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1; } catch { return -1; } }
 function ytCur() { try { return ytPlayer && ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() || 0 : 0; } catch { return 0; } }
@@ -326,20 +176,19 @@ function sync() {
   }
   if (ytMode) {
     ensureYT();
-    if (!ytPlayer || !ytReady || !ytPlayer.loadVideoById) { dbg('sync: waiting for yt player', {hasPlayer:!!ytPlayer, ytReady, hasLoad:!!(ytPlayer&&ytPlayer.loadVideoById), want:n.youtube_id}); return; }
+    if (!ytPlayer || !ytReady || !ytPlayer.loadVideoById) return;
     const want = n.youtube_id;
     const at = (st.state.paused && n.paused_at ? n.paused_at : Date.now() / 1000 + skew) - n.started_at;
     if (ytWanted !== want) {
       ytWanted = want;
-      dbg('loadVideoById', {want, startSeconds: Math.max(0, at)});
-      try { ytPlayer.loadVideoById({videoId: want, startSeconds: Math.max(0, at)}); } catch (e) { dbg('loadVideoById error', String(e)); }
+      try { ytPlayer.loadVideoById({videoId: want, startSeconds: Math.max(0, at)}); } catch {}
     }
     if (n.duration && at >= n.duration - .3 && !st.state.paused && !busy && Date.now() - chased > 1000) { chased = Date.now(); refresh(); }
     if (st.state.paused || at < 0) { try { ytPlayer.pauseVideo(); } catch {} return; }
     try { ytPlayer.setVolume(Math.round(+$("volume").value * 100)); if (+$("volume").value > 0) ytPlayer.unMute(); } catch {}
     const drift = ytCur() - at;
     const ps = ytState();
-    if (ps !== 1) { try { ytPlayer.seekTo(Math.max(0, at), true); ytPlayer.playVideo(); dbg('yt playVideo', {ps, at}); } catch (e) { dbg('yt playVideo error', String(e)); } }
+    if (ps !== 1) { try { ytPlayer.seekTo(Math.max(0, at), true); ytPlayer.playVideo(); } catch {} }
     else if (Math.abs(drift) > 1.0) { try { ytPlayer.seekTo(Math.max(0, at), true); } catch {} }
     else { try { ytPlayer.setPlaybackRate(Math.abs(drift) < .15 ? 1 : drift > 0 ? 0.75 : 1.25); } catch {} }
     return;
@@ -499,16 +348,11 @@ function tick() {
 }
 
 $("listen").onclick = () => {
-  dbg('listen clicked', {listeningBefore: listening, now: st.now && {id:st.now.id, youtube_id:st.now.youtube_id, title:st.now.title}});
   hearing(!listening);
   if (listening) {
     $("audio").play().catch(() => {});  // browsers only allow sound that starts from a tap
-    if (ytPlayer && ytReady) {
-      try { ytPlayer.unMute(); ytPlayer.setVolume(Math.round(+$("volume").value * 100)); ytPlayer.playVideo(); dbg('yt unmuted/volume on listen', {vol: Math.round(+$("volume").value * 100)}); } catch (e) { dbg('yt listen error', String(e)); }
-    }
-  } else {
-    if (ytPlayer && ytReady) { try { ytPlayer.pauseVideo(); } catch {} }
-  }
+    if (ytPlayer && ytReady) try { ytPlayer.unMute(); ytPlayer.setVolume(Math.round(+$("volume").value * 100)); ytPlayer.playVideo(); } catch {}
+  } else if (ytPlayer && ytReady) try { ytPlayer.pauseVideo(); } catch {}
   sync();
 };
 $("volume").value = store.get("music_volume") || 1;
@@ -516,7 +360,7 @@ $("audio").volume = +$("volume").value;
 $("volume").oninput = e => {
   $("audio").volume = +e.target.value;
   store.set("music_volume", e.target.value);
-  if (ytPlayer && ytReady) { try { ytPlayer.setVolume(Math.round(+e.target.value * 100)); if (+e.target.value > 0) ytPlayer.unMute(); } catch {} }
+  if (ytPlayer && ytReady) try { ytPlayer.setVolume(Math.round(+e.target.value * 100)); if (+e.target.value > 0) ytPlayer.unMute(); } catch {}
 };
 setInterval(sync, 500);
 $("art").onerror = () => showArt("");

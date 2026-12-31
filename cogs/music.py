@@ -11,6 +11,7 @@ import threading
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Optional
 
@@ -22,7 +23,7 @@ from utils.arcade import music
 from utils.arcade.music import parse_spotify_url
 from utils.arcade.store import cmd, listen
 from utils.music import levels, stream
-from utils.music.match import MatchTarget, SearchCandidate, pick_audio_source
+from utils.music.match import MatchTarget, SearchCandidate, pick_audio_source, pick_video_source
 
 log = logging.getLogger(__name__)
 
@@ -166,7 +167,10 @@ def resolve_to_youtube_source(item: dict) -> str:
         return f"ytsearch1:{q} audio"
 
     try:
-        pick = pick_audio_source(raw, target)
+        # A confident music video wins. No video, or a doubtful one, falls back to the audio match.
+        pick = pick_video_source(raw, replace(target, intent="video"))
+        if not pick or not pick.confident:
+            pick = pick_audio_source(raw, target)
         cand = pick.candidate
         if cand.url and ("youtube.com" in cand.url or "youtu.be" in cand.url):
             log.info("match pick (%s, confident=%s): %s -> %s", pick.strategy, pick.confident, target.author + " - " + target.title, cand.url)

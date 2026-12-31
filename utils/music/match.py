@@ -11,6 +11,8 @@ import math
 import os
 import re
 import subprocess
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -517,3 +519,68 @@ def pick_audio_source(raw: SearchCandidate, target: MatchTarget) -> SourcePick:
         if pick:
             return pick
     return weighted_search(raw, target)
+
+
+# ---- Genius-assisted video matching (Waveform: GeniusClient and Match.pickVideoSource) ----
+
+_BACKEND = os.environ.get("WAVEFORM_BACKEND_URL", "https://waveform-search-backend.vercel.app").rstrip("/")
+
+
+def _get_json(endpoint: str, **params: Any) -> Any:
+    request = urllib.request.Request(f"{endpoint}?{urllib.parse.urlencode(params)}", headers={"User-Agent": "Botkisser"})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        return json.load(response)
+
+
+def _video_details(video_id: str) -> tuple[Optional[str], Optional[str]]:
+    """(title, channel) from YouTube's oEmbed, or (None, None) if the lookup fails."""
+    try:
+        data = _get_json("https://www.youtube.com/oembed", url=f"https://www.youtube.com/watch?v={video_id}", format="json")
+        return data.get("title"), data.get("author_name")
+    except Exception:
+        return None, None
+
+
+def find_official_video(query: str) -> Optional[tuple[list[tuple[str, Optional[str], Optional[str]]], bool]]:
+    """Returns (non-Topic videos, no_mv), or None when Genius can't help."""
+    hits = _get_json(f"{_BACKEND}/api/genius/search", q=query)["response"]["hits"]
+    if not hits:
+        return None
+    song = _get_json(f"{_BACKEND}/api/genius/song", id=hits[0]["result"]["id"])["response"]["song"]
+    results = []
+    for media in song.get("media") or []:
+        found = media.get("provider") == "youtube" and re.search(r"(?:v=|youtu\.be/)([\w-]{11})", media.get("url") or "")
+        if found:
+            results.append((found[1], *_video_details(found[1])))
+    if not results:
+        return None
+    filtered = [r for r in results if not re.search(r"-\s*Topic$", r[2] or "", flags=re.I)]
+    return filtered, not filtered
+
+
+def pick_video_source(raw: SearchCandidate, target: MatchTarget, genius: bool = True) -> Optional[SourcePick]:
+    """The music video for a track. None means Genius shows there isn't one."""
+    query = f"{target.author} {target.title}".strip()
+    suffix = ""
+    if genius:
+        try:
+            lookup = find_official_video(query)
+        except Exception:
+            lookup = None
+        if lookup is None:
+            suffix = "+genius_no_match"
+        else:
+            videos, no_mv = lookup
+            if no_mv:
+                return None
+            video_id, title, channel = videos[0]
+            found = SearchCandidate(
+                id=f"youtube:{video_id}", origin="youtube", title=title or target.title, author=target.author,
+                raw_title=title or target.title, channel=channel, youtube_id=video_id,
+                url=f"https://www.youtube.com/watch?v={video_id}",
+            )
+            return SourcePick(candidate=_merged_candidate(raw, found), forced=True, ranked=[],
+                              strategy="genius", confident=True, query=query)
+    pick = weighted_search(raw, target)
+    pick.strategy += suffix
+    return pick
