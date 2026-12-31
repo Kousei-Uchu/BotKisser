@@ -116,6 +116,30 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Legacy fallback: old GitHub timezone store (read-only)
+    const githubToken = process.env.GITHUB_TOKEN
+    const githubRepo = process.env.GITHUB_REPO
+    if (githubToken && githubRepo) {
+      const [owner, repo] = githubRepo.split("/")
+      const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/timezones`, {
+        headers: { Authorization: `token ${githubToken}`, Accept: "application/vnd.github.v3+json" },
+        cache: "no-store",
+      })
+      if (response.ok) {
+        const files = await response.json()
+        for (const file of (Array.isArray(files) ? files : [])) {
+          if (!file?.name?.endsWith(".json")) continue
+          const fileResponse = await fetch(file.download_url, { cache: "no-store" })
+          if (!fileResponse.ok) continue
+          const userData = await fileResponse.json().catch(() => null)
+          if (!userData?.timezone) continue
+          if (norm(userData.discordUsername) === q || norm(userData.discordDisplayName) === q || norm(userData.discordId) === q) {
+            return NextResponse.json(userData)
+          }
+        }
+      }
+    }
+
     return NextResponse.json({ error: "User not found. They need to set their timezone or submit /verify first." }, { status: 404 })
   } catch (error) {
     console.error("Timezone lookup error:", error)

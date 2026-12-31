@@ -21,6 +21,18 @@ function offsetOf(zone: string): number | null {
   } catch { return null }
 }
 
+async function scanIds(pattern: string): Promise<string[]> {
+  const out: string[] = []
+  let cur = "0"
+  for (let i = 0; i < 20; i++) {
+    const res = await redis(["SCAN", cur, "MATCH", pattern, "COUNT", 500])
+    cur = String(res?.[0] ?? "0")
+    for (const k of (res?.[1] || [])) out.push(String(k))
+    if (cur === "0") break
+  }
+  return out
+}
+
 // Current server members, for fresh names and avatars. Needs the bot's Server Members intent.
 let cache: { at: number; map: Map<string, any> } | null = null
 async function guildMembers() {
@@ -42,19 +54,54 @@ async function guildMembers() {
   return map
 }
 
+// Legacy GitHub timezone store fallback (old Member Times source).
+let ghCache: { at: number; map: Map<string, any> } | null = null
+async function githubTimezones() {
+  if (ghCache && Date.now() - ghCache.at < 5 * 60_000) return ghCache.map
+  const token = process.env.GITHUB_TOKEN
+  const repo = process.env.GITHUB_REPO
+  if (!token || !repo) return null
+  const [owner, name] = repo.split("/")
+  const headers = { Authorization: `token ${token}`, Accept: "application/vnd.github.v3+json" }
+  const listRes = await fetch(`https://api.github.com/repos/${owner}/${name}/contents/timezones`, { headers, cache: "no-store" })
+  if (!listRes.ok) return null
+  const files = await listRes.json() as any[]
+  const map = new Map<string, any>()
+  for (const file of (Array.isArray(files) ? files : [])) {
+    if (!file?.name?.endsWith(".json")) continue
+    const r = await fetch(file.download_url, { cache: "no-store" })
+    if (!r.ok) continue
+    const data = await r.json().catch(() => null)
+    const id = String(data?.discordId || data?.uuid || file.name.replace(/\.json$/, ""))
+    if (id && data?.timezone) map.set(id, data)
+  }
+  ghCache = { at: Date.now(), map }
+  return map
+}
+
 export async function GET() {
   const user = await getWikiUser()
   if (!user) return NextResponse.json({ error: "Sign in with Discord first" }, { status: 401 })
   if (!user.guildMember) return NextResponse.json({ error: "Only server members can see this" }, { status: 403 })
   try {
-    const [saved, apps, guild] = await Promise.all([
-      redis(["LRANGE", "site:timezones", 0, 999]),
-      redis(["LRANGE", "lr:apps", 0, 499]),
+    const [saved, apps, guild, gh] = await Promise.all([
+      redis(["LRANGE", "site:timezones", 0, 999]).catch(() => []),
+      redis(["LRANGE", "lr:apps", 0, 499]).catch(() => []),
       guildMembers().catch(() => null),
+      githubTimezones().catch(() => null),
     ])
-    // Prefer real guild member IDs when available; fall back to known Redis IDs.
-    const base: string[] = guild ? [...guild.keys()] : [...new Set<string>([...(saved || []), ...(apps || []), user.id])]
-    const ids = [...new Set<string>([...base, user.id])]
+    // Prefer real guild member IDs when available; fall back to known Redis/GitHub IDs.
+    let base: string[] = guild ? [...guild.keys()] : [...new Set<string>([...(saved || []), ...(apps || []), ...(gh ? [...gh.keys()] : []), user.id])]
+    if (!guild) {
+      // No guild token in env: include Redis-scanned IDs so prefill-only users are discoverable.
+      const [tzKeys, preKeys] = await Promise.all([
+        scanIds("site:timezone:*").catch(() => []),
+        scanIds("intro:prefill:id:*").catch(() => []),
+      ])
+      for (const k of tzKeys) base.push(String(k).replace(/^site:timezone:/, ""))
+      for (const k of preKeys) base.push(String(k).replace(/^intro:prefill:id:/, ""))
+    }
+    const ids = [...new Set<string>([...base, user.id])].filter(Boolean)
     const [records, answers, prefills] = await Promise.all([
       redis(["MGET", ...ids.map((id) => `site:timezone:${id}`)]),
       redis(["MGET", ...ids.map((id) => `lr:app:${id}`)]),
@@ -65,18 +112,19 @@ export async function GET() {
       const rec = parse(records[i])
       const app = parse(answers[i])
       const prefill = parse(prefills[i])
-      const zone = String(rec?.timezone || app?.answers?.timezone || prefill?.answers?.timezone || "").trim()
+      const legacy = gh?.get(id)
+      const zone = String(rec?.timezone || app?.answers?.timezone || prefill?.answers?.timezone || legacy?.timezone || "").trim()
       const offset = zone ? offsetOf(zone) : null
       if (offset === null) return []
       if (id === user.id) you = zone
       const live = guild?.get(id)
       if (guild && !live) return [] // left the server
-      const username = live?.user.username || rec?.discordUsername || app?.username || prefill?.username || id
+      const username = live?.user.username || rec?.discordUsername || app?.username || prefill?.username || legacy?.discordUsername || id
       const avatar = live?.user.avatar
         ? `https://cdn.discordapp.com/avatars/${id}/${live.user.avatar}.png?size=64`
-        : rec?.avatarUrl || null
+        : rec?.avatarUrl || legacy?.avatarUrl || null
       // Only the offset is sent for other people, never the zone name (it can hint at a city).
-      return [{ id, username, name: live?.nick || live?.user.global_name || rec?.discordDisplayName || username, avatar, offset }]
+      return [{ id, username, name: live?.nick || live?.user.global_name || rec?.discordDisplayName || legacy?.discordDisplayName || username, avatar, offset }]
     })
     return NextResponse.json({ you, members })
   } catch (error) {
