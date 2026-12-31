@@ -213,9 +213,10 @@ function sync() {
     }
     if (n.duration && at >= n.duration - .3 && !st.state.paused && !busy && Date.now() - chased > 1000) { chased = Date.now(); refresh(); }
     if (st.state.paused || at < 0) { try { ytPlayer.pauseVideo(); } catch {} return; }
+    try { ytPlayer.setVolume(Math.round(+$("volume").value * 100)); if (+$("volume").value > 0) ytPlayer.unMute(); } catch {}
     const drift = ytCur() - at;
     const ps = ytState();
-    if (ps !== 1) { try { ytPlayer.seekTo(Math.max(0, at), true); ytPlayer.playVideo(); } catch {} }
+    if (ps !== 1) { try { ytPlayer.seekTo(Math.max(0, at), true); ytPlayer.playVideo(); dbg('yt playVideo', {ps, at}); } catch (e) { dbg('yt playVideo error', String(e)); } }
     else if (Math.abs(drift) > 1.0) { try { ytPlayer.seekTo(Math.max(0, at), true); } catch {} }
     else { try { ytPlayer.setPlaybackRate(Math.abs(drift) < .15 ? 1 : drift > 0 ? 0.75 : 1.25); } catch {} }
     return;
@@ -377,12 +378,23 @@ function tick() {
 $("listen").onclick = () => {
   dbg('listen clicked', {listeningBefore: listening, now: st.now && {id:st.now.id, youtube_id:st.now.youtube_id, title:st.now.title}});
   hearing(!listening);
-  if (listening) $("audio").play().catch(() => {});  // browsers only allow sound that starts from a tap
+  if (listening) {
+    $("audio").play().catch(() => {});  // browsers only allow sound that starts from a tap
+    if (ytPlayer && ytReady) {
+      try { ytPlayer.unMute(); ytPlayer.setVolume(Math.round(+$("volume").value * 100)); ytPlayer.playVideo(); dbg('yt unmuted/volume on listen', {vol: Math.round(+$("volume").value * 100)}); } catch (e) { dbg('yt listen error', String(e)); }
+    }
+  } else {
+    if (ytPlayer && ytReady) { try { ytPlayer.pauseVideo(); } catch {} }
+  }
   sync();
 };
 $("volume").value = store.get("music_volume") || 1;
 $("audio").volume = +$("volume").value;
-$("volume").oninput = e => { $("audio").volume = +e.target.value; store.set("music_volume", e.target.value); };
+$("volume").oninput = e => {
+  $("audio").volume = +e.target.value;
+  store.set("music_volume", e.target.value);
+  if (ytPlayer && ytReady) { try { ytPlayer.setVolume(Math.round(+e.target.value * 100)); if (+e.target.value > 0) ytPlayer.unMute(); } catch {} }
+};
 setInterval(sync, 500);
 $("art").onerror = () => showArt("");
 $("toggle").onclick = () => act(st.state.paused ? "resume" : "pause");
