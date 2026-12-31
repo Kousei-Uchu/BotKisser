@@ -308,7 +308,8 @@ class MusicCog(commands.Cog):
         await self.bot.wait_until_ready()
 
     async def _tick(self):
-        if self._current and self._current.get("audio") and await self._activity_tick():
+        # Activity playback (legacy audio tunnel or iframe/YouTube sync) is timer-driven, not VC-driven.
+        if self._current and (self._current.get("audio") or self._current.get("youtube_id")) and await self._activity_tick():
             return
         if self._playing():
             skip, paused = await asyncio.to_thread(cmd, "MGET", music.KEY_SKIP, music.KEY_PAUSE)
