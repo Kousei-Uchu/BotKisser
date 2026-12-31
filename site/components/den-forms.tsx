@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Navigation } from "@/components/navigation"
 
 type Question = { id: string; type: string; label: string; required?: boolean; placeholder?: string; maxLength?: number; validation?: string; options?: string[]; description?: string; published?: boolean }
@@ -210,6 +210,13 @@ export function DenForms({ formId }: { formId: string }) {
   const [assistedTargetId, setAssistedTargetId] = useState("")
   const [assistedTargetName, setAssistedTargetName] = useState("")
 
+  // The form loads after the page does, so jump to #timezone once it exists
+  const jumped = useRef(false)
+  useEffect(() => {
+    const el = window.location.hash === "#timezone" && !jumped.current && document.getElementById("timezone")
+    if (el) { el.scrollIntoView(); jumped.current = true }
+  })
+
   async function load() {
     const [sr, fr] = await Promise.all([
       fetch("/api/linked-roles/status", { cache: "no-store" }),
@@ -369,7 +376,7 @@ export function DenForms({ formId }: { formId: string }) {
                           <textarea value={form[q.id] || ""} onChange={e => set(q.id)(e.target.value)} maxLength={q.maxLength || undefined} placeholder={q.placeholder} required={!!q.required} className="mt-1 w-full min-h-[120px] rounded-lg border border-border bg-background px-3 py-2 text-sm" />
                         </label>
                       ) : q.type === "timezone" ? (
-                        <div className="block">
+                        <div id={q.id === "timezone" ? "timezone" : undefined} className="block scroll-mt-24">
                           {label}
                           {desc}
                           <div className="mt-2"><TimezonePicker value={form[q.id] || ""} onChange={set(q.id)} /></div>
