@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { getWikiUser } from "@/lib/wiki-auth"
+import COORDS from "@/lib/zone-coords.json"
 
 const URL_ = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL
 const TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN
@@ -123,8 +124,9 @@ export async function GET() {
       const avatar = live?.user.avatar
         ? `https://cdn.discordapp.com/avatars/${id}/${live.user.avatar}.png?size=64`
         : rec?.avatarUrl || legacy?.avatarUrl || null
-      // Only the offset is sent for other people, never the zone name (it can hint at a city).
-      return [{ id, username, name: live?.nick || live?.user.global_name || rec?.discordDisplayName || legacy?.discordDisplayName || username, avatar, offset }]
+      // Where the zone's reference city is. Zones like Etc/GMT+5 have no place, so use their offset on the equator.
+      const [lat, lon] = (COORDS as unknown as Record<string, number[]>)[zone] ?? [0, offset / 4]
+      return [{ id, username, name: live?.nick || live?.user.global_name || rec?.discordDisplayName || legacy?.discordDisplayName || username, avatar, offset, lat, lon }]
     })
     return NextResponse.json({ you, members })
   } catch (error) {

@@ -4,12 +4,13 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { LAND } from "@/components/world-land"
 
-type Member = { id: string; username: string; name: string; avatar: string | null; offset: number }
+type Member = { id: string; username: string; name: string; avatar: string | null; offset: number; lat: number; lon: number }
 
 const RAD = Math.PI / 180
 const DAY = 86_400_000
 const local = (now: number, offset: number) => new Date(now + offset * 60_000) // read with timeZone: "UTC"
-const hourOf = (now: number, offset: number) => (local(now, offset).getTime() % DAY) / 3_600_000
+// How far to slide the map (in degrees) so that wherever it is solar noon sits in the middle
+const slide = (now: number) => ((now % DAY) / DAY) * 360
 const clock = (now: number, offset: number) => local(now, offset).toLocaleTimeString("en-AU", { timeZone: "UTC", hour: "numeric", minute: "2-digit" })
 const day = (now: number, offset: number) => local(now, offset).toLocaleDateString("en-AU", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" })
 const utc = (m: number) => `UTC${m < 0 ? "−" : "+"}${Math.floor(Math.abs(m) / 60)}${m % 60 ? ":" + String(Math.abs(m % 60)).padStart(2, "0") : ""}`
@@ -26,9 +27,7 @@ function Sky({ now }: { now: number }) {
   const dayOfYear = (now - Date.UTC(d.getUTCFullYear(), 0, 0)) / DAY
   const dec = -23.44 * Math.cos((2 * Math.PI * (dayOfYear + 10)) / 365)
   const safeDec = Math.abs(dec) < 0.1 ? 0.1 : dec
-  // Longitude now under the middle of the map (where clocks read 12:00 at that meridian)
-  const centre = 180 - ((now % DAY) / DAY) * 360
-  const shift = ((((180 - (centre + 180)) % 360) + 360) % 360)
+  const shift = slide(now) % 360
   const edge = Array.from({ length: 91 }, (_, i) => {
     const x = i * 4
     const lat = Math.atan(-Math.cos((x - 180) * RAD) / Math.tan(safeDec * RAD)) / RAD
@@ -41,7 +40,7 @@ function Sky({ now }: { now: number }) {
         <radialGradient id="sun"><stop offset="0" stopColor="#ffd978" stopOpacity=".75" /><stop offset="1" stopColor="#ffd978" stopOpacity="0" /></radialGradient>
       </defs>
       <rect width="360" height="140" fill="#2b5f7c" />
-      {[shift - 360, shift].map((x, i) => <path key={i} d={LAND} transform={`translate(${x} 0)`} fill="#7fae72" />)}
+      {[shift - 360, shift, shift + 360].map((x, i) => <path key={i} d={LAND} transform={`translate(${x} 0)`} fill="#7fae72" />)}
       <circle cx="180" cy={80 - dec} r="80" fill="url(#sun)" />
       <path d={`M0 ${far}L${edge}L360 ${far}Z`} fill="#0a0d2a" opacity=".68" />
       <circle cx="180" cy={80 - dec} r="4" fill="#ffe39a" />
@@ -84,13 +83,14 @@ export function MemberTimes({ userId }: { userId: string }) {
   const zone = data.you
   const dst = zone && new Set([0, 6].map((month) => new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: "longOffset" }).formatToParts(Date.UTC(new Date(now).getUTCFullYear(), month, 15)).find((p) => p.type === "timeZoneName")?.value)).size > 1
 
-  // Group people whose clocks put them close together, so avatars don't pile on top of each other
-  const groups: { hour: number; members: Member[] }[] = []
-  for (const m of [...data.members].sort((a, b) => hourOf(now, a.offset) - hourOf(now, b.offset))) {
-    const hour = hourOf(now, m.offset)
-    const last = groups[groups.length - 1]
-    if (last && hour - last.hour < 0.9) last.members.push(m)
-    else groups.push({ hour, members: [m] })
+  // x and y in map units (360 x 140), the same projection the land is drawn with
+  const groups: { x: number; y: number; members: Member[] }[] = []
+  for (const m of data.members) {
+    const x = (((m.lon + 180 + slide(now)) % 360) + 360) % 360
+    const y = 80 - m.lat
+    const near = groups.find((g) => Math.hypot(g.x - x, g.y - y) < 11)
+    if (near) near.members.push(m)
+    else groups.push({ x, y, members: [m] })
   }
   const shown = data.members.filter((m) => picked.includes(m.id))
 
@@ -130,22 +130,24 @@ export function MemberTimes({ userId }: { userId: string }) {
             <div className="relative">
               <Sky now={now} />
               {groups.map((g) => (
-                <div key={g.members[0].id} className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1" style={{ left: `clamp(20px, ${(g.hour / 24) * 100}%, calc(100% - 20px))` }}>
-                  {g.members.slice(0, g.members.length > 5 ? 4 : 5).map((m) => (
+                <div key={g.members[0].id} className="absolute flex -translate-x-1/2 -translate-y-1/2 -space-x-3" style={{ left: `clamp(20px, ${(g.x / 360) * 100}%, calc(100% - 20px))`, top: `clamp(20px, ${(g.y / 140) * 100}%, calc(100% - 20px))` }}>
+                  {g.members.slice(0, g.members.length > 3 ? 2 : 3).map((m) => (
                     <button key={m.id} onClick={() => setPicked([m.id])} title={m.name} aria-label={`${m.name}, ${clock(now, m.offset)}`}
                       className={`rounded-full ring-2 focus-visible:outline-2 focus-visible:outline-white ${picked.includes(m.id) ? "ring-primary" : m.id === userId ? "ring-[#ffe39a]" : "ring-white/70"}`}>
                       <Avatar m={m} size={32} />
                     </button>
                   ))}
-                  {g.members.length > 5 && <button onClick={() => setPicked(g.members.map((m) => m.id))} className="h-8 w-8 rounded-full bg-background text-xs font-bold">+{g.members.length - 4}</button>}
+                  {g.members.length > 3 && <button onClick={() => setPicked(g.members.map((m) => m.id))} className="relative h-8 w-8 rounded-full bg-background text-xs font-bold">+{g.members.length - 2}</button>}
                 </div>
               ))}
             </div>
             <div className="grid grid-cols-[repeat(8,1fr)] border-t border-border bg-card py-1 text-xs text-muted-foreground" aria-hidden="true">
-              {["12 am", "3 am", "6 am", "9 am", "12 pm", "3 pm", "6 pm", "9 pm"].map((t) => <span key={t} className="border-l border-border pl-1">{t}</span>)}
+              {["Midnight", "3 am", "6 am", "9 am", "Noon", "3 pm", "6 pm", "9 pm"].map((t) => <span key={t} className="border-l border-border pl-1">{t}</span>)}
             </div>
           </div>
         </div>
+
+        <p className="mt-2 text-xs text-muted-foreground">The scale shows sun time. Clocks can differ from it, for example during daylight saving.</p>
 
         <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-live="polite">
           {shown.map((m) => {
