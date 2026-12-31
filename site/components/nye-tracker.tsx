@@ -54,10 +54,11 @@ export function NyeTracker({ userId }: { userId: string }) {
   function playShow() {
     if (!preview.current) try { localStorage.setItem(showKey.current, "1") } catch {}
     sound.current?.unlock()
+    sound.current?.party()
     setMine("show")
     if (show.current) show.current.finale(
       (p, name) => { if (bar.current) bar.current.style.width = `${p * 100}%`; if (stage.current) stage.current.textContent = name },
-      () => setMine("message"),
+      () => { sound.current?.cheer(); setMine("message") },
     )
     else setMine("message")
   }
@@ -112,6 +113,7 @@ export function NyeTracker({ userId }: { userId: string }) {
   if (!members || !now) return <p className="px-4 py-32 text-center text-muted-foreground" role="status">{error || "Loading the countdown…"}</p>
 
   const year = targetYear(now)
+  const name = members.find((m) => m.id === userId)?.name
   const all = members.map((m) => ({ ...m, at: atFor(m, year) }))
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
   const fresh = all.filter((m) => m.at <= now && now - m.at < 5 * 60_000).sort((a, b) => b.at - a.at || byName(a, b))
@@ -152,7 +154,15 @@ export function NyeTracker({ userId }: { userId: string }) {
         <>
           <div className="nye-night"><NyeSky /></div>
           <div className="nye-message" role="status" data-show={mine === "show" || undefined} style={mine === "show" ? { placeContent: "space-between", padding: "1.25rem 1.25rem 2.5rem" } : undefined}>
-            {mine === "gate" && <><p>It is midnight where you are.</p><button onClick={playShow}>Start the show</button></>}
+            {mine === "gate" && (
+              <div className="nye-words">
+                <p className="nye-kicker">12:00 · where you are</p>
+                <p className="nye-head">A whole year,<br />behind you.</p>
+                <p className="nye-line">Every late night, every bad day, every laugh that went on too long. You carried all of it here.</p>
+                <p className="nye-line">Take a breath{name ? `, ${name}` : ""}. Look up.</p>
+                <button onClick={playShow}>Light up {year}</button>
+              </div>
+            )}
             {mine === "show" && (
               <>
                 <div className="nye-hud nye-controls">
@@ -163,7 +173,16 @@ export function NyeTracker({ userId }: { userId: string }) {
                 <button className="nye-controls" onClick={() => { show.current?.stop(); setMine("off") }}>Skip the show</button>
               </>
             )}
-            {mine === "message" && <><p>Happy New Year from The Den!</p><button onClick={() => { show.current?.stop(); setMine("off") }}>Back to the party</button></>}
+            {mine === "message" && (
+              <div className="nye-words">
+                <p className="nye-kicker">{year}</p>
+                <p className="nye-head">Happy New Year{name ? <>,<br />{name}</> : ""}.</p>
+                <p className="nye-line">However {year - 1} treated you, you made it to the other side.</p>
+                <p className="nye-line">Thank you for spending some of it with us. The Den is better with you in it.</p>
+                <p className="nye-sign">With love, from The Den</p>
+                <button onClick={() => { show.current?.stop(); setMine("off") }}>Back to the party</button>
+              </div>
+            )}
           </div>
         </>
       )}

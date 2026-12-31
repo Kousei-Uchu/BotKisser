@@ -1,4 +1,7 @@
 // Every sound is synthesised, so there are no audio files. Browsers keep it silent until a tap or key press.
+import { createMix } from "./nye-mix"
+
+const MUSIC = 0.6
 type Name = "thump" | "boom" | "crackle" | "sizzle" | "whistle" | "hiss"
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
@@ -109,14 +112,27 @@ function whistle(ctx: BaseAudioContext) {
 }
 
 export function createSound() {
-  let ctx: AudioContext | null = null, out: GainNode, muted = false
+  let ctx: AudioContext | null = null, out: GainNode, master: GainNode, muted = false
+  let music: { mix: ReturnType<typeof createMix>; gain: GainNode } | null = null
   const bank: Record<Name, AudioBuffer[]> = { thump: [], boom: [], crackle: [], sizzle: [], whistle: [], hiss: [] }
 
   const connect = () => {
-    out = ctx!.createGain(); out.gain.value = muted ? 0 : 0.8
+    master = ctx!.createGain(); master.gain.value = muted ? 0 : 1
     const limit = ctx!.createDynamicsCompressor()
     limit.threshold.value = -10; limit.ratio.value = 8; limit.attack.value = 0.004; limit.release.value = 0.3
-    out.connect(limit); limit.connect(ctx!.destination)
+    limit.connect(master); master.connect(ctx!.destination)
+    out = ctx!.createGain(); out.gain.value = 0.8; out.connect(limit)
+    return limit
+  }
+  let limiter: DynamicsCompressorNode
+  // hush() drops whatever is still ringing by swapping the fireworks' channel
+  const fresh = () => { out.disconnect(); out = ctx!.createGain(); out.gain.value = 0.8; out.connect(limiter) }
+  const stopMusic = () => {
+    if (!music) return
+    const { mix, gain } = music
+    music = null
+    mix.stop(); gain.gain.setTargetAtTime(0, ctx!.currentTime, 0.25)
+    setTimeout(() => gain.disconnect(), 1500)
   }
   // Build one variant per tick, so the tap that starts the show never freezes the animation
   const fill = (c: AudioContext) => {
@@ -134,7 +150,10 @@ export function createSound() {
     next()
   }
   const unlock = () => {
-    if (!ctx) { ctx = new AudioContext(); connect(); fill(ctx) }
+    // iPhones mute WebAudio while the silent switch is on, unless the page says it is playing media (iOS 16.4+)
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+    if (session) session.type = "playback"
+    if (!ctx) { ctx = new AudioContext(); limiter = connect(); fill(ctx) }
     ctx.resume()
   }
   const live = () => ctx?.state === "running" && !muted
@@ -170,8 +189,19 @@ export function createSound() {
     glimmer(pan: number) {
       if (live()) play("sizzle", rand(0.6, 0.9), 0.22, pan, 11000)
     },
-    mute(m: boolean) { muted = m; if (ctx) out.gain.value = m ? 0 : 0.8 },
-    hush() { if (ctx) { out.disconnect(); connect() } },
-    close() { ctx?.close(); ctx = null },
+    // The soundtrack sits under the fireworks, so it has its own, quieter channel
+    party() {
+      if (!ctx || music) return
+      const gain = ctx.createGain(), mix = createMix()
+      gain.gain.value = 0; gain.gain.setTargetAtTime(MUSIC, ctx.currentTime, 0.6); gain.connect(master)
+      mix.init(ctx, gain)
+      mix.S.look = 1.1 // scheduled far enough ahead to survive a throttled background tab
+      mix.party()
+      music = { mix, gain }
+    },
+    cheer() { music?.mix.cheer() },
+    mute(m: boolean) { muted = m; if (ctx) master.gain.value = m ? 0 : 1 },
+    hush() { if (ctx) { stopMusic(); fresh() } },
+    close() { stopMusic(); ctx?.close(); ctx = null },
   }
 }

@@ -8,7 +8,7 @@ export function createSky(canvas, { lat = -33.87, lon = 151.21, azimuth = 140 } 
   const view = canvas, base = make(), land = make();
   const ctx = view.getContext('2d'), b = base.getContext('2d'), m = land.getContext('2d');
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  let W, H, dpr, f, c, horizon, lst, live = [], raf, drawn;
+  let W, H, dpr, f, c, horizon, lst, live = [], raf, drawn, painted = 0;
 
   function rng(seed) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646; }
   function hash(x, y, z) { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }
@@ -265,6 +265,10 @@ export function createSky(canvas, { lat = -33.87, lon = 151.21, azimuth = 140 } 
   }
 
   function frame(ms) {
+    if (!still.matches) raf = requestAnimationFrame(frame);
+    // Twinkling looks the same at 15fps, for a quarter of the work
+    if (ms - painted < 66) return;
+    painted = ms;
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(base, 0, 0, W, H);
     const t = ms / 1000;
@@ -273,12 +277,11 @@ export function createSky(canvas, { lat = -33.87, lon = 151.21, azimuth = 140 } 
       star(ctx, s, k);
     }
     ctx.drawImage(land, 0, 0, W, H);
-    if (!still.matches) raf = requestAnimationFrame(frame);
   }
 
   function render() {
     cancelAnimationFrame(raf);
-    W = view.clientWidth; H = view.clientHeight; dpr = Math.min(2, devicePixelRatio || 1);
+    W = view.clientWidth; H = view.clientHeight; dpr = Math.min(1.5, devicePixelRatio || 1);
     // The mountains never move, so they are only redrawn when the size changes
     const size = `${W}x${H}@${dpr}`, resized = size !== drawn;
     drawn = size;
@@ -290,7 +293,7 @@ export function createSky(canvas, { lat = -33.87, lon = 151.21, azimuth = 140 } 
     f = Math.max(W / (4 * Math.tan(27 * D)), H / (4 * Math.tan(24 * D)));
     c = 2 * Math.atan((horizon - H / 2) / (2 * f));
     lst = sidereal(new Date());
-    drawSky(); if (resized) drawLand(); frame(performance.now());
+    drawSky(); if (resized) drawLand(); painted = 0; frame(performance.now());
   }
 
   let timer;
