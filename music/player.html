@@ -204,24 +204,28 @@ function installYTProxyHook() {
 async function loadYTScriptProxied() {
   try {
     installYTProxyHook();
-    dbg('fetching yt api for rewrite', ytApi);
-    const r = await fetch(ytApi, {cache:'no-store'});
-    const src = await r.text();
-    dbg('yt api fetched', {status:r.status, len:src.length});
-    const rewritten = rewriteYTScript(src);
-    dbg('yt api rewritten', {changed: rewritten !== src, len: rewritten.length});
+    // The loader is only a stub that names the real script, so read the version and load that ourselves.
+    const src = await (await fetch(ytApi, {cache:'no-store'})).text();
+    const version = src.match(/player\/([\w-]+)\/www-widgetapi/);
+    if (!version) { dbg('yt api: no player version in loader', src.slice(0, 200)); return; }
+    const waiting = [];
+    window.YT = { loading: 1, loaded: 0, ready: f => window.YT.loaded ? f() : waiting.push(f) };
+    window.YTConfig = { host: location.origin + '/.proxy/youtube' };
+    window.YT.setConfig = c => Object.assign(window.YTConfig, c);
+    window.onYTReady = () => { window.YT.loaded = 1; waiting.forEach(f => f()); if (window.onYouTubeIframeAPIReady) window.onYouTubeIframeAPIReady(); };
     const tag = document.createElement('script');
-    tag.text = rewritten;
-    tag.onerror = (e) => dbg('rewritten yt script ERROR', String(e));
+    tag.id = 'www-widgetapi-script';
+    tag.onload = () => dbg('widgetapi loaded', {hasPlayer: !!(window.YT && window.YT.Player)});
+    tag.onerror = () => dbg('widgetapi FAILED to load', tag.src);
+    tag.src = '/.proxy/youtube/s/player/' + version[1] + '/www-widgetapi.vflset/www-widgetapi.js';
     document.head.appendChild(tag);
-    dbg('rewritten yt script injected');
   } catch (e) {
-    dbg('yt api rewrite load failed', String(e));
+    dbg('yt api load failed', String(e));
   }
 }
 function ensureYT() {
   if (window.YT && window.YT.Player) { dbg('ensureYT: YT already ready'); loadYTPlayer(); return; }
-  if (window.__ytLoading) { dbg('ensureYT: already loading'); return; }
+  if (window.__ytLoading) { return; }
   window.__ytLoading = true;
   dbg('ensureYT: loading script', ytApi);
   probe(ytApi, 'probe ytApi');
