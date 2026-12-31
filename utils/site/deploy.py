@@ -70,7 +70,7 @@ def _run(cmd: list[str], *, cwd: Path) -> sp.CompletedProcess[str]:
 
 
 def _stage_arcade(stage: Path) -> None:
-    \"\"\"Stage arcade backend + static files into the site deploy (single Vercel project).\"\"\"
+    """Stage arcade backend + static files into the site deploy (single Vercel project)."""
     # Python backend as a Vercel function
     (stage / "api").mkdir(parents=True, exist_ok=True)
     (stage / "api" / "arcade.py").write_text((ROOT / "utils/arcade/web.py").read_text(), encoding="utf-8")
