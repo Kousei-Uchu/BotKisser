@@ -29,28 +29,33 @@ function Avatar({ m, size }: { m: Member; size: number }) {
     : <span style={style} className="flex items-center justify-center rounded-full bg-muted text-sm font-bold">{m.name.slice(0, 1).toUpperCase()}</span>
 }
 
-function Sky({ now }: { now: number }) {
+// Regions people can zoom into: [longitude, latitude]
+const REGIONS: Record<string, [number, number] | null> = { World: null, Americas: [-96, 38], Europe: [8, 50], Australia: [146, -32] }
+const ZOOM = 3.2
+const wrap = (x: number) => ((x % 360) + 360) % 360
+
+function Sky({ now, shift, viewBox }: { now: number; shift: number; viewBox: string }) {
+  const sunX = wrap(180 + shift - slide(now))
   const d = new Date(now)
   const dayOfYear = (now - Date.UTC(d.getUTCFullYear(), 0, 0)) / DAY
   const dec = -23.44 * Math.cos((2 * Math.PI * (dayOfYear + 10)) / 365)
   const safeDec = Math.abs(dec) < 0.1 ? 0.1 : dec
-  const shift = slide(now)
   const edge = Array.from({ length: 91 }, (_, i) => {
     const x = i * 4
-    const lat = Math.atan(-Math.cos((x - 180) * RAD) / Math.tan(safeDec * RAD)) / RAD
+    const lat = Math.atan(-Math.cos((x - sunX) * RAD) / Math.tan(safeDec * RAD)) / RAD
     return `${x} ${(80 - lat).toFixed(1)}`
   }).join("L")
   const far = safeDec > 0 ? 160 : -20
   return (
-    <svg viewBox="0 0 360 140" className="block w-full" aria-hidden="true">
+    <svg viewBox={viewBox} className="block w-full" aria-hidden="true">
       <defs>
         <radialGradient id="sun"><stop offset="0" stopColor="#ffd978" stopOpacity=".75" /><stop offset="1" stopColor="#ffd978" stopOpacity="0" /></radialGradient>
       </defs>
       <rect width="360" height="140" fill="#2b5f7c" />
       {[shift - 360, shift, shift + 360].map((x, i) => <path key={i} d={LAND} transform={`translate(${x} 0)`} fill="#7fae72" />)}
-      <circle cx="180" cy={80 - dec} r="80" fill="url(#sun)" />
+      {[-360, 0, 360].map((o) => <circle key={o} cx={sunX + o} cy={80 - dec} r="80" fill="url(#sun)" />)}
       <path d={`M0 ${far}L${edge}L360 ${far}Z`} fill="#0a0d2a" opacity=".68" />
-      <circle cx="180" cy={80 - dec} r="4" fill="#ffe39a" />
+      <circle cx={sunX} cy={80 - dec} r="4" fill="#ffe39a" />
     </svg>
   )
 }
@@ -61,6 +66,7 @@ export function MemberTimes({ userId }: { userId: string }) {
   const [error, setError] = useState("")
   const [picked, setPicked] = useState<string[]>([])
   const [query, setQuery] = useState("")
+  const [region, setRegion] = useState("World")
 
   useEffect(() => {
     let first = true
@@ -90,14 +96,20 @@ export function MemberTimes({ userId }: { userId: string }) {
   const zone = data.you
   const dst = zone && new Set([0, 6].map((month) => new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: "longOffset" }).formatToParts(Date.UTC(new Date(now).getUTCFullYear(), month, 15)).find((p) => p.type === "timeZoneName")?.value)).size > 1
 
-  // x and y in map units (360 x 140), the same projection the land is drawn with
-  const groups: { x: number; y: number; members: Member[] }[] = []
-  for (const m of data.members) {
-    const x = (((m.lon + 180 + slide(now)) % 360) + 360) % 360
-    const y = 80 - m.lat
-    const near = groups.find((g) => Math.hypot(g.x - x, g.y - y) < 11)
-    if (near) near.members.push(m)
-    else groups.push({ x, y, members: [m] })
+  // World view follows the sun. A region view holds that region in the middle instead.
+  const focus = REGIONS[region]
+  const zoom = focus ? ZOOM : 1
+  const shift = focus ? wrap(-focus[0]) : slide(now)
+  const view = { w: 360 / zoom, h: 140 / zoom, x: 180 - 180 / zoom, y: focus ? Math.min(140 - 140 / zoom, Math.max(0, 80 - focus[1] - 70 / zoom)) : 0 }
+
+  // Group by real distance (not screen position), so bubbles don't reshuffle as the map rolls
+  const groups: { lat: number; lon: number; members: Member[] }[] = []
+  for (const m of [...data.members].sort((a, b) => a.id.localeCompare(b.id))) {
+    const near = groups.find((g) => Math.hypot(g.lon - m.lon, g.lat - m.lat) < 20 / zoom)
+    if (!near) { groups.push({ lat: m.lat, lon: m.lon, members: [m] }); continue }
+    const n = near.members.push(m)
+    near.lat += (m.lat - near.lat) / n
+    near.lon += (m.lon - near.lon) / n
   }
   const shown = data.members.filter((m) => picked.includes(m.id))
 
@@ -132,23 +144,34 @@ export function MemberTimes({ userId }: { userId: string }) {
         </div>
         {error && <p role="alert" className="mb-2 text-sm text-destructive">{error}</p>}
 
+        <div className="mb-3 flex flex-wrap gap-2">
+          {Object.keys(REGIONS).map((r) => (
+            <button key={r} onClick={() => setRegion(r)} aria-pressed={region === r} className={`rounded-lg border px-3 py-1.5 text-sm ${region === r ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>{r}</button>
+          ))}
+        </div>
+
         <div className="overflow-x-auto rounded-xl border border-border" ref={(el) => { if (el && !el.dataset.centred) { el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.dataset.centred = "1" } }}>
           <div className="min-w-[720px]">
-            <div className="relative">
-              <Sky now={now} />
-              {groups.map((g) => (
-                <div key={g.members[0].id} className="absolute flex -translate-x-1/2 -translate-y-1/2 -space-x-3" style={{ left: `clamp(20px, ${(g.x / 360) * 100}%, calc(100% - 20px))`, top: `clamp(20px, ${(g.y / 140) * 100}%, calc(100% - 20px))` }}>
-                  {g.members.slice(0, g.members.length > 3 ? 2 : 3).map((m) => (
-                    <button key={m.id} onClick={() => setPicked([m.id])} title={m.name} aria-label={`${m.name}, ${clock(now, m.offset)}`}
-                      className={`rounded-full ring-2 focus-visible:outline-2 focus-visible:outline-white ${picked.includes(m.id) ? "ring-primary" : m.id === userId ? "ring-[#ffe39a]" : "ring-white/70"}`}>
-                      <Avatar m={m} size={32} />
-                    </button>
-                  ))}
-                  {g.members.length > 3 && <button onClick={() => setPicked(g.members.map((m) => m.id))} className="relative h-8 w-8 rounded-full bg-background text-xs font-bold">+{g.members.length - 2}</button>}
-                </div>
-              ))}
+            <div className="relative overflow-hidden">
+              <Sky now={now} shift={shift} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} />
+              {groups.map((g) => {
+                const left = ((wrap(g.lon + 180 + shift) - view.x) / view.w) * 100
+                const top = ((80 - g.lat - view.y) / view.h) * 100
+                if (left < 0 || left > 100 || top < 0 || top > 100) return null
+                const face = g.members.find((m) => picked.includes(m.id)) || g.members.find((m) => m.id === userId) || g.members[0]
+                const count = g.members.length
+                const label = count > 1 ? `${count} members` : `${face.name}, ${clock(now, face.offset)}`
+                return (
+                  <button key={g.members[0].id} onClick={() => setPicked(g.members.map((m) => m.id))} title={label} aria-label={label}
+                    style={{ left: `clamp(22px, ${left}%, calc(100% - 22px))`, top: `clamp(22px, ${top}%, calc(100% - 22px))` }}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 focus-visible:outline-2 focus-visible:outline-white ${g.members.some((m) => picked.includes(m.id)) ? "ring-primary" : "ring-white/70"}`}>
+                    <Avatar m={face} size={36} />
+                    {count > 1 && <span className="absolute -right-2 -top-2 min-w-5 rounded-full bg-background px-1 text-xs font-bold leading-5">{count}</span>}
+                  </button>
+                )
+              })}
             </div>
-            <div className="grid grid-cols-[repeat(8,1fr)] border-t border-border bg-card py-1 text-xs text-muted-foreground" aria-hidden="true">
+            <div className={`${focus ? "hidden" : "grid"} grid-cols-[repeat(8,1fr)] border-t border-border bg-card py-1 text-xs text-muted-foreground`} aria-hidden="true">
               {["Midnight", "3 am", "6 am", "9 am", "Noon", "3 pm", "6 pm", "9 pm"].map((t) => <span key={t} className="border-l border-border pl-1">{t}</span>)}
             </div>
           </div>
