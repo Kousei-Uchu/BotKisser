@@ -120,12 +120,16 @@ class Leveling(commands.Cog):
             from utils.arcade.store import cmd
             rows = await self.db.get_full_leaderboard(guild.id)
             out = []
-            for i, row in enumerate(rows, 1):
+            rank = 0
+            for row in rows:
                 uid = str(row["user_id"])
                 member = guild.get_member(int(uid))
-                name = member.display_name if member else uid
-                avatar = str(member.display_avatar.replace(size=128).url) if member else ""
-                out.append({"rank": i, "userId": uid, "name": name, "avatar": avatar,
+                if not member:
+                    continue  # skip users no longer in the server
+                rank += 1
+                name = member.display_name
+                avatar = str(member.display_avatar.replace(size=128).url)
+                out.append({"rank": rank, "userId": uid, "name": name, "avatar": avatar,
                             "level": int(row["level"]), "xp": int(row["xp"])})
             payload = {"guildId": str(guild.id), "guildName": guild.name,
                        "updatedAt": int(time.time()), "rows": out}
@@ -138,7 +142,7 @@ class Leveling(commands.Cog):
     @app_commands.command(name="leaderboard", description="Check the server's leaderboard.")
     async def leaderboard(self, interaction: discord.Interaction):
         await interaction.response.defer()
-        top = await self.db.get_leaderboard(interaction.guild.id, limit=10)
+        top = await self.db.get_leaderboard(interaction.guild.id, limit=50)
         if not top:
             return await interaction.followup.send("No data found.", ephemeral=True)
 
@@ -148,9 +152,12 @@ class Leveling(commands.Cog):
         for row in top:
             uid = str(row['user_id'])
             member = interaction.guild.get_member(int(uid))
-            name = member.display_name if member else f"<@{uid}>"
-            lines.append(f"**{position}.** {name} — Level {row['level']} ({row['xp']} XP)")
+            if not member:
+                continue
+            lines.append(f"**{position}.** {member.display_name} — Level {row['level']} ({row['xp']} XP)")
             position += 1
+            if position > 10:
+                break
         embed.description = "\n".join(lines) if lines else "No data found."
         embed.set_footer(text="Full leaderboard on theden.rens.place")
 
