@@ -281,8 +281,6 @@ async def route(method, path, body, headers=None):
                 cmd("SADD", "ws:members", str(uid))
             out["open"] = is_open
         return web.json_response(out)
-    if method == "GET" and path == "/time/nye-tracker":
-        return web.Response(text=Path("time/nye-tracker.html").read_text(encoding="utf-8"), content_type="text/html")
     if method == "GET" and path == "/music":
         return web.Response(text=Path("music/player.html").read_text(encoding="utf-8"), content_type="text/html")
     if method == "POST" and path.startswith("/api/music/"):

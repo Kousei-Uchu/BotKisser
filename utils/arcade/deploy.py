@@ -132,7 +132,7 @@ def stage_music():
 
 def main():
     name = os.getenv("VERCEL_PROJECT", "den-arcade")
-    for d in ("cogs", "utils", "games", "api", "debrief", "winter", "music", "time"):
+    for d in ("cogs", "utils", "games", "api", "debrief", "winter", "music"):
         shutil.rmtree(SITE / d, ignore_errors=True)
     # only arcade files are staged: never .env or the rest of the bot
     paths = [
@@ -147,7 +147,6 @@ def main():
               "utils/config_manager.py": "class ConfigManager:\n    def __init__(self, f): pass\n    def load_config(self): return {}\n",
               "requirements.txt": "discord.py>=2.6\ntzdata\n", ".gitignore": ".vercel\n.env*\n__pycache__\n",
               "vercel.json": '{"rewrites": [{"source": "/((?!debrief/).*)", "destination": "/api/index?p=/$1"}]}'}
-    files["time/nye-tracker.html"] = Path("time/nye-tracker.html").read_text(encoding="utf-8")
     for rel, data in files.items():
         (SITE / rel).parent.mkdir(parents=True, exist_ok=True)
         (SITE / rel).write_text(data)

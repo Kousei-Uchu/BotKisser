@@ -118,13 +118,6 @@ def _stage_arcade(stage: Path) -> None:
     if music_src.exists():
         (pub / "music").mkdir(parents=True, exist_ok=True)
         (pub / "music" / "player.html").write_text(music_src.read_text(encoding="utf-8"), encoding="utf-8")
-    # Time pages
-    time_src = ROOT / "time" / "nye-tracker.html"
-    if time_src.exists():
-        (pub / "time").mkdir(parents=True, exist_ok=True)
-        (pub / "time" / "nye-tracker.html").write_text(time_src.read_text(encoding="utf-8"), encoding="utf-8")
-        (stage / "time").mkdir(parents=True, exist_ok=True)
-        (stage / "time" / "nye-tracker.html").write_text(time_src.read_text(encoding="utf-8"), encoding="utf-8")
     # Winter (redacted) - requires winter/source.html; skip if missing
     winter_src = ROOT / "winter/source.html"
     if winter_src.exists():
