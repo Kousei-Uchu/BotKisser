@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { LAND } from "@/components/world-land"
 
-type Member = { id: string; username: string; name: string; avatar: string | null; offset: number; lat: number; lon: number }
+type Member = { id: string; username: string; name: string; avatar: string | null; offset: number; lat: number; lon: number; zone: string }
 
 const RAD = Math.PI / 180
 const DAY = 86_400_000
@@ -158,7 +158,8 @@ export function MemberTimes({ userId }: { userId: string }) {
                 <div>
                   <p className="font-semibold">{m.name} <span className="text-sm font-normal text-muted-foreground">@{m.username}</span></p>
                   <p className="text-2xl font-bold tabular-nums">{clock(now, m.offset)}</p>
-                  <p className="text-sm text-muted-foreground">{day(now, m.offset)}, {utc(m.offset)}</p>
+                  <p className="text-sm text-muted-foreground">{day(now, m.offset)}</p>
+                  <p className="text-sm text-muted-foreground">{m.zone}, {utc(m.offset)}</p>
                   {diff !== null && m.id !== userId && <p className="text-sm text-muted-foreground">{diff === 0 ? "Same time as you" : `${Math.abs(diff)} h ${diff > 0 ? "ahead of" : "behind"} you`}</p>}
                 </div>
               </li>

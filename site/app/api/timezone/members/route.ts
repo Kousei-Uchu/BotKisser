@@ -91,6 +91,8 @@ export async function GET() {
       guildMembers().catch(() => null),
       githubTimezones().catch(() => null),
     ])
+    // Zones the bot holds (copied over by cogs/timezone_sync.py)
+    const botZones: Record<string, string> = parse(await redis(["GET", "bot:timezones"]).catch(() => null)) || {}
     // Prefer real guild member IDs when available; fall back to known Redis/GitHub IDs.
     let base: string[] = guild ? [...guild.keys()] : [...new Set<string>([...(saved || []), ...(apps || []), ...(gh ? [...gh.keys()] : []), user.id])]
     if (!guild) {
@@ -102,7 +104,7 @@ export async function GET() {
       for (const k of tzKeys) base.push(String(k).replace(/^site:timezone:/, ""))
       for (const k of preKeys) base.push(String(k).replace(/^intro:prefill:id:/, ""))
     }
-    const ids = [...new Set<string>([...base, user.id])].filter(Boolean)
+    const ids = [...new Set<string>([...base, ...Object.keys(botZones), user.id])].filter(Boolean)
     const [records, answers, prefills] = await Promise.all([
       redis(["MGET", ...ids.map((id) => `site:timezone:${id}`)]),
       redis(["MGET", ...ids.map((id) => `lr:app:${id}`)]),
@@ -114,7 +116,7 @@ export async function GET() {
       const app = parse(answers[i])
       const prefill = parse(prefills[i])
       const legacy = gh?.get(id)
-      const zone = String(rec?.timezone || app?.answers?.timezone || prefill?.answers?.timezone || legacy?.timezone || "").trim()
+      const zone = String(rec?.timezone || app?.answers?.timezone || prefill?.answers?.timezone || botZones[id] || legacy?.timezone || "").trim()
       const offset = zone ? offsetOf(zone) : null
       if (offset === null) return []
       if (id === user.id) you = zone
@@ -126,7 +128,7 @@ export async function GET() {
         : rec?.avatarUrl || legacy?.avatarUrl || null
       // Where the zone's reference city is. Zones like Etc/GMT+5 have no place, so use their offset on the equator.
       const [lat, lon] = (COORDS as unknown as Record<string, number[]>)[zone] ?? [0, offset / 4]
-      return [{ id, username, name: live?.nick || live?.user.global_name || rec?.discordDisplayName || legacy?.discordDisplayName || username, avatar, offset, lat, lon }]
+      return [{ id, username, name: live?.nick || live?.user.global_name || rec?.discordDisplayName || legacy?.discordDisplayName || username, avatar, offset, lat, lon, zone }]
     })
     return NextResponse.json({ you, members })
   } catch (error) {
