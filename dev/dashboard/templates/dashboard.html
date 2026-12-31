@@ -613,6 +613,24 @@
             <div id="site-section-editor" class="site-section-editor"></div>
           </div>
         </section>
+
+        <section class="panel">
+          <div class="panel-heading case-heading">
+            <div><p class="eyebrow">STAFF SECTION</p><h3>Staff roles</h3><p class="muted">Controls which Discord roles appear in the website Staff section (and their labels/order). Saved to <code>site:staff_roles</code> in Upstash for the site.</p></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="staff-roles-add" class="button secondary" type="button">Add role</button>
+              <button id="staff-roles-save" class="button primary" type="button">Save staff roles</button>
+            </div>
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead><tr><th style="width:240px;">Discord role ID</th><th>Label (shown on site)</th><th style="width:80px;"></th></tr></thead>
+              <tbody id="staff-roles-body"></tbody>
+            </table>
+          </div>
+          <p class="muted" style="margin-top:10px;">Order matters: first match wins per member. Leave empty to auto-detect staff roles by name (Organiser/Admin/Moderator/Helper). You can also set <code>STAFF_ROLE_MAP</code> as an env var on the site.</p>
+          <p id="staff-roles-status" class="result-count" style="margin-top:10px;"></p>
+        </section>
       </section>
 
       <section id="page-logs" class="page">

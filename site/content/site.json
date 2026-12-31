@@ -15,12 +15,31 @@
     "eyebrow": "The Den community",
     "title": "Welcome to The Den",
     "subtitle": "A welcoming space for furs to chat, chill, and make friends. SFW, friendly, and actually active.",
-    "primaryCta": { "label": "Join The Den", "href": "#join" },
-    "secondaryCta": { "label": "Open the Wiki", "href": "/wiki" },
-    "memberCount": { "mode": "auto", "manual": 75, "roundTo": 25, "suffix": "+" },
+    "primaryCta": {
+      "label": "Join The Den",
+      "href": "#join"
+    },
+    "secondaryCta": {
+      "label": "Open the Wiki",
+      "href": "/wiki"
+    },
+    "memberCount": {
+      "mode": "auto",
+      "manual": 75,
+      "roundTo": 25,
+      "suffix": "+"
+    },
     "stats": [
-      { "label": "Active chat", "value": "24/7", "mode": "manual" },
-      { "label": "SFW", "value": "100%", "mode": "manual" }
+      {
+        "label": "Active chat",
+        "value": "24/7",
+        "mode": "manual"
+      },
+      {
+        "label": "SFW",
+        "value": "100%",
+        "mode": "manual"
+      }
     ]
   },
   "about": {
@@ -28,9 +47,18 @@
     "title": "Built for good hangs",
     "subtitle": "A welcoming space for furries to express themselves, share what they love, and meet new friends.",
     "cards": [
-      { "title": "Community", "description": "A friendly, active community founded in 2024. Daily questions, weekly events, and special activities so there's always something to look forward to." },
-      { "title": "Creativity", "description": "Share art, writing, and fursuits in dedicated channels. We have #art for all mediums, #fursuit-friday, and plenty more." },
-      { "title": "Inclusivity", "description": "Welcoming to furries of all backgrounds, identities, and experience levels. Our mod team works to keep the space safe for everyone." }
+      {
+        "title": "Community",
+        "description": "A friendly, active community founded in 2024. Daily questions, weekly events, and special activities so there's always something to look forward to."
+      },
+      {
+        "title": "Creativity",
+        "description": "Share art, writing, and fursuits in dedicated channels. We have #art for all mediums, #fursuit-friday, and plenty more."
+      },
+      {
+        "title": "Inclusivity",
+        "description": "Welcoming to furries of all backgrounds, identities, and experience levels. Our mod team works to keep the space safe for everyone."
+      }
     ]
   },
   "features": {
@@ -38,10 +66,46 @@
     "title": "Server things",
     "subtitle": "What you can do in The Den.",
     "cards": [
-      { "title": "Gaming Nights", "description": "Game nights whenever we remember (we have lives, crazy right). We play a whole range of games.", "tags": ["Minecraft", "Among Us", "Webfishing", "VRChat"] },
-      { "title": "Art Showcase", "description": "Dedicated channels for sharing artwork, getting feedback, and advertising commissions.", "tags": ["Digital Art", "Traditional", "Fursuits", "Commissions"] },
-      { "title": "Voice Channels", "description": "Hang out in VC with other goobers. Be silly, be unhinged, or just chill.", "tags": ["General VC", "Gaming", "SFW Roleplay", "AFK Lounge"] },
-      { "title": "Events", "description": "Semi-regular events including big VCs, art streams, game nights, and holiday celebrations.", "tags": ["Game Nights", "Art Streams", "XL VCs", "Holidays"] }
+      {
+        "title": "Gaming Nights",
+        "description": "Game nights whenever we remember (we have lives, crazy right). We play a whole range of games.",
+        "tags": [
+          "Minecraft",
+          "Among Us",
+          "Webfishing",
+          "VRChat"
+        ]
+      },
+      {
+        "title": "Art Showcase",
+        "description": "Dedicated channels for sharing artwork, getting feedback, and advertising commissions.",
+        "tags": [
+          "Digital Art",
+          "Traditional",
+          "Fursuits",
+          "Commissions"
+        ]
+      },
+      {
+        "title": "Voice Channels",
+        "description": "Hang out in VC with other goobers. Be silly, be unhinged, or just chill.",
+        "tags": [
+          "General VC",
+          "Gaming",
+          "SFW Roleplay",
+          "AFK Lounge"
+        ]
+      },
+      {
+        "title": "Events",
+        "description": "Semi-regular events including big VCs, art streams, game nights, and holiday celebrations.",
+        "tags": [
+          "Game Nights",
+          "Art Streams",
+          "XL VCs",
+          "Holidays"
+        ]
+      }
     ]
   },
   "testimonials": {
@@ -49,9 +113,27 @@
     "title": "What members say",
     "mode": "featured",
     "items": [
-      { "userId": "616354877299490838", "name": "Imp", "memberSince": "Oct 2024", "quote": "This place has really helped me expand my horizons. Absolutely hoping it'll do the same for you.", "image": "https://cdn.discordapp.com/avatars/616354877299490838/21aab465b3d73dd983d50dbf69603fbc.webp?size=240" },
-      { "userId": "758392741284937780", "name": "Tyto", "memberSince": "Oct 2024", "quote": "I just love how this server has become such a safespace for young furs. It seems like every furry server is either wayyyy to big or 18+. I like that all the young furs get to hang out here and meet eachother. Thank you kousei <3", "image": "https://cdn.discordapp.com/avatars/758392741284937780/baa0a8efdd690b7a11c164610609b4b3.webp?size=240" },
-      { "userId": "729061691287011412", "name": "Synth", "memberSince": "Nov 2024", "quote": "This is one of the only few servers I stayed for a long time and be active, the den always felt so welcoming compared to other servers", "image": "https://cdn.discordapp.com/avatars/729061691287011412/666ff1ae2d9bf5c8ddb8691645ca8218.webp?size=240" }
+      {
+        "userId": "616354877299490838",
+        "name": "Imp",
+        "memberSince": "Oct 2024",
+        "quote": "This place has really helped me expand my horizons. Absolutely hoping it'll do the same for you.",
+        "image": "https://cdn.discordapp.com/avatars/616354877299490838/21aab465b3d73dd983d50dbf69603fbc.webp?size=240"
+      },
+      {
+        "userId": "758392741284937780",
+        "name": "Tyto",
+        "memberSince": "Oct 2024",
+        "quote": "I just love how this server has become such a safespace for young furs. It seems like every furry server is either wayyyy to big or 18+. I like that all the young furs get to hang out here and meet eachother. Thank you kousei <3",
+        "image": "https://cdn.discordapp.com/avatars/758392741284937780/baa0a8efdd690b7a11c164610609b4b3.webp?size=240"
+      },
+      {
+        "userId": "729061691287011412",
+        "name": "Synth",
+        "memberSince": "Nov 2024",
+        "quote": "This is one of the only few servers I stayed for a long time and be active, the den always felt so welcoming compared to other servers",
+        "image": "https://cdn.discordapp.com/avatars/729061691287011412/666ff1ae2d9bf5c8ddb8691645ca8218.webp?size=240"
+      }
     ]
   },
   "rules": {
@@ -69,5 +151,43 @@
     "secondaryLabel": "Check Member Times",
     "secondaryHref": "/time",
     "note": "By joining, you agree to follow our community rules and Discord's Terms of Service."
+  },
+  "staff": {
+    "eyebrow": "The team",
+    "title": "Meet the staff",
+    "subtitle": "The friendly and dedicated team that keeps The Den safe and welcoming.",
+    "bios": {
+      "887499302744772688": "Heya, I'm Kousei! I manage the place, keep everything running smoothly, and organise most of what goes on here!",
+      "1206411622374047807": "Hai, I'm Howl, bone-thief and chaos goblin extrodinaire. I help out Kousei with server stuff!",
+      "740626533349064816": "Hewwo, I'm Kumik. I'm just a silly mod who chills with the community, while keeping an eye on the chats, but if you need help with anything feel free to ask.",
+      "695349603519954945": "",
+      "1294534867203133460": "",
+      "975410918030733312": "Hey there! I'm McGrain, I'm one of the many moderators of \"The Den\" and I'm here to help talk through your problems or just be a friend you can count on! I also draw, so if you want you can ask me for anything or a raffle for some already free art. ;3",
+      "284521617281908738": "hallo im nomi (kitty) i lurk gehehe",
+      "752315088333045930": "",
+      "616354877299490838": "",
+      "746170451520258130": "",
+      "1200598480951971870": "I'm TAZ. Just a construction kitty and train goblin.",
+      "1310120406174142539": ""
+    }
+  },
+  "faq": {
+    "eyebrow": "FAQ",
+    "title": "Frequently asked questions",
+    "subtitle": "A few quick answers before you join.",
+    "items": [
+      {
+        "question": "Do I need to be a furry to join?",
+        "answer": "While we're primarily a furry community, we welcome anyone who's respectful and interested in learning about the fandom!"
+      },
+      {
+        "question": "Is there an age requirement?",
+        "answer": "Our server is 13+ to comply with Discord's TOS. Anyone above this age is welcome."
+      },
+      {
+        "question": "Is it super busy?",
+        "answer": "It's not super busy. While there is almost always something happening, we're fairly small so it's not overwhelming like the big servers."
+      }
+    ]
   }
 }

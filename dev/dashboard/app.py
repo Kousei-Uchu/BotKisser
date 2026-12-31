@@ -1613,6 +1613,65 @@ def create_app(
         _audit("forms.save", f"{len(cleaned)} forms")
         return jsonify({"ok": True, "data": data, "published": published})
 
+    def _staff_roles_path():
+        return ROOT / "data" / "staff_roles.json"
+
+    def _load_staff_roles():
+        data = _read_json_file(_staff_roles_path(), None)
+        if isinstance(data, dict) and isinstance(data.get("roles"), list):
+            return data
+        # fall back to redis if local file missing
+        try:
+            from utils.arcade.store import cmd as store_cmd
+            raw = store_cmd("GET", "site:staff_roles")
+            if raw:
+                roles = json.loads(raw)
+                if isinstance(roles, list):
+                    return {"roles": roles}
+        except Exception:
+            pass
+        return {"roles": []}
+
+    def _push_staff_roles_to_upstash(roles) -> bool:
+        try:
+            from utils.arcade.store import cmd as store_cmd
+            store_cmd("SET", "site:staff_roles", json.dumps(roles))
+            return True
+        except Exception as e:
+            logger.warning("Could not send staff roles to the site (%s)", type(e).__name__)
+            return False
+
+    @app.get("/api/site/staff-roles")
+    def api_staff_roles_get():
+        return jsonify(_load_staff_roles())
+
+    @app.put("/api/site/staff-roles")
+    def api_staff_roles_save():
+        payload = request.get_json(silent=True) or {}
+        raw_roles = payload.get("roles")
+        if not isinstance(raw_roles, list):
+            raise DashboardError("Invalid staff roles payload.")
+        cleaned = []
+        seen = set()
+        for r in raw_roles:
+            if not isinstance(r, dict):
+                continue
+            role_id = str(r.get("id") or "").strip()
+            label = str(r.get("label") or "").strip()
+            if not role_id or not label:
+                continue
+            if not role_id.isdigit():
+                raise DashboardError(f"Role ID '{role_id}' must be a Discord role ID (numbers only).")
+            if role_id in seen:
+                raise DashboardError(f"Role '{role_id}' is listed twice.")
+            seen.add(role_id)
+            cleaned.append({"id": role_id, "label": label[:60]})
+        data = {"roles": cleaned}
+        _write_json_file(_staff_roles_path(), data)
+        published = _push_staff_roles_to_upstash(cleaned)
+        _audit("site.staff_roles.save", f"{len(cleaned)} roles")
+        return jsonify({"ok": True, "data": data, "published": published})
+
     @app.get("/api/site/status")
     def api_site_status():
         site = _site_dir()

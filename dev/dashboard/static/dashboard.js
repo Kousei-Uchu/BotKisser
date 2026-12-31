@@ -1283,6 +1283,64 @@ function renderForms() {
   if(addForm) addForm.onclick=()=>{formsState.forms.push({id:"new-form-"+Date.now(),name:"New form",enabled:true,description:"",questions:[formsDefaultQuestion()]}); openForms.add(formsState.forms.length-1); renderForms();};
 }
 
+let staffRolesState = {roles: []};
+let staffRolesDirty = false;
+
+function renderStaffRoles() {
+  const body = document.getElementById("staff-roles-body");
+  if (!body) return;
+  body.innerHTML = "";
+  staffRolesState.roles.forEach((r, i) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><input data-staff-role-id="${i}" value="${escapeHtml(String(r.id || ""))}" placeholder="123456789012345678" style="width:100%"></td>
+      <td><input data-staff-role-label="${i}" value="${escapeHtml(String(r.label || ""))}" placeholder="Moderator" style="width:100%"></td>
+      <td><button class="button secondary" data-staff-role-del="${i}" type="button">Remove</button></td>`;
+    body.appendChild(tr);
+  });
+  body.querySelectorAll("[data-staff-role-id]").forEach(el => el.addEventListener("input", e => { staffRolesState.roles[+el.dataset.staffRoleId].id = e.target.value.trim(); staffRolesDirty = true; }));
+  body.querySelectorAll("[data-staff-role-label]").forEach(el => el.addEventListener("input", e => { staffRolesState.roles[+el.dataset.staffRoleLabel].label = e.target.value; staffRolesDirty = true; }));
+  body.querySelectorAll("[data-staff-role-del]").forEach(el => el.addEventListener("click", () => { staffRolesState.roles.splice(+el.dataset.staffRoleDel, 1); staffRolesDirty = true; renderStaffRoles(); }));
+  const status = document.getElementById("staff-roles-status");
+  if (status && !status.dataset.sticky) status.textContent = `${staffRolesState.roles.length} role(s).`;
+}
+
+async function loadStaffRoles() {
+  if (staffRolesDirty) { renderStaffRoles(); return; }
+  try {
+    const res = await api("/api/site/staff-roles");
+    staffRolesState = res && Array.isArray(res.roles) ? res : {roles: []};
+    renderStaffRoles();
+    const status = document.getElementById("staff-roles-status");
+    if (status) { status.dataset.sticky = ""; status.textContent = `${staffRolesState.roles.length} role(s) loaded.`; }
+  } catch (err) {
+    const status = document.getElementById("staff-roles-status");
+    if (status) status.textContent = "Couldn't load staff roles.";
+  }
+}
+
+document.addEventListener("click", async (e) => {
+  const t = e.target;
+  if (!(t instanceof HTMLElement)) return;
+  if (t.id === "staff-roles-add") {
+    staffRolesState.roles.push({id: "", label: ""});
+    staffRolesDirty = true;
+    renderStaffRoles();
+  }
+  if (t.id === "staff-roles-save") {
+    t.setAttribute("disabled","true");
+    const status = document.getElementById("staff-roles-status");
+    try {
+      const res = await api("/api/site/staff-roles", {method:"PUT", body: JSON.stringify(staffRolesState)});
+      staffRolesState = res.data || staffRolesState;
+      staffRolesDirty = false;
+      renderStaffRoles();
+      if (status) status.textContent = res.published ? "Saved. The site will use these roles." : "Saved on the bot, but the site couldn't be reached. Save again to retry.";
+    } catch (err) { showToast(err.message || "Save failed", true); if (status) status.textContent = err.message || "Save failed."; }
+    finally { t.removeAttribute("disabled"); }
+  }
+});
+
 async function loadForms() {
   if (formsDirty) {
     renderForms();
@@ -1331,6 +1389,7 @@ async function loadSite() {
     }
     renderSite();
     if (!siteDirty) renderSiteEditor(); // redrawing would wipe what's been typed
+    loadStaffRoles();
   }
 
   // Refreshes deploy progress only, so unsaved text in the editor survives
