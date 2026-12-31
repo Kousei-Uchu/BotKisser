@@ -158,17 +158,28 @@ function dbg(...args) {
 window.addEventListener('error', e => dbg('window.error', e.message, e.filename, e.lineno));
 window.addEventListener('unhandledrejection', e => dbg('unhandledrejection', String(e.reason)));
 dbg('init', {inDiscord, ytHost, ytApi, href: location.href});
+async function probe(url, label) {
+  try {
+    const r = await fetch(url, {cache:'no-store'});
+    const txt = await r.text();
+    dbg(label, {status:r.status, type:r.headers.get('content-type'), len:txt.length, head:txt.slice(0,120)});
+  } catch (e) {
+    dbg(label + ' fetch error', String(e));
+  }
+}
 function ensureYT() {
   if (window.YT && window.YT.Player) { dbg('ensureYT: YT already ready'); loadYTPlayer(); return; }
   if (window.__ytLoading) { dbg('ensureYT: already loading'); return; }
   window.__ytLoading = true;
   dbg('ensureYT: loading script', ytApi);
+  probe(ytApi, 'probe ytApi');
   window.onYouTubeIframeAPIReady = () => { dbg('onYouTubeIframeAPIReady'); ytReady = true; loadYTPlayer(); };
   const tag = document.createElement('script');
   tag.src = ytApi;
-  tag.onload = () => dbg('yt api script loaded', ytApi);
+  tag.onload = () => { dbg('yt api script loaded', ytApi, {hasYT:!!window.YT, hasYTPlayer:!!(window.YT&&window.YT.Player)}); setTimeout(() => dbg('yt after load', {hasYT:!!window.YT, keys: window.YT ? Object.keys(window.YT).slice(0,10) : []}), 2000); };
   tag.onerror = (e) => dbg('yt api script ERROR', ytApi, String(e));
   document.head.appendChild(tag);
+  setTimeout(() => dbg('yt timeout check', {hasYT:!!window.YT, hasYTPlayer:!!(window.YT&&window.YT.Player), loading:window.__ytLoading, ready:ytReady}), 5000);
 }
 function loadYTPlayer() {
   if (ytPlayer || !window.YT || !window.YT.Player) { dbg('loadYTPlayer: skip', {hasPlayer:!!ytPlayer, hasYT:!!window.YT, hasYTPlayer:!!(window.YT&&window.YT.Player)}); return; }
