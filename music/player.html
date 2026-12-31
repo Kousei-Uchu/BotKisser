@@ -226,7 +226,38 @@ async function loadYTScriptProxied() {
     dbg('yt api load failed', String(e));
   }
 }
+// In Discord the widget API's messaging never completes through the proxy. The iframe is same-origin,
+// so use the player inside it: #movie_player has the same methods (playVideo, seekTo, setVolume...).
+function loadDiscordPlayer() {
+  if (window.__discordPlayer) return;
+  window.__discordPlayer = true;
+  const frame = document.createElement('iframe');
+  frame.allow = 'autoplay; encrypted-media';
+  frame.width = 200; frame.height = 113;
+  frame.src = ytHost + '/embed/M7lc1UVf-VE?controls=0&playsinline=1&rel=0';
+  document.getElementById('yt-player').replaceChildren(frame);
+  let tries = 0, lastStatus = '';
+  const timer = setInterval(() => {
+    let player;
+    try { player = frame.contentDocument && frame.contentDocument.getElementById('movie_player'); } catch (e) { dbg('frame not reachable', String(e)); }
+    if (player && player.loadVideoById) {
+      clearInterval(timer);
+      ytPlayer = player; ytReady = true;
+      dbg('direct player ready');
+      // report playback problems, such as a bot check or a refused stream
+      setInterval(() => {
+        try {
+          const p = player.getPlayerResponse?.()?.playabilityStatus;
+          const status = JSON.stringify([player.getPlayerState(), p?.status, p?.reason, Math.floor(player.getCurrentTime()) > 0]);
+          if (status !== lastStatus) dbg('player [state, status, reason, moving]', lastStatus = status);
+        } catch (e) {}
+      }, 3000);
+      sync();
+    } else if (++tries > 100) { clearInterval(timer); dbg('direct player never appeared'); }
+  }, 200);
+}
 function ensureYT() {
+  if (inDiscord) { loadDiscordPlayer(); return; }
   if (window.YT && window.YT.Player) { dbg('ensureYT: YT already ready'); loadYTPlayer(); return; }
   if (window.__ytLoading) { return; }
   window.__ytLoading = true;
