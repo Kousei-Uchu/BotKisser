@@ -149,16 +149,16 @@ export function NyeTracker({ userId }: { userId: string }) {
       {mine !== "off" && (
         <>
           <div className="nye-night" />
-          <div className="nye-message" role="status" style={mine === "show" ? { placeContent: "space-between", padding: "1.25rem 1.25rem 2.5rem" } : undefined}>
+          <div className="nye-message" role="status" data-show={mine === "show" || undefined} style={mine === "show" ? { placeContent: "space-between", padding: "1.25rem 1.25rem 2.5rem" } : undefined}>
             {mine === "gate" && <><p>It is midnight where you are.</p><button onClick={playShow}>Start the show</button></>}
             {mine === "show" && (
               <>
-                <div className="nye-hud">
+                <div className="nye-hud nye-controls">
                   <button className="nye-sound" aria-pressed={muted} aria-label={muted ? "Unmute" : "Mute"} onClick={() => setMuted(sound.current?.toggle() ?? false)}>{muted ? "🔇" : "🔊"}</button>
                   <div className="nye-progress" role="progressbar" aria-label="Show progress"><div ref={bar} /></div>
                   <span ref={stage} className="nye-stage">{STAGES[0][1]}</span>
                 </div>
-                <button onClick={() => { show.current?.stop(); setMine("off") }}>Skip the show</button>
+                <button className="nye-controls" onClick={() => { show.current?.stop(); setMine("off") }}>Skip the show</button>
               </>
             )}
             {mine === "message" && <><p>Happy New Year from The Den!</p><button onClick={() => { show.current?.stop(); setMine("off") }}>Back to the party</button></>}
