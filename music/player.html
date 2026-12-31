@@ -145,20 +145,24 @@ async function api(action, body = {}) {
 }
 // every listener follows the same clock: seek when far out, nudge the speed when slightly out
 let clocks = [], listening = false, chased = 0, ytPlayer = null, ytReady = false, ytWanted = null;
+const inDiscord = location.hostname.endsWith("discordsays.com");
+const ytHost = inDiscord ? (location.origin + "/.proxy/youtube-nocookie") : "https://www.youtube-nocookie.com";
+const ytApi  = inDiscord ? "/.proxy/youtube/iframe_api" : "https://www.youtube.com/iframe_api";
 function ensureYT() {
   if (window.YT && window.YT.Player) { loadYTPlayer(); return; }
   if (window.__ytLoading) return;
   window.__ytLoading = true;
   window.onYouTubeIframeAPIReady = () => { ytReady = true; loadYTPlayer(); };
   const tag = document.createElement('script');
-  tag.src = 'https://www.youtube.com/iframe_api';
+  tag.src = ytApi;
   document.head.appendChild(tag);
 }
 function loadYTPlayer() {
   if (ytPlayer || !window.YT || !window.YT.Player) return;
   ytPlayer = new YT.Player('yt-player', {
+    host: ytHost,
     height: '113', width: '200', videoId: 'M7lc1UVf-VE',
-    playerVars: { autoplay: 0, controls: 0, disablekb: 1, playsinline: 1, rel: 0 },
+    playerVars: { autoplay: 0, controls: 0, disablekb: 1, playsinline: 1, rel: 0, origin: location.origin },
     events: { onReady: () => { ytReady = true; sync(); } }
   });
 }
