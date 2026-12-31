@@ -45,7 +45,10 @@ export function createFireworks(canvas: HTMLCanvasElement, sound: ReturnType<typ
     w = window.innerWidth; h = window.innerHeight; scale = Math.min(1.25, Math.max(0.55, w / 1000))
     canvas.width = w * d; canvas.height = h * d; ctx.setTransform(d, 0, 0, d, 0, 0)
   }
-  const later = (s: number, fn: () => void) => queue.push({ at: clock + s, fn })
+  const later = (s: number, fn: () => void) => {
+    if (document.hidden) return
+    queue.push({ at: clock + s, fn })
+  }
   const add = (p: Partial<P> & { x: number; y: number }) => {
     if (parts.length < 4500) parts.push({ vx: 0, vy: 0, life: 1, c: WHITE, w: 2, drag: 1.6, g: 70, ...p, max: p.life ?? 1 })
   }

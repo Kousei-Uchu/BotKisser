@@ -46,7 +46,7 @@ export function NyeTracker({ userId }: { userId: string }) {
     const audio = (sound.current = createSound())
     const fx = (show.current = createFireworks(canvas.current, audio))
     fx.volley(3, 0.8)
-    const ambient = setInterval(() => fx.volley(1, 0.6, false), 7000)
+    const ambient = setInterval(() => { if (!document.hidden) fx.volley(1, 0.6, false) }, 7000)
     return () => { clearInterval(ambient); fx.destroy(); audio.close(); show.current = null; sound.current = null }
   }, [ready])
 

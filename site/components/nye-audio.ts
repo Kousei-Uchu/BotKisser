@@ -1,7 +1,7 @@
 // Every sound is synthesised, so there are no audio files. Browsers keep it silent until a tap or key press.
 import { createMix } from "./nye-mix"
 
-const MUSIC = 0.6
+const MUSIC = 0.42
 type Name = "thump" | "boom" | "crackle" | "sizzle" | "whistle" | "hiss"
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
