@@ -100,7 +100,7 @@ def _stage_arcade(stage: Path) -> None:
     for p in Path(ROOT / "utils/music").glob("*.py"):
         if not p.name.startswith("."):
             (stage / "utils/music" / p.name).write_text(p.read_text(), encoding="utf-8")
-    # Static game files into public/
+    # Static game files into public/ (for website) and games/ (for python arcade runtime)
     pub = stage / "public"
     for src_name, dst_name in (("games", "games"),):
         src = ROOT / src_name
@@ -108,6 +108,11 @@ def _stage_arcade(stage: Path) -> None:
         shutil.rmtree(dst, ignore_errors=True)
         if src.exists():
             shutil.copytree(src, dst)
+        # python runtime expects games/ at cwd
+        runtime_dst = stage / src_name
+        shutil.rmtree(runtime_dst, ignore_errors=True)
+        if src.exists():
+            shutil.copytree(src, runtime_dst)
     # Music player
     music_src = ROOT / "music/player.html"
     if music_src.exists():
@@ -152,7 +157,7 @@ def _stage_arcade(stage: Path) -> None:
     (stage / "vercel.json").write_text(json.dumps(vercel_json, indent=2) + "\n", encoding="utf-8")
     # requirements for python function
     req = stage / "requirements.txt"
-    req.write_text("discord.py>=2.6\ntzdata\n", encoding="utf-8")
+    req.write_text("aiohttp>=3.9\ndiscord.py>=2.6\ntzdata\n", encoding="utf-8")
     print("Arcade backend/static staged into site deploy.")
 
 
