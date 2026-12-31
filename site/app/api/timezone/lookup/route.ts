@@ -99,6 +99,23 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Fallback: intro prefill (old intro sheet sync, same as /verify prefill)
+    for (const id of appIds) {
+      const uid = String(id || "").trim()
+      if (!uid) continue
+      const raw = await upstash(["GET", `intro:prefill:id:${uid}`]).catch(() => null)
+      if (!raw) continue
+      let pre: any = null
+      try { pre = JSON.parse(raw) } catch { pre = null }
+      const answers = pre?.answers && typeof pre.answers === "object" ? pre.answers : {}
+      const tz = String(answers.timezone || "").trim()
+      const name = String(pre?.username || "").trim()
+      if (!tz) continue
+      if (norm(name) === q || norm(uid) === q) {
+        return NextResponse.json({ uuid: uid, discordUsername: name || uid, discordDisplayName: name || undefined, discordId: uid, avatarUrl: undefined, timezone: tz, updatedAt: String(pre?.updatedAt || "") })
+      }
+    }
+
     return NextResponse.json({ error: "User not found. They need to set their timezone or submit /verify first." }, { status: 404 })
   } catch (error) {
     console.error("Timezone lookup error:", error)

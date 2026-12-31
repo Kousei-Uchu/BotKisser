@@ -47,24 +47,31 @@ export async function GET() {
   if (!user) return NextResponse.json({ error: "Sign in with Discord first" }, { status: 401 })
   if (!user.guildMember) return NextResponse.json({ error: "Only server members can see this" }, { status: 403 })
   try {
-    const [saved, apps] = await Promise.all([redis(["LRANGE", "site:timezones", 0, 999]), redis(["LRANGE", "lr:apps", 0, 499])])
-    const ids: string[] = [...new Set<string>([...(saved || []), ...(apps || []), user.id])]
-    const [records, answers, guild] = await Promise.all([
+    const [saved, apps, guild] = await Promise.all([
+      redis(["LRANGE", "site:timezones", 0, 999]),
+      redis(["LRANGE", "lr:apps", 0, 499]),
+      guildMembers().catch(() => null),
+    ])
+    // Prefer real guild member IDs when available; fall back to known Redis IDs.
+    const base: string[] = guild ? [...guild.keys()] : [...new Set<string>([...(saved || []), ...(apps || []), user.id])]
+    const ids = [...new Set<string>([...base, user.id])]
+    const [records, answers, prefills] = await Promise.all([
       redis(["MGET", ...ids.map((id) => `site:timezone:${id}`)]),
       redis(["MGET", ...ids.map((id) => `lr:app:${id}`)]),
-      guildMembers().catch(() => null),
+      redis(["MGET", ...ids.map((id) => `intro:prefill:id:${id}`)]),
     ])
     let you: string | null = null
     const members = ids.flatMap((id, i) => {
       const rec = parse(records[i])
       const app = parse(answers[i])
-      const zone = String(rec?.timezone || app?.answers?.timezone || "").trim()
+      const prefill = parse(prefills[i])
+      const zone = String(rec?.timezone || app?.answers?.timezone || prefill?.answers?.timezone || "").trim()
       const offset = zone ? offsetOf(zone) : null
       if (offset === null) return []
       if (id === user.id) you = zone
       const live = guild?.get(id)
       if (guild && !live) return [] // left the server
-      const username = live?.user.username || rec?.discordUsername || app?.username || id
+      const username = live?.user.username || rec?.discordUsername || app?.username || prefill?.username || id
       const avatar = live?.user.avatar
         ? `https://cdn.discordapp.com/avatars/${id}/${live.user.avatar}.png?size=64`
         : rec?.avatarUrl || null
