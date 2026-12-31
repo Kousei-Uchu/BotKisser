@@ -149,6 +149,8 @@ const inDiscord = location.hostname.endsWith("discordsays.com");
 const ytHost = inDiscord ? (location.origin + "/.proxy/youtube-nocookie") : "https://www.youtube-nocookie.com";
 const ytApi  = inDiscord ? "/.proxy/youtube/iframe_api" : "https://www.youtube.com/iframe_api";
 function dbg(...args) {
+  // log the once-a-second messages only the first time
+  if (/^(sync: waiting|ensureYT: YT already|loadYTPlayer: skip)/.test(args[0]) && (dbg[args[0]] = (dbg[args[0]] || 0) + 1) > 1) return;
   const msg = args.map(a => { try { return typeof a === 'string' ? a : JSON.stringify(a); } catch { return String(a); } }).join(' ');
   console.log('[music]', ...args);
   let box = document.getElementById('dbg');
@@ -255,6 +257,15 @@ function loadYTPlayer() {
       onError: (e) => { dbg('yt player error', e && e.data); },
     }
   });
+  // report what happened inside the (same-origin) YouTube iframe
+  setTimeout(() => {
+    try {
+      const w = document.querySelector('iframe').contentWindow, d = w.document;
+      dbg('frame state', {path: w.location.pathname, ready: d.readyState, ytcfg: !!w.ytcfg, video: !!d.querySelector('video'), text: (d.body?.innerText || '').trim().slice(0, 150)});
+      dbg('frame scripts', [...d.scripts].map(x => x.getAttribute('src')).filter(Boolean));
+      dbg('frame failed requests', w.performance.getEntriesByType('resource').filter(r => r.responseStatus >= 400).slice(0, 15).map(r => r.responseStatus + ' ' + new URL(r.name).pathname));
+    } catch (e) { dbg('frame report failed', String(e)); }
+  }, 8000);
   // log iframe src once it appears
   setTimeout(() => {
     const iframe = document.querySelector('#yt-player iframe') || (document.getElementById('yt-player') && document.getElementById('yt-player').tagName==='IFRAME' ? document.getElementById('yt-player') : null);
