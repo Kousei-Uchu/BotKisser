@@ -148,23 +148,46 @@ let clocks = [], listening = false, chased = 0, ytPlayer = null, ytReady = false
 const inDiscord = location.hostname.endsWith("discordsays.com");
 const ytHost = inDiscord ? (location.origin + "/.proxy/youtube-nocookie") : "https://www.youtube-nocookie.com";
 const ytApi  = inDiscord ? "/.proxy/youtube/iframe_api" : "https://www.youtube.com/iframe_api";
+function dbg(...args) {
+  const msg = args.map(a => { try { return typeof a === 'string' ? a : JSON.stringify(a); } catch { return String(a); } }).join(' ');
+  console.log('[music]', ...args);
+  let box = document.getElementById('dbg');
+  if (!box) { box = document.createElement('pre'); box.id='dbg'; box.style.cssText='white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto;padding:8px;margin:8px 0;background:#111;color:#9f9;border:1px solid #333;border-radius:8px;'; const m=document.querySelector('main')||document.body; m.appendChild(box); }
+  const line = document.createElement('div'); line.textContent = new Date().toLocaleTimeString() + ' ' + msg; box.appendChild(line); box.scrollTop = box.scrollHeight;
+}
+window.addEventListener('error', e => dbg('window.error', e.message, e.filename, e.lineno));
+window.addEventListener('unhandledrejection', e => dbg('unhandledrejection', String(e.reason)));
+dbg('init', {inDiscord, ytHost, ytApi, href: location.href});
 function ensureYT() {
-  if (window.YT && window.YT.Player) { loadYTPlayer(); return; }
-  if (window.__ytLoading) return;
+  if (window.YT && window.YT.Player) { dbg('ensureYT: YT already ready'); loadYTPlayer(); return; }
+  if (window.__ytLoading) { dbg('ensureYT: already loading'); return; }
   window.__ytLoading = true;
-  window.onYouTubeIframeAPIReady = () => { ytReady = true; loadYTPlayer(); };
+  dbg('ensureYT: loading script', ytApi);
+  window.onYouTubeIframeAPIReady = () => { dbg('onYouTubeIframeAPIReady'); ytReady = true; loadYTPlayer(); };
   const tag = document.createElement('script');
   tag.src = ytApi;
+  tag.onload = () => dbg('yt api script loaded', ytApi);
+  tag.onerror = (e) => dbg('yt api script ERROR', ytApi, String(e));
   document.head.appendChild(tag);
 }
 function loadYTPlayer() {
-  if (ytPlayer || !window.YT || !window.YT.Player) return;
+  if (ytPlayer || !window.YT || !window.YT.Player) { dbg('loadYTPlayer: skip', {hasPlayer:!!ytPlayer, hasYT:!!window.YT, hasYTPlayer:!!(window.YT&&window.YT.Player)}); return; }
+  dbg('loadYTPlayer: creating player', {host: ytHost, origin: location.origin});
   ytPlayer = new YT.Player('yt-player', {
     host: ytHost,
     height: '113', width: '200', videoId: 'M7lc1UVf-VE',
     playerVars: { autoplay: 0, controls: 0, disablekb: 1, playsinline: 1, rel: 0, origin: location.origin },
-    events: { onReady: () => { ytReady = true; sync(); } }
+    events: {
+      onReady: (e) => { dbg('yt player ready'); ytReady = true; sync(); },
+      onStateChange: (e) => { dbg('yt state', e && e.data); },
+      onError: (e) => { dbg('yt player error', e && e.data); },
+    }
   });
+  // log iframe src once it appears
+  setTimeout(() => {
+    const iframe = document.querySelector('#yt-player iframe') || (document.getElementById('yt-player') && document.getElementById('yt-player').tagName==='IFRAME' ? document.getElementById('yt-player') : null);
+    dbg('yt iframe', iframe ? iframe.src : 'none');
+  }, 1000);
 }
 function ytState() { try { return ytPlayer && ytPlayer.getPlayerState ? ytPlayer.getPlayerState() : -1; } catch { return -1; } }
 function ytCur() { try { return ytPlayer && ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() || 0 : 0; } catch { return 0; } }
@@ -180,12 +203,13 @@ function sync() {
   }
   if (ytMode) {
     ensureYT();
-    if (!ytPlayer || !ytReady || !ytPlayer.loadVideoById) return;
+    if (!ytPlayer || !ytReady || !ytPlayer.loadVideoById) { dbg('sync: waiting for yt player', {hasPlayer:!!ytPlayer, ytReady, hasLoad:!!(ytPlayer&&ytPlayer.loadVideoById), want:n.youtube_id}); return; }
     const want = n.youtube_id;
     const at = (st.state.paused && n.paused_at ? n.paused_at : Date.now() / 1000 + skew) - n.started_at;
     if (ytWanted !== want) {
       ytWanted = want;
-      try { ytPlayer.loadVideoById({videoId: want, startSeconds: Math.max(0, at)}); } catch {}
+      dbg('loadVideoById', {want, startSeconds: Math.max(0, at)});
+      try { ytPlayer.loadVideoById({videoId: want, startSeconds: Math.max(0, at)}); } catch (e) { dbg('loadVideoById error', String(e)); }
     }
     if (n.duration && at >= n.duration - .3 && !st.state.paused && !busy && Date.now() - chased > 1000) { chased = Date.now(); refresh(); }
     if (st.state.paused || at < 0) { try { ytPlayer.pauseVideo(); } catch {} return; }
@@ -351,8 +375,10 @@ function tick() {
 }
 
 $("listen").onclick = () => {
+  dbg('listen clicked', {listeningBefore: listening, now: st.now && {id:st.now.id, youtube_id:st.now.youtube_id, title:st.now.title}});
   hearing(!listening);
   if (listening) $("audio").play().catch(() => {});  // browsers only allow sound that starts from a tap
+  sync();
 };
 $("volume").value = store.get("music_volume") || 1;
 $("audio").volume = +$("volume").value;
