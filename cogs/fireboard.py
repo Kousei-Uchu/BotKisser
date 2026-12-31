@@ -6,6 +6,13 @@ from utils.db_handlers.fireboard_db import FireboardDB
 from utils.config_manager import ConfigManager
 
 
+SENSITIVE_CHANNEL_IDS = {
+    1297506997452935248,
+    1463515814991888662,
+    1467881713404350674,
+}
+
+
 class Fireboard(commands.Cog):
 
     def __init__(self, bot):
@@ -66,8 +73,25 @@ class Fireboard(commands.Cog):
 
         return users
 
+    def _is_sensitive_channel(self, channel) -> bool:
+        cid = getattr(channel, "id", None)
+        if cid in SENSITIVE_CHANNEL_IDS:
+            return True
+        parent_id = getattr(channel, "parent_id", None)
+        if parent_id in SENSITIVE_CHANNEL_IDS:
+            return True
+        parent = getattr(channel, "parent", None)
+        if parent is not None:
+            if getattr(parent, "id", None) in SENSITIVE_CHANNEL_IDS:
+                return True
+            if getattr(parent, "parent_id", None) in SENSITIVE_CHANNEL_IDS:
+                return True
+        return False
+
     async def _refresh_entry(self, message, emoji):
         if emoji not in self.reactions or message.guild is None:
+            return
+        if self._is_sensitive_channel(message.channel):
             return
         fireboard_channel_id = self.channel_id
         if not fireboard_channel_id:
