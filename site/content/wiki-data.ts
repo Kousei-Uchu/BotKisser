@@ -147,7 +147,15 @@ export const wikiPages: WikiPage[] = [
     summary: "XP and levels from chat activity.",
     access: "public",
     body: "# Leveling\n\nBotkisser tracks chat activity and awards XP/levels.\n\n## Member commands\n\n| Command | What it does |\n| --- | --- |\n| `/level` | Check your (or someone else's) level and XP. |\n| `/leaderboard` | View the server leveling leaderboard. |\n\n## Admin commands\n\n| Command | What it does |\n| --- | --- |\n| `/leveling set` | Set a user's level. |\n| `/leveling add-xp` | Add XP to a user. |\n| `/leveling remove-xp` | Remove XP from a user. |\n| `/leveling grant` | Grant levels to a user. |\n| `/leveling revoke` | Revoke levels from a user. |\n\n## Notes\n\n- Leveling settings/roles are configured by the Den admin.\n- If a command is unavailable, command permissions may be restricted.\n",
-  },
+  },,
+  {
+    slug: ["level-calculator"],
+    title: "Level XP Calculator",
+    group: "Botkisser Features",
+    summary: "Calculate XP and messages needed for a level.",
+    access: "public",
+    body: "# Level XP Calculator\n\nUse the [Level XP Calculator](/wiki/level-calculator) to estimate how much XP and how many messages you need to reach a level.\n",
+  }
   {
     slug: ["botkisser", "features", "moderation"],
     title: "Moderation",
