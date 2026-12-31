@@ -17,19 +17,8 @@ const nextConfig = {
     ]
   },
   async rewrites() {
-    const arcade = "https://den-arcade.vercel.app"
     return [
-      { source: "/music", destination: `${arcade}/music` },
-      { source: "/music/:path*", destination: `${arcade}/music/:path*` },
-      { source: "/api/music/:path*", destination: `${arcade}/api/music/:path*` },
-      { source: "/winter/:path*", destination: `${arcade}/winter/:path*` },
-      { source: "/api/winter/:path*", destination: `${arcade}/api/winter/:path*` },
-      { source: "/debrief/:path*", destination: `${arcade}/debrief/:path*` },
-      { source: "/api/debrief/:path*", destination: `${arcade}/api/debrief/:path*` },
-      { source: "/api/debrief", destination: `${arcade}/api/debrief` },
-      { source: "/api/countdown", destination: `${arcade}/api/countdown` },
-      { source: "/api/login", destination: `${arcade}/api/login` },
-      { source: "/games/:path*", destination: `${arcade}/games/:path*` },
+      { source: "/music", destination: "/music/player.html" },
     ]
   },
 }

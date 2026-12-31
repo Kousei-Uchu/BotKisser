@@ -21,6 +21,7 @@ This script intentionally does not copy secrets into the repo.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import subprocess as sp
@@ -68,9 +69,86 @@ def _run(cmd: list[str], *, cwd: Path) -> sp.CompletedProcess[str]:
     return sp.run(cmd, cwd=str(cwd), text=True)
 
 
+def _stage_arcade(stage: Path) -> None:
+    \"\"\"Stage arcade backend + static files into the site deploy (single Vercel project).\"\"\"
+    # Python backend as a Vercel function
+    (stage / "api").mkdir(parents=True, exist_ok=True)
+    (stage / "api" / "arcade.py").write_text((ROOT / "utils/arcade/web.py").read_text(), encoding="utf-8")
+    # Arcade python modules
+    for d in ("cogs", "utils/arcade", "utils/music"):
+        shutil.rmtree(stage / d, ignore_errors=True)
+        (stage / d).mkdir(parents=True, exist_ok=True)
+    (stage / "utils" / "__init__.py").write_text("", encoding="utf-8")
+    (stage / "utils" / "music" / "__init__.py").write_text(
+        (ROOT / "utils/music/__init__.py").read_text() if (ROOT / "utils/music/__init__.py").exists() else "",
+        encoding="utf-8",
+    )
+    (stage / "utils" / "config_manager.py").write_text(
+        "class ConfigManager:\n    def __init__(self, f): pass\n    def load_config(self): return {}\n",
+        encoding="utf-8",
+    )
+    (stage / "cogs" / "arcade.py").write_text((ROOT / "cogs/arcade.py").read_text(), encoding="utf-8")
+    for p in Path(ROOT / "utils/arcade").glob("*.py"):
+        if not p.name.startswith("."):
+            (stage / "utils/arcade" / p.name).write_text(p.read_text(), encoding="utf-8")
+    for p in Path(ROOT / "utils/music").glob("*.py"):
+        if not p.name.startswith("."):
+            (stage / "utils/music" / p.name).write_text(p.read_text(), encoding="utf-8")
+    # Static game files into public/
+    pub = stage / "public"
+    for src_name, dst_name in (("games", "games"),):
+        src = ROOT / src_name
+        dst = pub / dst_name
+        shutil.rmtree(dst, ignore_errors=True)
+        if src.exists():
+            shutil.copytree(src, dst)
+    # Music player
+    music_src = ROOT / "music/player.html"
+    if music_src.exists():
+        (pub / "music").mkdir(parents=True, exist_ok=True)
+        (pub / "music" / "player.html").write_text(music_src.read_text(encoding="utf-8"), encoding="utf-8")
+    # Winter (redacted) - requires winter/source.html; skip if missing
+    winter_src = ROOT / "winter/source.html"
+    if winter_src.exists():
+        from utils.arcade import winter
+        page, _secret = winter.build(winter_src.read_text(encoding="utf-8"))
+        (pub / "winter").mkdir(parents=True, exist_ok=True)
+        (pub / "winter" / "hearthwild.html").write_text(page, encoding="utf-8")
+        print("Arcade winter staged.")
+    else:
+        print("Arcade winter skipped (winter/source.html not found)." )
+    # Debrief static (teaser/personal pages) - copy if already staged locally
+    for cand in (ROOT / "data/den_debrief/site", ROOT / "utils/den_debrief/den-debrief"):
+        if (cand / "index.html").exists():
+            dst = pub / "debrief"
+            shutil.rmtree(dst, ignore_errors=True)
+            shutil.copytree(cand, dst)
+            print("Arcade debrief static staged.")
+            break
+    # vercel.json rewrites for arcade python API
+    vercel_json = {
+        "functions": {"api/arcade.py": {"maxDuration": 30}},
+        "rewrites": [
+            {"source": "/api/music/(.*)", "destination": "/api/arcade?p=/api/music/$1"},
+            {"source": "/api/music", "destination": "/api/arcade?p=/api/music"},
+            {"source": "/api/winter/(.*)", "destination": "/api/arcade?p=/api/winter/$1"},
+            {"source": "/api/debrief/(.*)", "destination": "/api/arcade?p=/api/debrief/$1"},
+            {"source": "/api/debrief", "destination": "/api/arcade?p=/api/debrief"},
+            {"source": "/api/countdown", "destination": "/api/arcade?p=/api/countdown"},
+            {"source": "/api/login", "destination": "/api/arcade?p=/api/login"},
+        ],
+    }
+    (stage / "vercel.json").write_text(json.dumps(vercel_json, indent=2) + "\n", encoding="utf-8")
+    # requirements for python function
+    req = stage / "requirements.txt"
+    req.write_text("discord.py>=2.6\ntzdata\n", encoding="utf-8")
+    print("Arcade backend/static staged into site deploy.")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Deploy The Den Site to Vercel")
     ap.add_argument("--no-sync", action="store_true", help="Skip syncing generated site data before deploy")
+    ap.add_argument("--no-arcade", action="store_true", help="Skip staging arcade backend/static files")
     args = ap.parse_args()
 
     if not SITE.exists():
@@ -87,6 +165,12 @@ def main() -> None:
             print(f"Warning: site sync failed ({e}); continuing with existing generated.json")
 
     _copy_site(SITE, STAGE)
+
+    if not args.no_arcade:
+        try:
+            _stage_arcade(STAGE)
+        except Exception as e:
+            print(f"Warning: arcade staging failed ({e}); continuing with site-only deploy")
 
     env = os.environ.copy()
     # Preserve Vercel project link from site/ if present.
