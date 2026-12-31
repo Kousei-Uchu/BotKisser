@@ -223,6 +223,13 @@ async def route(method, path, body):
         if s:
             game.sessions.local.pop(key, None)
             game.sessions[key] = s
+            if action == "link":  # a browser link for this listener, good for 7 days
+                new = secrets.token_urlsafe(24)
+                cmd("SET", f"music:token:{new}", str(s.get("uid")), "EX", 60 * 60 * 24 * 7)
+                host = os.environ.get("ARCADE_HOST") or os.environ.get("VERCEL_PROJECT_PRODUCTION_URL")
+                if not host:
+                    return web.json_response({"ok": False, "error": "Run /music_panel for a browser link."})
+                return web.json_response({"ok": True, "url": f"https://{host}/music#token={new}"})
             out = await asyncio.to_thread(music.handle, action, body, str(s.get("uid") or ""))
             return web.json_response(out)
         token = str(body.get("token") or body.get("key") or "")

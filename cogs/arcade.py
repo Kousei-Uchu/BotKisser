@@ -65,8 +65,9 @@ async function lobby(){
  for(const g of games){const c=btn(title(g.slug),()=>open(g,"daily"));c.style.borderTop="6px solid "+(ACCENT[g.slug]||"#fff");c.append(el("small",g.played?"Played today ✓":"Not played yet"),el("small","Your streak: "+g.streak),el("small","Server streak: "+g.server),faces(g.who));cards.append(c)}
  const data="__MASCOT__",spot=data.length>20?el("img","",{src:"data:image/png;base64,"+data,alt:"Mascot",className:"mascot"}):el("div","MASCOT",{className:"mascot empty"});
  m.append(top,spot,el("h1","BOTKISSER ARCADE"),cards,el("p",""),btn("🏆 Leaderboards",champions),btn("🎵 Music",musicPanel));document.body.replaceChildren(m)}
+addEventListener("message",e=>{const u=e.origin===location.origin&&e.data&&e.data.openJukebox;if(typeof u==="string"&&u.startsWith("https://"))sdk.commands.openExternalLink({url:u})});
 async function musicPanel(){
- mus.pause();  // the bot is playing in voice, so keep the arcade soundtrack quiet
+ mus.pause();  // keep the arcade soundtrack quiet around the jukebox
  const nav=el("nav",""),frame=el("iframe","",{src:"/music?session="+encodeURIComponent(window.SESS)});
  nav.append(btn("← Lobby",lobby),el("b","Music"));
  document.body.replaceChildren(nav,frame)}

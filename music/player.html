@@ -76,15 +76,35 @@ li span{font-weight:700}li small{color:#7a5a4c}
 li button{background:none;color:var(--ink);padding:6px 9px}
 li.empty{justify-content:center;background:none;color:var(--muted)}
 @media(prefers-reduced-motion:reduce){.disc,.plus,#skip i{animation:none!important}.morph i,#arm,.plus i{transition:none}}
-#hear{display:flex;gap:10px;align-items:center;justify-content:center;margin:6px 0}#hear[hidden]{display:none}#volume{width:110px;accent-color:var(--teal)}
+#hear{display:flex;gap:10px;align-items:center;justify-content:center;margin:6px 0}#hear[hidden]{display:none}
+.stage{display:flex;gap:10px;min-width:0}.stage .cabinet{flex:1;min-width:0}
+.vol{align-self:center;display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 6px;border-radius:999px;background:var(--wood);border:2px solid var(--brass);font:700 11px Georgia,serif;letter-spacing:.2em;color:var(--brass)}
+#volume{writing-mode:vertical-lr;direction:rtl;width:26px;height:180px;flex:none;accent-color:var(--brass)}
+#elsewhere{max-width:520px;margin:16px auto 0;padding:14px 18px;text-align:center;background:var(--wood);border:2px solid var(--brass);border-radius:16px}
+#wake{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:5;box-shadow:0 6px 20px #000a}
+.speaker{display:none;position:fixed;top:50%;transform:translateY(-50%);width:170px;padding:18px 14px;border-radius:14px;border:3px solid #2b1408;box-shadow:inset 0 0 0 2px #e8b45a66,0 14px 30px #0009;background:repeating-linear-gradient(93deg,#0000 0 7px,#2b140855 7px 9px,#0000 9px 17px,#c9844022 17px 20px),linear-gradient(100deg,#6b3716,#8a4b20 45%,#5a2d12);flex-direction:column;align-items:center;gap:14px}
+.speaker.left{left:calc(50% - 620px)}.speaker.right{right:calc(50% - 620px)}
+.speaker i{display:block;border-radius:50%;border:5px solid #c9b59a;box-shadow:0 0 0 3px #1b0d07}
+.tweet{width:52px;height:52px;background:radial-gradient(circle,#777 0 18%,#222 22% 60%,#111);transform:scale(calc(1 + var(--t,0)*.08))}
+.woof{width:128px;height:128px;background:radial-gradient(circle,#4a4a4a 0 16%,#151515 19% 34%,#2c2c2c 36% 58%,#0c0c0c 62%);transform:scale(calc(1 + var(--b,0)*.09))}
+.vu{display:flex;gap:4px;align-items:flex-end;height:46px;width:100%;padding:5px;background:#120806;border-radius:6px}
+.vu b{flex:1;height:100%;transform-origin:bottom;transform:scaleY(.06);background:linear-gradient(0deg,var(--teal),var(--brass) 65%,var(--neon))}
+.speaker small{font:700 11px Georgia,serif;letter-spacing:.3em;color:var(--cream)}
+@media(min-width:1260px){.speaker{display:flex}.in-activity .speaker{display:none}}
 </style>
 </head>
 <body>
+<div id="elsewhere" hidden><p>Due to limits imposed by Discord, we can't play the audio through this activity. Please press the button below to open the jukebox in your browser.</p><button class="gold" id="open" type="button">Open the jukebox in my browser</button></div>
+<aside class="speaker left" aria-hidden="true"><i class="tweet"></i><i class="woof"></i><div class="vu"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div><small>LEFT</small></aside>
+<aside class="speaker right" aria-hidden="true"><i class="tweet"></i><i class="woof"></i><div class="vu"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div><small>RIGHT</small></aside>
+<button id="wake" class="gold" type="button" hidden>Click anywhere to start the sound</button>
+<div id="yt-wrap" style="position:fixed;right:8px;bottom:8px;width:200px;height:113px;opacity:0.01;pointer-events:none"><div id="yt-player"></div></div>
+<audio id="audio" preload="auto"></audio>
 <main>
   <form id="login" hidden><input id="token" autocomplete="off" aria-label="Link or token" placeholder="Paste your /music_panel link"><button class="gold">Connect</button></form>
   <p id="expired" class="sub" hidden>This link has expired or is incomplete. Run /music_panel in The Den for a new one.</p>
   <div id="player" hidden>
-    <section class="cabinet" id="cabinet"><span class="halo"><i></i></span><span class="ring"></span><div class="inner">
+    <div class="stage"><section class="cabinet" id="cabinet"><span class="halo"><i></i></span><span class="ring"></span><div class="inner">
       <div class="brand">DEN JUKEBOX</div>
       <div class="deck">
         <div class="disc"><div class="label"><span>♪</span><img id="art" alt="" hidden></div></div>
@@ -95,12 +115,6 @@ li.empty{justify-content:center;background:none;color:var(--muted)}
       <div class="sub" id="meta">Pick a song to get started.</div>
       <div class="bar"><i id="fill"></i></div>
       <div class="times"><span id="at">0:00</span><span id="len">0:00</span></div>
-      <div id="hear" hidden>
-        <button id="listen" class="gold" type="button">Listen on this device</button>
-        <input id="volume" type="range" min="0" max="1" step="0.05" aria-label="Volume">
-        <div id="yt-wrap" style="position:fixed;right:8px;bottom:8px;width:200px;height:113px;opacity:0.01;pointer-events:none"><div id="yt-player"></div></div>
-        <audio id="audio" preload="auto"></audio>
-      </div>
       <div class="controls">
         <button class="small" id="shuffle" aria-label="Shuffle" title="Shuffle off"><svg viewBox="0 0 24 24"><path d="M16 3h5v5l-1.8-1.8-3.9 3.9-1.4-1.4 3.9-3.9L16 3zM3 7h4l9 10h3v-2l4 3-4 3v-2h-4L6 9H3V7zm11.9 1.1 1.4-1.4L18 8.4 19.8 6.6 21 8v5h-5l1.8-1.8-2.9-3.1zM3 17h3l2.1-2.3 1.3 1.5L7 19H3v-2z"/></svg></button>
         <button class="round" id="prev" aria-label="Previous" title="Previous"><svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor;display:block;margin:auto"><path d="M6 5h2v14H6zm3 7 9 7V5z"/></svg></button>
@@ -109,6 +123,7 @@ li.empty{justify-content:center;background:none;color:var(--muted)}
         <button class="small" id="repeat" aria-label="Repeat" title="Repeat off"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><text id="one" x="12" y="14.5" font-size="8" text-anchor="middle" font-weight="700" style="display:none">1</text></svg></button>
       </div>
     </div></section>
+    <label id="hear" class="vol">VOL<input id="volume" type="range" min="0" max="1" step="0.05" aria-label="Volume"></label></div>
     <section>
       <form id="add"><input id="url" maxlength="500" aria-label="Song name or link" placeholder="Search songs or paste a link" autocomplete="off"><button class="gold" id="addbtn"><span class="plus"><i></i><i></i></span> Add</button></form>
       <ul id="results" hidden></ul>
@@ -122,7 +137,10 @@ li.empty{justify-content:center;background:none;color:var(--muted)}
 const $ = id => document.getElementById(id), qs = new URLSearchParams(location.search);
 const store = {get(k){try{return localStorage.getItem(k)||""}catch{return ""}}, set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const session = qs.get("session") || "";
-let token = qs.get("token") || store.get("music_token");
+// browser links carry the token after # so it never reaches server logs
+const linkToken = new URLSearchParams(location.hash.slice(1)).get("token") || qs.get("token");
+if (linkToken) history.replaceState(null, "", location.pathname);
+let token = linkToken || store.get("music_token");
 let st = {queue:[], state:{}}, skew = 0, busy = false, expired = false, seq = 0;
 
 const clock = s => Math.floor(s/60) + ":" + String(Math.floor(s%60)).padStart(2,"0");
@@ -145,6 +163,7 @@ async function api(action, body = {}) {
 }
 // every listener follows the same clock: seek when far out, nudge the speed when slightly out
 let clocks = [], listening = false, chased = 0, ytPlayer = null, ytReady = false, ytWanted = null;
+const inActivity = location.hostname.endsWith("discordsays.com");  // Discord won't let the audio play in there
 function ensureYT() {
   if (window.YT && window.YT.Player) { loadYTPlayer(); return; }
   if (window.__ytLoading) return;
@@ -168,7 +187,7 @@ function sync() {
   const n = st.now, a = $("audio");
   const ytMode = !!(n && n.youtube_id);
   const audioMode = !!(n && n.audio);
-  $("hear").hidden = !(ytMode || audioMode);
+  $("hear").hidden = inActivity;
   if (!n || (!ytMode && !audioMode) || !listening) {
     a.pause();
     if (ytPlayer && ytReady) try { ytPlayer.pauseVideo(); } catch {}
@@ -208,15 +227,9 @@ function sync() {
   }
   if (at >= a.duration) return;
   const drift = a.currentTime - at;
-  if (a.paused) { a.currentTime = at; a.play().catch(() => hearing(false)); }
+  if (a.paused) { a.currentTime = at; a.play().catch(() => {}); }
   else if (Math.abs(drift) > .4) a.currentTime = at;
   else a.playbackRate = Math.abs(drift) < .05 ? 1 : drift > 0 ? .97 : 1.03;
-}
-function hearing(on) {
-  listening = on;
-  $("listen").textContent = on ? "Mute on this device" : "Listen on this device";
-  if (on) ensureYT();
-  sync();
 }
 function take(d){ st = d; render(); sync(); }
 async function refresh(){
@@ -316,12 +329,19 @@ const elapsed = () => {
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const BINS = 32;
 let spin = 0, last = 0, heard = Array(BINS).fill(0), needle = "";
+const sides = [...document.querySelectorAll(".speaker")].map(el => ({el, bars: [...el.querySelectorAll("b")], v: Array(BINS).fill(0)}));
 function frame(t) {
   const n = st.now, on = !!n && !st.state.paused, dt = Math.min(t - last, 100); last = t;
-  const i = Math.floor(elapsed() * 10) * BINS, live = on && levels && !calm.matches && i + BINS <= levels.length;
+  const i = Math.floor(elapsed() * 10) * BINS * 2, live = on && levels && !calm.matches && i + BINS * 2 <= levels.length;
   heard = heard.map((v, k) => {
-    const to = live ? levels[i + k] / 255 : 0;
+    const to = live ? (levels[i + k] + levels[i + BINS + k]) / 510 : 0;
     return v + (to - v) * (to > v ? .45 : .14);  // quick to rise, slow to fall, so it never strobes
+  });
+  sides.forEach(({el, bars, v}, side) => {
+    v.forEach((old, k) => { const to = live ? levels[i + side * BINS + k] / 255 : 0; v[k] = old + (to - old) * (to > old ? .5 : .16); });
+    const mean = (from, to) => v.slice(from, to).reduce((a, b) => a + b, 0) / (to - from);
+    el.style.setProperty("--b", mean(0, 8).toFixed(2)); el.style.setProperty("--t", mean(22, 32).toFixed(2));
+    bars.forEach((bar, k) => bar.style.transform = `scaleY(${Math.max(.06, mean(k * 4, k * 4 + 4)).toFixed(2)})`);
   });
   const cab = $("cabinet").style;
   if (!calm.matches) spin = (spin + dt * (on ? .045 : .008)) % 360;
@@ -347,14 +367,25 @@ function tick() {
   $("fill").style.width = total ? at / total * 100 + "%" : "0";
 }
 
-$("listen").onclick = () => {
-  hearing(!listening);
-  if (listening) {
-    $("audio").play().catch(() => {});  // browsers only allow sound that starts from a tap
-    if (ytPlayer && ytReady) try { ytPlayer.unMute(); ytPlayer.setVolume(Math.round(+$("volume").value * 100)); ytPlayer.playVideo(); } catch {}
-  } else if (ytPlayer && ytReady) try { ytPlayer.pauseVideo(); } catch {}
-  sync();
-};
+// Browsers hold back sound until the page has been clicked once, so start it on the first click or key.
+function startSound() {
+  if (!listening) return;
+  if ($("audio").src) $("audio").play().catch(() => {});
+  if (ytPlayer && ytReady && st.now && !st.state.paused) try { ytPlayer.unMute(); ytPlayer.playVideo(); } catch {}
+}
+addEventListener("pointerdown", startSound); addEventListener("keydown", startSound);
+setInterval(() => {
+  const playing = st.now && st.now.audio ? !$("audio").paused : ytState() === 1;
+  $("wake").hidden = !(listening && st.now && !st.state.paused && !playing && !navigator.userActivation?.hasBeenActive);
+}, 1000);
+if (inActivity) {
+  document.body.classList.add("in-activity");
+  $("elsewhere").hidden = false; $("hear").hidden = true;
+  $("open").onclick = async () => {
+    try { const d = await api("link"); parent.postMessage({openJukebox: d.url}, location.origin); }
+    catch (e) { say(e.message, true); }
+  };
+} else { listening = true; ensureYT(); }
 $("volume").value = store.get("music_volume") || 1;
 $("audio").volume = +$("volume").value;
 $("volume").oninput = e => {
@@ -435,7 +466,7 @@ $("login").onsubmit = e => {
   store.set("music_token", token);
   expired = false; $("login").hidden = $("expired").hidden = true; $("player").hidden = false; refresh();
 };
-if (qs.get("token")) store.set("music_token", token);
+if (linkToken) store.set("music_token", token);
 if (session || token) { $("player").hidden = false; refresh(); } else showLogin();
 setInterval(() => { if (!document.hidden && !expired && !busy) refresh(); }, 4000);
 setInterval(tick, 1000);

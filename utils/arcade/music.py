@@ -378,7 +378,7 @@ def handle(action: str, body: dict, uid: str = ""):
     if action in ("art", "levels"):  # only ever about the track that's playing
         now = _jget(KEY_NOW) or {}
         value = (cover_art(str(now.get("thumb") or "")) if action == "art"
-                 else cmd("GET", f"music:levels:{now.get('id')}") or "")
+                 else cmd("GET", f"music:levels2:{now.get('id')}") or "")
         return {"ok": True, "id": now.get("id"), action: value}
     if action == "skip":
         request_skip()

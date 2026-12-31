@@ -344,33 +344,9 @@ class MusicCog(commands.Cog):
                 self._showing_now = False
             return
 
-        vc = None
-        if not stream.enabled():
-            vc = await self._voice_for_queue()
-            if not vc or vc.is_playing() or vc.is_paused():
-                return
-
         item = await asyncio.to_thread(music.pop_next)
         if item:
-            await self._play(vc, item)
-
-    async def _voice_for_queue(self) -> Optional[discord.VoiceClient]:
-        # Work out where to play before taking anything off the queue, so a failure loses nothing
-        stops = self._stop_count
-        st = await asyncio.to_thread(music.get_state)
-        guild = self.bot.get_guild(int(st["guild_id"])) if st.get("guild_id") else None
-        channel = guild.get_channel(int(st["voice_channel_id"])) if guild and st.get("voice_channel_id") else None
-        if not isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
-            return None
-        vc = await self._ensure_voice(guild, channel)
-        if not vc:
-            await asyncio.to_thread(music.set_error, "Couldn't join the voice channel. The queue is kept.")
-            return None
-        if stops != self._stop_count:  # /music_leave ran while we were connecting
-            await vc.disconnect(force=True)
-            self._vc = None
-            return None
-        return vc
+            await self._play(None, item)  # listeners play it in their browser, never in voice
 
     async def _file_away(self, item: dict):
         if self._how != "end" or not stopped_early(item, self._ended_at):
@@ -507,23 +483,6 @@ class MusicCog(commands.Cog):
         self._vc = vc
         return vc
 
-    async def _claim_channel(self, interaction: discord.Interaction) -> Optional[str]:
-        """Point playback at the caller's voice channel. Returns why it couldn't, or None."""
-        if stream.enabled():
-            return None  # listeners play it themselves, in the Activity
-        voice = getattr(interaction.user, "voice", None)
-        vc = interaction.guild.voice_client
-        connected = bool(vc and vc.is_connected())
-        if not voice or not voice.channel:
-            return None if connected else "Join a voice channel and it will start."
-        target = voice.channel
-        if connected and vc.channel.id != target.id and _humans(vc.channel):
-            return f"I'm already playing for people in {vc.channel.mention}."
-        if not await self._ensure_voice(interaction.guild, target):
-            return "I couldn't join your voice channel. Check my Connect and Speak permissions."
-        await asyncio.to_thread(music.set_state, voice_channel_id=str(target.id), guild_id=str(interaction.guild.id))
-        return None
-
     async def _open_panel(self, interaction: discord.Interaction) -> bool:
         """Answer the command by opening the Activity on the music panel.
 
@@ -561,19 +520,7 @@ class MusicCog(commands.Cog):
             return None
         return f"Join {vc.channel.mention} to control the music."
 
-    @app_commands.command(name="music_join", description="Bring the music player into your voice channel")
-    @app_commands.guild_only()
-    async def music_join(self, interaction: discord.Interaction):
-        if not interaction.user.voice or not interaction.user.voice.channel:
-            return await interaction.response.send_message("Join a voice channel first.", ephemeral=True)
-        await self._answer(interaction)
-        problem = await self._claim_channel(interaction)
-        if problem:
-            return await self._say(interaction, problem)
-        self._kick()
-        await self._say(interaction, f"Joined {interaction.user.voice.channel.mention}.")
-
-    @app_commands.command(name="music_leave", description="Stop the music and leave the voice channel")
+    @app_commands.command(name="music_leave", description="Stop the music")
     @app_commands.guild_only()
     async def music_leave(self, interaction: discord.Interaction):
         refusal = await self._control_refusal(interaction)
@@ -589,7 +536,7 @@ class MusicCog(commands.Cog):
             await vc.disconnect(force=True)
         self._vc = None
         await asyncio.to_thread(music.set_now, None)
-        await asyncio.to_thread(music.set_paused, stream.enabled())  # paused, or the Activity would carry on
+        await asyncio.to_thread(music.set_paused, True)  # paused, or listeners would carry on
         await self._say(interaction, "Stopped. The queue is kept.")
 
     @app_commands.command(name="music_play", description="Add a song or playlist to the music queue")
@@ -605,37 +552,23 @@ class MusicCog(commands.Cog):
         except Exception as e:
             log.warning("music_play could not queue: %r", e)
             return await self._say(interaction, "I couldn't reach the queue just now. Try again in a moment.")
-        problem = await self._claim_channel(interaction)
         if not await self._control_refusal(interaction):  # only listeners can unpause
             await asyncio.to_thread(music.set_paused, False)
         self._kick()
         what = f"**{discord.utils.escape_markdown(items[0]['title'])}**" if len(items) == 1 else f"**{len(items)} tracks**"
-        await self._say(interaction, f"Added {what} to the queue." + (f"\n{problem}" if problem else ""))
+        await self._say(interaction, f"Added {what} to the queue.")
 
     async def _control(self, interaction: discord.Interaction, action: str):
         refusal = await self._control_refusal(interaction)
         if refusal:
             return await interaction.response.send_message(refusal, ephemeral=True)
         await interaction.response.defer(ephemeral=True)
-        if stream.enabled():
-            if action == "skip":
-                await asyncio.to_thread(music.request_skip)
-            else:
-                await asyncio.to_thread(music.set_paused, action == "pause")
-            self._kick()
-            return await self._say(interaction, {"skip": "Skipped.", "pause": "Paused.", "resume": "Resumed."}[action])
-        vc = interaction.guild.voice_client
-        if not vc or not (vc.is_playing() or vc.is_paused()):
-            return await self._say(interaction, "Nothing is playing.")
         if action == "skip":
-            await asyncio.to_thread(music.set_paused, False)
-            self._how = "skip"
-            vc.stop()
-            self._kick()
-            return await self._say(interaction, "Skipped.")
-        await asyncio.to_thread(music.set_paused, action == "pause")
-        vc.pause() if action == "pause" else vc.resume()
-        await self._say(interaction, "Paused." if action == "pause" else "Resumed.")
+            await asyncio.to_thread(music.request_skip)
+        else:
+            await asyncio.to_thread(music.set_paused, action == "pause")
+        self._kick()
+        await self._say(interaction, {"skip": "Skipped.", "pause": "Paused.", "resume": "Resumed."}[action])
 
     @app_commands.command(name="music_skip", description="Skip the current track")
     @app_commands.guild_only()
