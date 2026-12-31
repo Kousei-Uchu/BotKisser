@@ -27,6 +27,12 @@ import shutil
 import subprocess as sp
 from pathlib import Path
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except Exception:
+    pass
+
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site"
 STAGE = ROOT / "data" / "site-deploy"

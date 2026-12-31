@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -109,6 +110,125 @@ def sync_site(bot: Any = None, *, guild_id: str | None = None) -> dict[str, Any]
     if resolved:
         generated["testimonials"] = resolved
 
+    # Staff list (baked so the site doesn't need a bot token at runtime)
+    try:
+        staff = _sync_staff(bot=bot, guild_id=gid)
+        if staff:
+            generated["staff"] = staff
+    except Exception:
+        pass
+
     generated["generatedAt"] = datetime.now(timezone.utc).isoformat()
     _write_json(GENERATED_JSON, generated)
     return generated
+
+
+def _staff_roles_config() -> list[dict[str, str]] | None:
+    # local dashboard-managed config
+    data = _read_json(ROOT / "data" / "staff_roles.json", None)
+    if isinstance(data, dict) and isinstance(data.get("roles"), list):
+        roles = [{"id": str(r.get("id","")).strip(), "label": str(r.get("label","")).strip()} for r in data["roles"] if isinstance(r, dict)]
+        roles = [r for r in roles if r["id"] and r["label"]]
+        if roles:
+            return roles
+    # env
+    raw = os.environ.get("STAFF_ROLE_MAP") or os.environ.get("SITE_STAFF_ROLES")
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                roles = [{"id": str(r.get("id","")).strip(), "label": str(r.get("label","")).strip()} for r in parsed if isinstance(r, dict)]
+                roles = [r for r in roles if r["id"] and r["label"]]
+                if roles:
+                    return roles
+        except Exception:
+            pass
+    return None
+
+
+def _sync_staff(*, bot: Any = None, guild_id: str = "") -> list[dict[str, Any]]:
+    import os, re, urllib.request
+    gid = str(guild_id or os.environ.get("DISCORD_GUILD_ID") or "1071601574616498248").strip()
+    token = os.environ.get("DISCORD_TOKEN") or os.environ.get("BOT_TOKEN")
+    if not gid or not token:
+        return []
+
+    def dget(path: str):
+        req = urllib.request.Request(f"https://discord.com/api/v10{path}", headers={"Authorization": f"Bot {token}", "User-Agent": "Botkisser (https://theden.rens.place, 1.0)"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read())
+
+    # members
+    members = []
+    after = "0"
+    for _ in range(10):
+        batch = dget(f"/guilds/{gid}/members?limit=1000&after={after}")
+        if not isinstance(batch, list) or not batch:
+            break
+        members.extend(batch)
+        if len(batch) < 1000:
+            break
+        after = str(batch[-1]["user"]["id"])
+
+    explicit = _staff_roles_config()
+    if explicit:
+        role_config = explicit
+    else:
+        roles = dget(f"/guilds/{gid}/roles")
+        name_priority = [
+            (re.compile(r"\borganis(er|or)\b", re.I), "Organiser"),
+            (re.compile(r"\badministrator\b", re.I), "Administrator"),
+            (re.compile(r"\badmin\b", re.I), "Administrator"),
+            (re.compile(r"\bassistant\s+mod(erator)?\b", re.I), "Assistant Moderator"),
+            (re.compile(r"\bmod(erator)?\b", re.I), "Moderator"),
+            (re.compile(r"\bhelper\b", re.I), "Helper"),
+        ]
+        matched = []
+        for role in (roles if isinstance(roles, list) else []):
+            name = str(role.get("name") or "")
+            for pri, (pat, label) in enumerate(name_priority):
+                if pat.search(name):
+                    matched.append({"id": str(role.get("id")), "label": label, "priority": pri, "position": int(role.get("position") or 0)})
+                    break
+        matched.sort(key=lambda m: (m["priority"], -m["position"]))
+        seen = set(); role_config = []
+        for m in matched:
+            if m["id"] in seen: continue
+            seen.add(m["id"]); role_config.append({"id": m["id"], "label": m["label"]})
+
+    if not role_config:
+        return []
+    order_of = {r["id"]: i for i, r in enumerate(role_config)}
+    label_of = {r["id"]: r["label"] for r in role_config}
+    staff = []
+    for m in members:
+        user = m.get("user") or {}
+        if user.get("bot"):
+            continue
+        best = None
+        for rid in (m.get("roles") or []):
+            rid = str(rid)
+            if rid in order_of and (best is None or order_of[rid] < best["order"]):
+                best = {"id": rid, "order": order_of[rid]}
+        if not best:
+            continue
+        uid = str(user.get("id") or "")
+        avatar = m.get("avatar")
+        user_avatar = user.get("avatar")
+        if avatar:
+            avatar_url = f"https://cdn.discordapp.com/guilds/{gid}/users/{uid}/avatars/{avatar}.webp?size=256"
+        elif user_avatar:
+            avatar_url = f"https://cdn.discordapp.com/avatars/{uid}/{user_avatar}.webp?size=256"
+        else:
+            avatar_url = None
+        staff.append({
+            "id": uid,
+            "name": m.get("nick") or user.get("global_name") or user.get("username") or uid,
+            "username": user.get("username") or uid,
+            "avatar": avatar_url,
+            "role": label_of.get(best["id"], "Staff"),
+            "roleId": best["id"],
+            "order": best["order"],
+        })
+    staff.sort(key=lambda s: (s["order"], s["name"].lower()))
+    return staff

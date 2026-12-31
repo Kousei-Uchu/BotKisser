@@ -46,3 +46,8 @@ export function getTheme() {
   const s = site as SiteContent
   return { ...(s.theme || {}), ...(g.theme || {}) }
 }
+
+export function getBakedStaff() {
+  const g = generated as any
+  return Array.isArray(g.staff) ? g.staff : []
+}
