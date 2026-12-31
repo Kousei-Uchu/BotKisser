@@ -65,7 +65,8 @@ export function MemberTimes({ userId }: { userId: string }) {
   const [error, setError] = useState("")
   const [picked, setPicked] = useState<string[]>([])
   const [query, setQuery] = useState("")
-  const [focus, setFocus] = useState<Focus | null>(null)
+  const [trail, setTrail] = useState<Focus[]>([]) // one entry per zoom step
+  const focus = trail.length ? trail[trail.length - 1] : null
 
   useEffect(() => {
     let first = true
@@ -144,7 +145,7 @@ export function MemberTimes({ userId }: { userId: string }) {
 
         <div className="relative">
         {focus && (
-          <button onClick={() => { setFocus(null); setPicked([]) }} aria-label="Back to world view" className="absolute left-2 top-2 z-10 rounded-full border border-border bg-background p-2 shadow">
+          <button onClick={() => { setTrail((t) => t.slice(0, -1)); setPicked([]) }} aria-label="Zoom out one step" className="absolute left-2 top-2 z-10 rounded-full border border-border bg-background p-2 shadow">
             <ChevronLeft className="h-5 w-5" />
           </button>
         )}
@@ -162,7 +163,7 @@ export function MemberTimes({ userId }: { userId: string }) {
                 const open = (ids: string[]) => {
                   const next = focus ? focus.zoom * 3 : 4
                   const spread = g.members.some((m) => Math.hypot(m.lon - g.lon, m.lat - g.lat) > 0.5)
-                  if (!focus || (spread && next <= 12)) setFocus({ lat: g.lat, lon: g.lon, zoom: next })
+                  if (!focus || (spread && next <= 12)) setTrail([...trail, { lat: g.lat, lon: g.lon, zoom: next }])
                   setPicked(ids)
                 }
                 const all = g.members.map((m) => m.id)
