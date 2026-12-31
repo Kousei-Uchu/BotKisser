@@ -48,7 +48,15 @@ export function NyeTracker({ userId }: { userId: string }) {
     const year = targetYear(now)
     for (const m of members) {
       const at = atFor(m, year), key = `${m.id}:${year}`
-      if (at > now || at <= openedAt.current || celebrated.current.has(key)) continue
+      if (at > now || celebrated.current.has(key)) continue
+      // Other people's past midnights stay quiet. Yours plays on your first visit after it, once per browser.
+      if (m.id !== userId && at <= openedAt.current) continue
+      if (m.id === userId && !preview.current) {
+        try {
+          if (localStorage.getItem(`nye-show:${key}`)) continue
+          localStorage.setItem(`nye-show:${key}`, "1")
+        } catch {} // storage blocked: still play it
+      }
       celebrated.current.add(key)
       if (m.id === userId) {
         setMine("show")
