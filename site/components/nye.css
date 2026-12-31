@@ -23,3 +23,9 @@
 @keyframes nye-pop{0%{transform:scale(0);opacity:1}70%{opacity:1}100%{transform:scale(1.5);opacity:0}}
 @keyframes nye-in{from{opacity:0;transform:scale(.6)}}
 @media (prefers-reduced-motion:reduce){.nye *{animation:none!important}.nye-pop,.nye-canvas{display:none}}
+.nye-hud{width:min(32rem,100%);display:flex;align-items:center;gap:.75rem;align-self:start;pointer-events:auto}
+.nye-progress{flex:1;height:4px;border-radius:2px;background:rgba(255,244,214,.18);overflow:hidden}
+.nye-progress div{height:100%;width:0;background:#ffd77a;transition:width .3s linear}
+.nye-stage{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;opacity:.75;white-space:nowrap}
+.nye-sound{min-width:2.75rem}
+.nye-canvas-show{mix-blend-mode:screen}

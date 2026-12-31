@@ -1,77 +1,145 @@
 // Canvas fireworks. Time only advances while frames are drawn, so a hidden tab pauses the show.
-type P = { x: number; y: number; vx: number; vy: number; life: number; max: number; c: string; drag: number; g: number; boom?: () => void }
-const COLOURS = ["#ffd77a", "#bcf28b", "#c1a8ff", "#ff9ec4", "#8fd8ff", "#fff4d6"]
-const pick = () => COLOURS[Math.floor(Math.random() * COLOURS.length)]
-// A paw print: one main pad and four toes, in unit coordinates
-const PAW = [[0, 0.35, 0.45], [-0.75, -0.25, 0.2], [-0.28, -0.7, 0.22], [0.28, -0.7, 0.22], [0.75, -0.25, 0.2]]
+import type { createSound } from "./nye-audio"
 
-export function createFireworks(canvas: HTMLCanvasElement) {
+type Kind = "peony" | "chrys" | "willow" | "palm" | "ring" | "crackle" | "glitter" | "cross" | "paw" | "heart"
+type P = { x: number; y: number; vx: number; vy: number; life: number; max: number; c: string; c2?: string; w: number; drag: number; g: number; fx?: "twinkle" | "crackle" | "split" | "tail"; end?: () => void }
+
+const GOLD = "#ffc45c", WHITE = "#fff6e0"
+const COLOURS = ["#ff3b5c", "#ff8a2a", GOLD, "#7dff6a", "#2affd5", "#3ea8ff", "#8a6bff", "#ff4fd8", WHITE]
+const pick = () => COLOURS[Math.floor(Math.random() * COLOURS.length)]
+const rand = (a: number, b: number) => a + Math.random() * (b - a)
+
+export const STAGES: { name: string; secs: number; every: number; kinds: Kind[]; group: number }[] = [
+  { name: "First light", secs: 14, every: 1.7, group: 1, kinds: ["peony", "chrys"] },
+  { name: "Every colour", secs: 18, every: 0.8, group: 2, kinds: ["peony", "ring", "palm", "chrys"] },
+  { name: "Glimmer", secs: 14, every: 0.9, group: 2, kinds: ["glitter", "glitter", "palm"] },
+  { name: "Crackle", secs: 14, every: 0.8, group: 2, kinds: ["crackle", "cross", "crackle"] },
+  { name: "For the Den", secs: 12, every: 0.9, group: 2, kinds: ["paw", "heart", "ring"] },
+  { name: "Golden rain", secs: 12, every: 0.8, group: 2, kinds: ["willow"] },
+  { name: "Grand finale", secs: 18, every: 0.32, group: 3, kinds: ["peony", "chrys", "willow", "palm", "ring", "crackle", "glitter", "cross", "paw", "heart"] },
+]
+
+export function createFireworks(canvas: HTMLCanvasElement, sound: ReturnType<typeof createSound>) {
   const ctx = canvas.getContext("2d")!
-  let parts: P[] = [], queue: { at: number; fn: () => void }[] = [], clock = 0, last = 0, frame = 0, w = 0, h = 0
+  let parts: P[] = [], flashes: { x: number; y: number; c: string; a: number }[] = [], queue: { at: number; fn: () => void }[] = []
+  let clock = 0, last = 0, frame = 0, w = 0, h = 0, scale = 1
+  let run: { start: number; total: number; progress: (f: number, stage: string) => void; done: () => void } | null = null
 
   const resize = () => {
-    const d = Math.min(window.devicePixelRatio || 1, 2)
-    w = window.innerWidth; h = window.innerHeight
-    canvas.width = w * d; canvas.height = h * d
-    ctx.setTransform(d, 0, 0, d, 0, 0)
+    const d = Math.min(window.devicePixelRatio || 1, 1.5)
+    w = window.innerWidth; h = window.innerHeight; scale = Math.min(1.25, Math.max(0.55, w / 1000))
+    canvas.width = w * d; canvas.height = h * d; ctx.setTransform(d, 0, 0, d, 0, 0)
   }
-
-  const spark = (x: number, y: number, vx: number, vy: number, c: string, max: number, g = 60, drag = 1.6) =>
-    parts.push({ x, y, vx, vy, c, max, life: max, g, drag })
-
-  function burst(x: number, y: number, size: number) {
-    const kind = Math.random(), c = pick(), c2 = pick(), v = 230 * size
-    if (kind < 0.2) {
-      for (const [px, py, r] of PAW) for (let i = 0; i < 90 * r; i++) {
-        const a = Math.random() * 7, k = Math.sqrt(Math.random()) * r
-        spark(x, y, (px + Math.cos(a) * k) * v, (py + Math.sin(a) * k) * v, c, 1.9, 25)
-      }
-    } else if (kind < 0.4) {
-      for (let i = 0; i < 110; i++) { const a = Math.random() * 7, k = Math.random() * v * 0.8; spark(x, y, Math.cos(a) * k, Math.sin(a) * k, "#ffd77a", 2.6, 75, 1.1) }
-    } else {
-      for (let i = 0; i < 70; i++) { const a = (i / 70) * Math.PI * 2; spark(x, y, Math.cos(a) * v, Math.sin(a) * v, c, 1.6) }
-      for (let i = 0; i < 40; i++) { const a = Math.random() * 7, k = Math.random() * v * 0.6; spark(x, y, Math.cos(a) * k, Math.sin(a) * k, c2, 1.3) }
+  const later = (s: number, fn: () => void) => queue.push({ at: clock + s, fn })
+  const add = (p: Partial<P> & { x: number; y: number }) => {
+    if (parts.length < 7000) parts.push({ vx: 0, vy: 0, life: 1, c: WHITE, w: 2, drag: 1.6, g: 70, ...p, max: p.life ?? 1 })
+  }
+  // Stars thrown evenly over a sphere, then seen side on: dense at the rim, like a real shell
+  function sphere(n: number, speed: number, make: (vx: number, vy: number) => void) {
+    for (let i = 0; i < n; i++) {
+      const z = rand(-1, 1), a = rand(0, 6.283), r = Math.sqrt(1 - z * z), s = speed * rand(0.9, 1.05)
+      make(Math.cos(a) * r * s, Math.sin(a) * r * s)
     }
   }
 
-  function rocket(size = 1) {
-    const x = w * (0.1 + Math.random() * 0.8), top = h * (0.12 + Math.random() * 0.35), t = 0.9
-    const s = size * Math.min(1, Math.max(0.55, w / 900))
-    parts.push({ x, y: h, vx: (Math.random() - 0.5) * 50, vy: -(h - top) / t, life: t, max: t, c: "#fff4d6", g: 0, drag: 0, boom() { burst(this.x, this.y, s) } })
+  function burst(x: number, y: number, kind: Kind, size: number, loud: boolean) {
+    const c = pick(), c2 = pick(), v = 300 * size * scale, pan = (x / w) * 1.6 - 0.8
+    const star = (vx: number, vy: number, o: Partial<P> = {}) => add({ x, y, vx, vy, c, life: rand(1.4, 1.9), ...o })
+    flashes.push({ x, y, c, a: 0.16 })
+    if (loud) sound.boom(pan, Math.min(1, size))
+    if (kind === "peony") { sphere(170, v, (a, b) => star(a, b, { c2 })); sphere(60, v * 0.5, (a, b) => star(a, b, { c: c2 })) }
+    else if (kind === "chrys") sphere(130, v, (a, b) => star(a, b, { fx: "tail", life: rand(1.7, 2.2), c2: WHITE }))
+    else if (kind === "willow") sphere(120, v * 0.8, (a, b) => star(a, b, { c: GOLD, fx: "tail", life: rand(3, 4), g: 55, drag: 1.2, w: 1.4 }))
+    else if (kind === "palm") for (let i = 0; i < 11; i++) { const a = (i / 11) * 6.283 + rand(-0.15, 0.15); for (let j = 0; j < 4; j++) star(Math.cos(a) * v * (0.85 + j * 0.05), Math.sin(a) * v * (0.85 + j * 0.05), { fx: "tail", w: 3, g: 90 }) }
+    else if (kind === "ring") for (let i = 0; i < 90; i++) { const a = (i / 90) * 6.283; star(Math.cos(a) * v, Math.sin(a) * v * 0.45, { w: 2.6 }); if (i % 2) star(Math.cos(a) * v * 0.5, Math.sin(a) * v * 0.5, { c: c2 }) }
+    else if (kind === "crackle") { sphere(110, v * 0.8, (a, b) => star(a, b, { c: GOLD, fx: "crackle", life: rand(0.8, 1.7) })); if (loud) sound.crackle(pan) }
+    else if (kind === "glitter") { sphere(200, v, (a, b) => star(a, b, { fx: "twinkle", life: rand(2, 3.2), drag: 2, g: 35 })); if (loud) sound.glimmer(pan) }
+    else if (kind === "cross") sphere(36, v * 0.8, (a, b) => star(a, b, { fx: "split", life: rand(0.7, 0.9), w: 3 }))
+    else for (let i = 0; i < 170; i++) {
+      let px: number, py: number
+      if (kind === "heart") { const t = (i / 170) * 6.283; px = Math.sin(t) ** 3; py = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16 }
+      else {
+        const [cx, cy, r] = [[0, 0.35, 0.45], [-0.75, -0.25, 0.2], [-0.28, -0.7, 0.22], [0.28, -0.7, 0.22], [0.75, -0.25, 0.2]][i < 90 ? 0 : 1 + (i % 4)]
+        const a = rand(0, 6.283), k = Math.sqrt(Math.random()) * r
+        px = cx + Math.cos(a) * k; py = cy + Math.sin(a) * k
+      }
+      star(px * v, py * v, { life: rand(1.8, 2.2), g: 25, w: 2.6 })
+    }
+  }
+
+  function rocket(kind: Kind, size = 1, loud = true, x = w * rand(0.08, 0.92)) {
+    const top = h * rand(0.12, 0.42), t = rand(0.9, 1.15), g = 260, vx = rand(-30, 30)
+    if (loud) sound.launch((x / w) * 1.6 - 0.8, Math.random() < 0.25)
+    add({ x, y: h, vx, vy: -(h - top) / t - (g * t) / 2, g, drag: 0, life: t, c: GOLD, fx: "tail", end() { burst(this.x!, this.y!, kind, size, loud) } } as P)
+  }
+
+  // Ground fountain for the opening and the finale
+  function fountain(x: number, secs: number) {
+    const c = pick()
+    for (let t = 0; t < secs; t += 0.04) later(t, () => { for (let i = 0; i < 4; i++) add({ x, y: h, vx: rand(-70, 70), vy: rand(-520, -300) * scale, g: 380, drag: 0.6, life: rand(0.8, 1.4), c: Math.random() < 0.6 ? c : WHITE, fx: "twinkle", w: 1.6 }) })
   }
 
   function tick(t: number) {
     const dt = Math.min((t - last) / 1000 || 0, 0.05); last = t; clock += dt
-    queue = queue.filter((q) => (q.at > clock ? true : (q.fn(), false)))
-    ctx.globalCompositeOperation = "destination-out"
-    ctx.fillStyle = "rgba(0,0,0,0.2)"; ctx.fillRect(0, 0, w, h)
+    const due = queue.filter((q) => q.at <= clock); queue = queue.filter((q) => q.at > clock)
+    for (const q of due) q.fn()
+    ctx.globalCompositeOperation = "destination-out"; ctx.globalAlpha = 1
+    ctx.fillStyle = "rgba(0,0,0,0.22)"; ctx.fillRect(0, 0, w, h)
     ctx.globalCompositeOperation = "lighter"
+    // Each shell briefly lights the sky around it
+    flashes = flashes.filter((f) => {
+      const glow = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, 260 * scale)
+      glow.addColorStop(0, f.c); glow.addColorStop(1, "transparent")
+      ctx.globalAlpha = f.a; ctx.fillStyle = glow; ctx.fillRect(f.x - 300, f.y - 300, 600, 600)
+      return (f.a -= dt * 0.45) > 0
+    })
+    ctx.lineCap = "round"
     const live = parts; parts = []
     for (const p of live) {
       p.life -= dt
-      if (p.life <= 0) { p.boom?.(); continue }
-      const f = Math.exp(-p.drag * dt)
+      if (p.life <= 0) {
+        p.end?.()
+        if (p.fx === "crackle") for (let i = 0; i < 5; i++) add({ x: p.x + rand(-9, 9), y: p.y + rand(-9, 9), life: rand(0.05, 0.3), w: 2.4, c: Math.random() < 0.5 ? WHITE : GOLD, fx: "twinkle" })
+        if (p.fx === "split") for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785; add({ x: p.x, y: p.y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, c: p.c, life: 0.8, fx: "tail" }) }
+        continue
+      }
+      const f = Math.exp(-p.drag * dt), ox = p.x, oy = p.y, age = 1 - p.life / p.max
       p.vx *= f; p.vy = p.vy * f + p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt
-      ctx.globalAlpha = Math.min(1, (p.life / p.max) * 2); ctx.fillStyle = p.c
-      ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, 7); ctx.fill()
       parts.push(p)
+      if (p.fx === "tail" && Math.random() < 0.3) add({ x: p.x, y: p.y, vx: rand(-12, 12), vy: rand(-12, 12), life: rand(0.2, 0.7), c: GOLD, w: 1, g: 40, fx: "twinkle" })
+      if (p.fx === "twinkle" && age > 0.3 && Math.random() < 0.5) continue
+      ctx.globalAlpha = Math.min(1, (1 - age) * 2.5)
+      ctx.strokeStyle = age < 0.08 ? WHITE : p.c2 && age > 0.55 ? p.c2 : p.c
+      ctx.lineWidth = p.w; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(p.x + 0.1, p.y); ctx.stroke()
     }
-    ctx.globalAlpha = 1
+    if (run) {
+      let s = clock - run.start, i = 0
+      run.progress(Math.min(1, s / run.total), (() => { while (i < STAGES.length - 1 && s > STAGES[i].secs) s -= STAGES[i++].secs; return STAGES[i].name })())
+      if (clock - run.start >= run.total) { const { done } = run; run = null; done() }
+    }
     frame = requestAnimationFrame(tick)
   }
 
   resize(); window.addEventListener("resize", resize); frame = requestAnimationFrame(tick)
-  const later = (s: number, fn: () => void) => queue.push({ at: clock + s, fn })
 
   return {
-    volley(n: number, size = 1) { for (let i = 0; i < n; i++) later(i * 0.3, () => rocket(size)) },
-    // The viewer's own midnight: builds for `seconds`, ends on a wall of bursts
-    finale(seconds: number, done: () => void) {
-      for (let t = 0; t < seconds - 8; t += 0.75 - 0.4 * (t / seconds)) later(t, () => rocket(1.15))
-      for (let i = 0; i < 45; i++) later(seconds - 7 + i * 0.1, () => rocket(1.3))
-      later(seconds, done)
+    volley(n: number, size = 1, loud = true) { for (let i = 0; i < n; i++) later(i * 0.3, () => rocket((["peony", "chrys", "glitter", "paw"] as Kind[])[i % 4], size, loud)) },
+    finale(progress: (f: number, stage: string) => void, done: () => void) {
+      let at = 0
+      for (const s of STAGES) {
+        // A short breath before each new stage, except in the last
+        const end = at + s.secs - (s.group < 3 ? 2 : 4)
+        for (let t = at, n = 0; t < end; t += s.every, n++) later(t, () => { for (let i = 0; i < s.group; i++) rocket(s.kinds[(n + i) % s.kinds.length], rand(0.8, 1.15)) })
+        at += s.secs
+      }
+      const total = at
+      fountain(w * 0.15, 6); fountain(w * 0.85, 6)
+      later(total - 18, () => { fountain(w * 0.08, 14); fountain(w * 0.5, 14); fountain(w * 0.92, 14) })
+      // The last wall of gold across the whole sky
+      later(total - 5, () => { for (let i = 0; i < 9; i++) rocket(i % 2 ? "willow" : "glitter", 1.3, i % 3 === 0, w * (0.06 + i * 0.11)) })
+      run = { start: clock, total, progress, done }
     },
-    stop() { queue = []; parts = [] },
+    stop() { queue = []; parts = []; flashes = []; run = null; sound.hush() },
     destroy() { cancelAnimationFrame(frame); window.removeEventListener("resize", resize) },
   }
 }

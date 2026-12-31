@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react"
 import { midnightIn, targetYear } from "@/lib/new-year"
-import { createFireworks } from "./nye-fireworks"
+import { createFireworks, STAGES } from "./nye-fireworks"
+import { createSound } from "./nye-audio"
 import "./nye.css"
 
 type Member = { id: string; name: string; avatar: string | null; zone: string }
@@ -23,7 +24,12 @@ export function NyeTracker({ userId }: { userId: string }) {
   const openedAt = useRef(0)
   const celebrated = useRef(new Set<string>())
   const preview = useRef<Map<string, number> | null>(null)
-  const [mine, setMine] = useState<"off" | "show" | "message">("off")
+  const [mine, setMine] = useState<"off" | "gate" | "show" | "message">("off")
+  const [muted, setMuted] = useState(false)
+  const sound = useRef<ReturnType<typeof createSound> | null>(null)
+  const bar = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLSpanElement>(null)
+  const showKey = useRef("")
   const ready = !!members && !!now
 
   // ?preview fakes a few midnights just after the page opens, on your screen only
@@ -42,6 +48,24 @@ export function NyeTracker({ userId }: { userId: string }) {
     return () => { clearInterval(ambient); fx.destroy(); show.current = null }
   }, [ready])
 
+  // Your own show waits for a tap so the browser allows sound
+  function playShow() {
+    if (!preview.current) try { localStorage.setItem(showKey.current, "1") } catch {}
+    sound.current = createSound(); sound.current.unlock()
+    setMine("show")
+    if (show.current) show.current.finale(60, () => setMine("message"), {
+      sound: sound.current,
+      onProgress: (p, name) => { if (bar.current) bar.current.style.width = `${p * 100}%`; if (stage.current) stage.current.textContent = name },
+    })
+    else setMine("message")
+  }
+  useEffect(() => {
+    if (mine !== "show") return
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { show.current?.stop(); setMine("off") } }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [mine])
+
   // Set off fireworks for every midnight that passes while the page is open
   useEffect(() => {
       if (!members || !now) return
@@ -51,17 +75,14 @@ export function NyeTracker({ userId }: { userId: string }) {
       if (at > now || celebrated.current.has(key)) continue
       // Other people's past midnights stay quiet. Yours plays on your first visit after it, once per browser.
       if (m.id !== userId && at <= openedAt.current) continue
+      const storageKey = `nye-show:${key}`
       if (m.id === userId && !preview.current) {
-        try {
-          if (localStorage.getItem(`nye-show:${key}`)) continue
-          localStorage.setItem(`nye-show:${key}`, "1")
-        } catch {} // storage blocked: still play it
+        try { if (localStorage.getItem(storageKey)) continue } catch {}
       }
       celebrated.current.add(key)
       if (m.id === userId) {
-        setMine("show")
-        if (show.current) show.current.finale(60, () => setMine("message"))
-        else setMine("message")
+        showKey.current = storageKey
+        setMine("gate")
       } else show.current?.volley(8)
     }
   }, [members, now, userId])
@@ -128,13 +149,23 @@ export function NyeTracker({ userId }: { userId: string }) {
       {mine !== "off" && (
         <>
           <div className="nye-night" />
-          <div className="nye-message" role="status" style={mine === "show" ? { placeContent: "end center", paddingBottom: "3rem" } : undefined}>
-            {mine === "message" && <p>Happy New Year from The Den!</p>}
-            <button onClick={() => { show.current?.stop(); setMine("off") }}>{mine === "message" ? "Back to the party" : "Skip the show"}</button>
+          <div className="nye-message" role="status" style={mine === "show" ? { placeContent: "space-between", padding: "1.25rem 1.25rem 2.5rem" } : undefined}>
+            {mine === "gate" && <><p>It is midnight where you are.</p><button onClick={playShow}>Start the show</button></>}
+            {mine === "show" && (
+              <>
+                <div className="nye-hud">
+                  <button className="nye-sound" aria-pressed={muted} aria-label={muted ? "Unmute" : "Mute"} onClick={() => setMuted(sound.current?.toggle() ?? false)}>{muted ? "🔇" : "🔊"}</button>
+                  <div className="nye-progress" role="progressbar" aria-label="Show progress"><div ref={bar} /></div>
+                  <span ref={stage} className="nye-stage">{STAGES[0][1]}</span>
+                </div>
+                <button onClick={() => { show.current?.stop(); setMine("off") }}>Skip the show</button>
+              </>
+            )}
+            {mine === "message" && <><p>Happy New Year from The Den!</p><button onClick={() => { show.current?.stop(); setMine("off") }}>Back to the party</button></>}
           </div>
         </>
       )}
-      <canvas ref={canvas} className="nye-canvas" aria-hidden />
+      <canvas ref={canvas} className={`nye-canvas ${mine !== "off" ? "nye-canvas-show" : ""}`} aria-hidden />
     </div>
   )
 }
