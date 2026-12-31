@@ -37,6 +37,9 @@ async function scanIds(pattern: string): Promise<string[]> {
 // Current server members, for fresh names and avatars. Needs the bot's Server Members intent.
 let cache: { at: number; map: Map<string, any> } | null = null
 async function guildMembers() {
+  // Preferred: the member list the bot copies over (cogs/timezone_sync.py)
+  const roster = parse(await redis(["GET", "bot:members"]).catch(() => null))
+  if (roster) return new Map<string, any>(Object.entries(roster).map(([id, m]: [string, any]) => [id, { user: { id, username: m.username }, nick: m.name, avatarUrl: m.avatar }]))
   if (cache && Date.now() - cache.at < 5 * 60_000) return cache.map
   const bot = process.env.DISCORD_TOKEN || process.env.BOT_TOKEN
   const guild = process.env.DISCORD_GUILD_ID || "1071601574616498248"
@@ -123,7 +126,7 @@ export async function GET() {
       const live = guild?.get(id)
       if (guild && !live) return [] // left the server
       const username = live?.user.username || rec?.discordUsername || app?.username || prefill?.username || legacy?.discordUsername || id
-      const avatar = live?.user.avatar
+      const avatar = live?.avatarUrl ? live.avatarUrl : live?.user.avatar
         ? `https://cdn.discordapp.com/avatars/${id}/${live.user.avatar}.png?size=64`
         : rec?.avatarUrl || legacy?.avatarUrl || null
       // Where the zone's reference city is. Zones like Etc/GMT+5 have no place, so use their offset on the equator.

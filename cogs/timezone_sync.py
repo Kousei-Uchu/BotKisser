@@ -27,10 +27,10 @@ def zone_name(text):
     return f"Etc/GMT{-int(hours):+d}" if hours else "UTC"  # Etc signs are reversed
 
 
-def push(zones):
+def push(key, value):
     request = urllib.request.Request(
         os.environ["UPSTASH_REDIS_REST_URL"].strip(),
-        data=json.dumps(["SET", "bot:timezones", json.dumps(zones)]).encode(),
+        data=json.dumps(["SET", key, json.dumps(value)]).encode(),
         headers={"Authorization": f"Bearer {os.environ['UPSTASH_REDIS_REST_TOKEN'].strip()}"},
     )
     urllib.request.urlopen(request, timeout=15).close()
@@ -53,10 +53,26 @@ class TimezoneSync(commands.Cog):
                 name = row["source"] != "inferred" and zone_name(row["timezone"])
                 if name:
                     zones[str(user_id)] = name
-            await asyncio.to_thread(push, zones)
+            await asyncio.to_thread(push, "bot:timezones", zones)
+
+            guild = self.bot.get_guild(int(os.getenv("DISCORD_GUILD_ID") or 1071601574616498248))
+            if guild and guild.chunked:  # never publish a partial list: it would hide real members
+                members = {
+                    str(m.id): {"username": m.name, "name": m.display_name, "avatar": m.display_avatar.replace(size=64).url}
+                    for m in guild.members
+                    if not m.bot
+                }
+                await asyncio.to_thread(push, "bot:members", members)
+                logger.info("Synced %d members to the website", len(members))
+            else:
+                logger.warning("Member list not ready, skipped member sync")
             logger.info("Synced %d time zones to the website", len(zones))
         except Exception:
             logger.exception("Time zone sync failed")
+
+    @sync.before_loop
+    async def wait_for_members(self):
+        await self.bot.wait_until_ready()
 
 
 async def setup(bot):
