@@ -36,6 +36,7 @@ export function Navigation() {
             <Link href="/#rules" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">Rules</Link>
             <Link href="/verify" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">Apply</Link>
             <Link href="/wiki" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">Wiki</Link>
+            <Link href="/arcade" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">Arcade</Link>
             <Link href="/time" className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors">Member Times</Link>
             <Button asChild size="sm" className="rounded-lg">
               <Link href="/#join">Join Us</Link>
@@ -60,6 +61,7 @@ export function Navigation() {
             <Link href="/#rules" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>Rules</Link>
             <Link href="/verify" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>Apply</Link>
             <Link href="/wiki" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>Wiki</Link>
+            <Link href="/arcade" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>Arcade</Link>
             <Link href="/time" className="block px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-primary hover:bg-muted transition-colors" onClick={() => setIsOpen(false)}>Member Times</Link>
             <Button asChild className="w-full rounded-lg" onClick={() => setIsOpen(false)}>
               <Link href="/#join">Join Us</Link>
