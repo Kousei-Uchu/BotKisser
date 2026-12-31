@@ -146,7 +146,8 @@ class Leveling(commands.Cog):
         if not top:
             return await interaction.followup.send("No data found.", ephemeral=True)
 
-        embed = Embed(title=f"{interaction.guild.name} Leaderboard", color=discord.Color.gold())
+        embed = Embed(title=f"🏆 {interaction.guild.name} Leaderboard", color=discord.Color.gold())
+        medals = {1: "🥇", 2: "🥈", 3: "🥉"}
         lines = []
         position = 1
         for row in top:
@@ -154,11 +155,14 @@ class Leveling(commands.Cog):
             member = interaction.guild.get_member(int(uid))
             if not member:
                 continue
-            lines.append(f"**{position}.** {member.display_name} — Level {row['level']} ({row['xp']} XP)")
+            mark = medals.get(position, f"`#{position:>2}`")
+            lines.append(f"{mark}  **{member.display_name}**\n​   Level {row['level']} • {row['xp']:,} XP")
             position += 1
             if position > 10:
                 break
         embed.description = "\n".join(lines) if lines else "No data found."
+        if interaction.guild.icon:
+            embed.set_thumbnail(url=interaction.guild.icon.url)
         embed.set_footer(text="Full leaderboard on theden.rens.place")
 
         view = discord.ui.View()
