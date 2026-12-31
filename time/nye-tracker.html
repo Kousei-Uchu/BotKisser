@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>New Year's Eve tracker</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;padding:16px;box-sizing:border-box;background:#160c10;color:#fbf0d9;font-family:system-ui,sans-serif}
+h1{color:#e8b45a;font:700 clamp(22px,5vw,36px) Georgia,serif}
+#clock{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#clock div{min-width:72px;padding:14px 8px;border:2px solid #e8b45a;border-radius:14px}
+b{display:block;font-size:clamp(30px,9vw,64px);font-variant-numeric:tabular-nums}
+</style>
+<h1 id="title"></h1>
+<div id="clock"></div>
+<p id="zone"></p>
+<script>
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "your local time";
+function tick() {
+  const now = new Date(), year = now.getFullYear();
+  const party = now.getMonth() === 0 && now.getDate() === 1;  // celebrate all of New Year's Day
+  const left = Math.max(0, Math.ceil((new Date(year + 1, 0, 1) - now) / 1000));
+  const parts = [["days", Math.floor(left / 86400)], ["hours", Math.floor(left / 3600) % 24],
+                 ["minutes", Math.floor(left / 60) % 60], ["seconds", left % 60]];
+  document.getElementById("title").textContent = party ? `Happy New Year ${year}! 🎆` : `Until midnight on New Year’s Eve ${year}`;
+  document.getElementById("clock").innerHTML = party ? "" : parts.map(([n, v]) => `<div><b>${String(v).padStart(2, "0")}</b>${n}</div>`).join("");
+  document.getElementById("zone").textContent = `Your time zone: ${zone}`;
+}
+tick();
+setInterval(tick, 250);
+</script>
+</html>
