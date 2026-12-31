@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Den Arcade</title>
+  <style>
+    html,body{margin:0;height:100%;background:#0b0f0d;color:#e7ece9;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+    .bar{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid #22302a;background:#0f1512}
+    .bar a{color:#8fb69a;text-decoration:none;font-size:14px}
+    .bar .title{font-weight:700;font-size:14px;color:#e7ece9}
+    .bar .spacer{flex:1}
+    #status{font-size:13px;color:#a8b3ad}
+    iframe{display:block;width:100%;height:calc(100% - 45px);border:0;background:#0b0f0d}
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <a href="/arcade">← Arcade</a>
+    <span class="title" id="title">Loading…</span>
+    <span class="spacer"></span>
+    <span id="status"></span>
+  </div>
+  <iframe id="game" title="Arcade game"></iframe>
+  <script>
+    const qs = new URLSearchParams(location.search);
+    const slug = (qs.get('game') || '').replace(/[^a-z0-9_-]/gi,'');
+    const status = (m) => document.getElementById('status').textContent = m || '';
+    document.getElementById('title').textContent = slug ? slug.charAt(0).toUpperCase() + slug.slice(1) : 'Arcade';
+    if (!slug) { status('Missing game.'); throw new Error('Missing game'); }
+    let session = '';
+    async function post(url, body) {
+      const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{})});
+      const t = await r.text();
+      let d; try { d = JSON.parse(t); } catch { d = {error: t || ('HTTP '+r.status)}; }
+      if (!r.ok) throw new Error(d && d.error ? d.error : ('HTTP '+r.status));
+      return d;
+    }
+    // Bridge for game iframes (games call parent.api(action, body))
+    window.api = async (action, body={}) => {
+      if (!session) throw new Error('Session not ready');
+      return post('/api/arcade?p=' + encodeURIComponent('/api/' + action), { ...body, session, slug });
+    };
+    (async () => {
+      try {
+        status('Connecting…');
+        const s = await post('/api/arcade?p=/api/websession', { slug });
+        session = s.session;
+        status('');
+        document.getElementById('game').src = '/games/' + encodeURIComponent(slug) + '.html';
+      } catch (e) {
+        status(e.message || 'Failed to load');
+      }
+    })();
+  </script>
+</body>
+</html>

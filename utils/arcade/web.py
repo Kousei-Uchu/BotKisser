@@ -343,13 +343,36 @@ async def route(method, path, body, headers=None):
         url = f"{base}/u/{tok}.html"
         track = "&preview" if debug or view else ""
         return web.json_response({"url": f"{url}?guided{track}", "now": now})
+    if method == "POST" and path == "/api/websession":
+        site_user = _site_user(headers)
+        if not site_user:
+            raise web.HTTPUnauthorized(text="Sign in required")
+        slug = str(body.get("slug") or "").strip()
+        if slug not in arcade.games():
+            raise web.HTTPBadRequest(text="Unknown game")
+        uid = str(site_user.get("id") or "")
+        key = secrets.token_urlsafe(24)
+        home = os.environ.get("ARCADE_SERVER_ID") or "1071601574616498248"
+        game.sessions[key] = dict(uid=uid, guild=int(home), channel=0, slug=slug, mode="web")
+        return web.json_response({"session": key, "uid": uid, "slug": slug})
+
     if method == "POST" and path.startswith("/api/"):
         t0, arrived, st = time.perf_counter(), time.time(), dict(db=0.0, n=0, llm=0.0)
         stats.set(st)
         key = str(body.get("session"))
         s = game.sessions.get(key)
         if not s:
-            raise web.HTTPUnauthorized(text="Reopen the Activity")
+            # Allow cookie-authenticated website users to recover by creating a web session when slug is provided.
+            site_user = _site_user(headers)
+            slug = str(body.get("slug") or "").strip()
+            if site_user and slug in arcade.games():
+                uid = str(site_user.get("id") or "")
+                home = os.environ.get("ARCADE_SERVER_ID") or "1071601574616498248"
+                key = secrets.token_urlsafe(24)
+                s = dict(uid=uid, guild=int(home), channel=0, slug=slug, mode="web")
+                game.sessions[key] = s
+            else:
+                raise web.HTTPUnauthorized(text="Reopen the Activity")
         ruling = await game.prepare(s, body, path[5:])
         t1 = time.perf_counter()
         async with lock(s["slug"]):

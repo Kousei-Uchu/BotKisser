@@ -57,7 +57,7 @@ export default async function ArcadePage() {
         <p className="mt-2 text-sm text-muted-foreground">Play the arcade games right here.</p>
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {games.map((g) => (
-            <Link key={g.slug} href={`/games/${g.slug}.html`} className="group rounded-xl border border-border bg-card p-5 transition-colors hover:bg-muted/40">
+            <Link key={g.slug} href={`/arcade/play.html?game=${g.slug}`} className="group rounded-xl border border-border bg-card p-5 transition-colors hover:bg-muted/40">
               <div className="text-xs font-semibold uppercase tracking-[1.2px] text-muted-foreground">Game</div>
               <h2 className="mt-2 text-lg font-semibold group-hover:text-primary transition-colors">{g.title}</h2>
             </Link>
