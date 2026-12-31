@@ -3,8 +3,12 @@
 The panel can't hear the voice channel, so the bot measures each track once and stores the result.
 """
 import base64
+import shutil
 import subprocess
+import sys
+import tempfile
 import threading
+from pathlib import Path
 
 from utils.arcade import music
 
@@ -16,6 +20,19 @@ def header_args(headers) -> list:
     """ffmpeg options that send the same headers yt-dlp did, or YouTube may refuse the link."""
     lines = "".join(f"{k}: {v}\r\n" for k, v in (headers or {}).items() if "\r" not in f"{k}{v}" and "\n" not in f"{k}{v}")
     return ["-headers", lines] if lines else []
+
+
+def download(url: str, folder: str) -> str:
+    """Save the audio with yt-dlp. YouTube often refuses or crawls when ffmpeg reads its stream links directly."""
+    found = shutil.which("yt-dlp")
+    subprocess.run(
+        [*([found] if found else [sys.executable, "-m", "yt_dlp"]), "-f", "bestaudio[abr<=80]/bestaudio/best",
+         "--no-playlist", "--quiet", "--no-warnings", "-o", str(Path(folder) / "track.%(ext)s"), "--", url],
+        capture_output=True, timeout=180, check=True)
+    saved = next(Path(folder).glob("track.*"), None)
+    if not saved:
+        raise FileNotFoundError("yt-dlp saved no audio")
+    return str(saved)
 
 
 def analyse(source: str, headers=None) -> str:
@@ -47,8 +64,13 @@ def analyse(source: str, headers=None) -> str:
     return base64.b64encode((np.clip((db - top + 45) / 45, 0, 1) * 255).astype(np.uint8).tobytes()).decode()
 
 
-def publish(item_id: str, source: str, headers=None) -> None:
+def publish(item_id: str, source: str) -> None:
+    """source is the track's page address, or an audio file already on disk."""
     with _one_at_a_time:
         if (music._jget(music.KEY_NOW) or {}).get("id") != item_id:
             return  # skipped while waiting
-        music.cmd("SET", f"music:levels2:{item_id}", analyse(source, headers), "EX", 3600)
+        with tempfile.TemporaryDirectory() as folder:
+            data = analyse(download(source, folder) if source.startswith("http") else source)
+        if not data:
+            raise ValueError("no audio to measure")
+        music.cmd("SET", f"music:levels2:{item_id}", data, "EX", 3600)

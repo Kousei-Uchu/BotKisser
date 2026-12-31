@@ -294,7 +294,7 @@ def _enqueue(items):
     push_items(random.sample(items, len(items)) if get_state()["shuffle"] else items)
 
 
-ART_HOSTS = ("ytimg.com", "ggpht.com", "googleusercontent.com", "scdn.co", "spotifycdn.com", "sndcdn.com", "bcbits.com")
+ART_HOSTS = ("ytimg.com", "ggpht.com", "googleusercontent.com", "scdn.co", "spotifycdn.com", "mzstatic.com", "sndcdn.com", "bcbits.com")
 
 
 def _art_host(url: str) -> bool:
@@ -339,7 +339,7 @@ def search_songs(query: str) -> list:
     with urllib.request.urlopen(req, timeout=6) as r:
         found = json.load(r).get("results", [])
     return [{"title": t.get("trackName", ""), "artist": t.get("artistName", ""), "album": t.get("collectionName", ""),
-             "duration": int(t.get("trackTimeMillis", 0) / 1000), "thumb": t.get("artworkUrl100", "")}
+             "duration": int(t.get("trackTimeMillis", 0) / 1000), "thumb": t.get("artworkUrl100", "").replace("100x100", "600x600")}
             for t in found if t.get("trackName")]
 
 

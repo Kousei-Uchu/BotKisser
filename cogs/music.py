@@ -185,6 +185,15 @@ def resolve_to_youtube_source(item: dict) -> str:
     return f"ytsearch1:{q} audio"
 
 
+def display_info(item: dict, resolved: dict) -> dict:
+    """What the jukebox shows. A song queued from Spotify or search keeps its own details, not the video's."""
+    known = item.get("kind") == "track" and item.get("title") != item.get("source_url")
+    first, second = (item, resolved) if known else (resolved, item)
+    info = {k: first.get(k) or second.get(k) for k in ("title", "artist", "thumb")}
+    info["duration"] = resolved.get("duration") or item.get("duration")  # the video is what plays, so time by it
+    return info
+
+
 def stopped_early(item: dict, ended_at: float) -> bool:
     """The audio gave out almost at once, which is what a refused stream link looks like."""
     return (item.get("duration") or 0) > 15 and ended_at - item.get("started_at", 0) < 5
@@ -394,7 +403,7 @@ class MusicCog(commands.Cog):
             return
 
         now = dict(item)
-        now.update({k: resolved.get(k) or item.get(k) for k in ("title", "artist", "thumb", "duration")})
+        now.update(display_info(item, resolved))
         now["webpage_url"] = resolved["webpage_url"]
         now["started_at"] = time.time()
 
@@ -427,7 +436,7 @@ class MusicCog(commands.Cog):
         await asyncio.to_thread(music.set_now, now)
         await asyncio.to_thread(music.add_history, now)
         if 0 < (now.get("duration") or 0) <= levels.MAX_SECONDS:
-            self._measuring = asyncio.create_task(self._measure(now["id"], resolved["stream_url"], resolved["headers"]))
+            self._measuring = asyncio.create_task(self._measure(now["id"], resolved["webpage_url"]))
 
     async def _play_in_activity(self, now: dict, resolved: dict):
         mode = os.getenv("MUSIC_ACTIVITY_MODE", "iframe")
@@ -450,17 +459,20 @@ class MusicCog(commands.Cog):
         if mode != "iframe":
             await asyncio.to_thread(stream.prune)
             if 0 < (now.get("duration") or 0) <= levels.MAX_SECONDS and resolved.get("file"):
-                self._measuring = asyncio.create_task(self._measure(now["id"], resolved["file"], {}))
+                self._measuring = asyncio.create_task(self._measure(now["id"], resolved["file"]))
         else:
-            if 0 < (now.get("duration") or 0) <= levels.MAX_SECONDS and resolved.get("stream_url"):
-                self._measuring = asyncio.create_task(self._measure(now["id"], resolved["stream_url"], resolved.get("headers") or {}))
+            if 0 < (now.get("duration") or 0) <= levels.MAX_SECONDS and resolved.get("webpage_url"):
+                self._measuring = asyncio.create_task(self._measure(now["id"], resolved["webpage_url"]))
         self._kick()  # sets the end-of-song timer and fetches the next one
 
-    async def _measure(self, item_id: str, url: str, headers: dict):
+    async def _measure(self, item_id: str, source: str):
         try:
-            await asyncio.to_thread(levels.publish, item_id, url, headers)
+            await asyncio.to_thread(levels.publish, item_id, source)
         except Exception as e:  # only the panel's light show depends on this
-            log.warning("could not measure the track: %s", type(e).__name__)
+            why = getattr(e, "stderr", None) or ("" if isinstance(e, subprocess.SubprocessError) else e)
+            if isinstance(why, bytes):
+                why = why.decode(errors="replace")
+            log.warning("could not measure the track: %s %s", type(e).__name__, str(why).strip()[-300:])
 
     async def _ensure_voice(self, guild: discord.Guild, channel) -> Optional[discord.VoiceClient]:
         async with self._voice_lock:

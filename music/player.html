@@ -56,11 +56,11 @@ form{display:flex;gap:8px;padding:6px;border-radius:999px;background:#0006;borde
 input{flex:1;min-width:0;background:none;border:0;border-radius:999px;color:var(--text);font:inherit;padding:8px 12px}
 .gold{background:var(--brass);color:var(--ink)}
 #msg{min-height:20px;margin:6px 4px;font-size:13px;color:var(--teal)}#msg.bad{color:#ffb4a8}
-#results{list-style:none;margin:8px 0 0;padding:8px;display:grid;gap:6px;background:#0005;border:1px solid #e8b45a44;border-radius:14px}
-#results li{background:#2a171b;color:var(--text);border-radius:8px;padding:8px 10px;cursor:pointer}
+#results{list-style:none;margin:8px 0 0;padding:8px;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;background:#0005;border:1px solid #e8b45a44;border-radius:14px}
+#results li{display:block;min-width:0;overflow-wrap:anywhere;background:#2a171b;color:var(--text);border-radius:8px;padding:8px 10px;cursor:pointer}
 #results li:hover{background:#3a2026}
-#results li span{display:block;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#results li small{display:block;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#results li span{display:block;font-weight:700;white-space:normal}
+#results li small{display:block;color:var(--muted);white-space:normal}
 .play,.round,.small{flex:none}
 @media(max-width:360px){.controls{gap:2px}.round,.small{width:40px;height:40px}.play{width:56px;height:56px}}
 .small{width:42px;height:42px;padding:0;font-size:16px;background:#ffffff12;color:var(--text)}
@@ -76,27 +76,34 @@ li span{font-weight:700}li small{color:#7a5a4c}
 li button{background:none;color:var(--ink);padding:6px 9px}
 li.empty{justify-content:center;background:none;color:var(--muted)}
 @media(prefers-reduced-motion:reduce){.disc,.plus,#skip i{animation:none!important}.morph i,#arm,.plus i{transition:none}}
-#hear{display:flex;gap:10px;align-items:center;justify-content:center;margin:6px 0}#hear[hidden]{display:none}
-.stage{display:flex;gap:10px;min-width:0}.stage .cabinet{flex:1;min-width:0}
-.vol{align-self:center;display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 6px;border-radius:999px;background:var(--wood);border:2px solid var(--brass);font:700 11px Georgia,serif;letter-spacing:.2em;color:var(--brass)}
-#volume{writing-mode:vertical-lr;direction:rtl;width:26px;height:180px;flex:none;accent-color:var(--brass)}
+#hear{display:flex;gap:10px;align-items:center;justify-content:center;margin:0}#hear[hidden]{display:none}
+.stage{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;align-content:start}
+.stage .cabinet{min-width:0}
+.vol{position:relative;z-index:1;padding:8px 18px;border-radius:999px;background:var(--wood);border:2px solid var(--brass);font:700 11px Georgia,serif;letter-spacing:.2em;color:var(--brass)}
+#volume{flex:1;min-width:0;height:26px;accent-color:var(--brass)}
 #elsewhere{max-width:520px;margin:16px auto 0;padding:14px 18px;text-align:center;background:var(--wood);border:2px solid var(--brass);border-radius:16px}
 #wake{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:5;box-shadow:0 6px 20px #000a}
-.speaker{display:none;position:fixed;top:50%;transform:translateY(-50%);width:170px;padding:18px 14px;border-radius:14px;border:3px solid #2b1408;box-shadow:inset 0 0 0 2px #e8b45a66,0 14px 30px #0009;background:repeating-linear-gradient(93deg,#0000 0 7px,#2b140855 7px 9px,#0000 9px 17px,#c9844022 17px 20px),linear-gradient(100deg,#6b3716,#8a4b20 45%,#5a2d12);flex-direction:column;align-items:center;gap:14px}
-.speaker.left{left:calc(50% - 620px)}.speaker.right{right:calc(50% - 620px)}
+.speaker{display:none;position:relative;z-index:1;align-self:end;width:170px;padding:18px 14px;border-radius:14px;border:3px solid #2b1408;box-shadow:inset 0 0 0 2px #e8b45a66,0 14px 30px #0009;background:repeating-linear-gradient(93deg,#0000 0 7px,#2b140855 7px 9px,#0000 9px 17px,#c9844022 17px 20px),linear-gradient(100deg,#6b3716,#8a4b20 45%,#5a2d12);flex-direction:column;align-items:center;gap:14px}
 .speaker i{display:block;border-radius:50%;border:5px solid #c9b59a;box-shadow:0 0 0 3px #1b0d07}
 .tweet{width:52px;height:52px;background:radial-gradient(circle,#777 0 18%,#222 22% 60%,#111);transform:scale(calc(1 + var(--t,0)*.08))}
 .woof{width:128px;height:128px;background:radial-gradient(circle,#4a4a4a 0 16%,#151515 19% 34%,#2c2c2c 36% 58%,#0c0c0c 62%);transform:scale(calc(1 + var(--b,0)*.09))}
 .vu{display:flex;gap:4px;align-items:flex-end;height:46px;width:100%;padding:5px;background:#120806;border-radius:6px}
 .vu b{flex:1;height:100%;transform-origin:bottom;transform:scaleY(.06);background:linear-gradient(0deg,var(--teal),var(--brass) 65%,var(--neon))}
 .speaker small{font:700 11px Georgia,serif;letter-spacing:.3em;color:var(--cream)}
-@media(min-width:1260px){.speaker{display:flex}.in-activity .speaker{display:none}}
+/* speakers flank the jukebox; their feet line up with the bottom of the volume bar */
+@media(min-width:1260px){
+body:not(.in-activity) main{max-width:1240px}
+body:not(.in-activity) main #player{grid-template-columns:auto minmax(0,1fr)}
+body:not(.in-activity) .stage{grid-template-columns:170px 420px 170px}
+body:not(.in-activity) .speaker{display:flex;grid-row:1/span 2}
+.speaker.left{grid-column:1}.speaker.right{grid-column:3}
+body:not(.in-activity) .cabinet{grid-column:2;grid-row:1}
+body:not(.in-activity) .vol{grid-column:2;grid-row:2}
+}
 </style>
 </head>
 <body>
 <div id="elsewhere" hidden><p>Due to limits imposed by Discord, we can't play the audio through this activity. Please press the button below to open the jukebox in your browser.</p><button class="gold" id="open" type="button">Open the jukebox in my browser</button></div>
-<aside class="speaker left" aria-hidden="true"><i class="tweet"></i><i class="woof"></i><div class="vu"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div><small>LEFT</small></aside>
-<aside class="speaker right" aria-hidden="true"><i class="tweet"></i><i class="woof"></i><div class="vu"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div><small>RIGHT</small></aside>
 <button id="wake" class="gold" type="button" hidden>Click anywhere to start the sound</button>
 <div id="yt-wrap" style="position:fixed;right:8px;bottom:8px;width:200px;height:113px;opacity:0.01;pointer-events:none"><div id="yt-player"></div></div>
 <audio id="audio" preload="auto"></audio>
@@ -104,7 +111,10 @@ li.empty{justify-content:center;background:none;color:var(--muted)}
   <form id="login" hidden><input id="token" autocomplete="off" aria-label="Link or token" placeholder="Paste your /music_panel link"><button class="gold">Connect</button></form>
   <p id="expired" class="sub" hidden>This link has expired or is incomplete. Run /music_panel in The Den for a new one.</p>
   <div id="player" hidden>
-    <div class="stage"><section class="cabinet" id="cabinet"><span class="halo"><i></i></span><span class="ring"></span><div class="inner">
+    <div class="stage">
+    <aside class="speaker left" aria-hidden="true"><i class="tweet"></i><i class="woof"></i><div class="vu"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div><small>LEFT</small></aside>
+    <aside class="speaker right" aria-hidden="true"><i class="tweet"></i><i class="woof"></i><div class="vu"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div><small>RIGHT</small></aside>
+    <section class="cabinet" id="cabinet"><span class="halo"><i></i></span><span class="ring"></span><div class="inner">
       <div class="brand">DEN JUKEBOX</div>
       <div class="deck">
         <div class="disc"><div class="label"><span>♪</span><img id="art" alt="" hidden></div></div>
@@ -123,7 +133,8 @@ li.empty{justify-content:center;background:none;color:var(--muted)}
         <button class="small" id="repeat" aria-label="Repeat" title="Repeat off"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/><text id="one" x="12" y="14.5" font-size="8" text-anchor="middle" font-weight="700" style="display:none">1</text></svg></button>
       </div>
     </div></section>
-    <label id="hear" class="vol">VOL<input id="volume" type="range" min="0" max="1" step="0.05" aria-label="Volume"></label></div>
+    <label id="hear" class="vol">VOL<input id="volume" type="range" min="0" max="1" step="0.05" aria-label="Volume"></label>
+    </div>
     <section>
       <form id="add"><input id="url" maxlength="500" aria-label="Song name or link" placeholder="Search songs or paste a link" autocomplete="off"><button class="gold" id="addbtn"><span class="plus"><i></i><i></i></span> Add</button></form>
       <ul id="results" hidden></ul>
@@ -252,11 +263,11 @@ function render() {
   $("cabinet").classList.toggle("playing", !!n && !paused);
   $("title").textContent = n ? n.title || "Untitled" : "Nothing playing";
   const by = n && n.requested_by_name ? "requested by " + n.requested_by_name : "";
-  $("meta").textContent = n ? [n.artist, by].filter(Boolean).join(" · ") : "Pick a song to get started.";
+  $("meta").textContent = n ? [n.artist, n.album, by].filter(Boolean).join(" · ") : "Pick a song to get started.";
   const cover = n && n.thumb ? n.id : null;
   if (cover !== artFor) { artFor = cover; showArt(""); if (cover) fetchArt(cover); }
   if ((n && n.id) !== levelsFor) { levelsFor = n && n.id; levels = null; tries = 0; }
-  if (n && !levels && tries < 12) fetchLevels(n.id);
+  if (n && !levels && tries < 60) fetchLevels(n.id);
   $("toggle").firstElementChild.classList.toggle("pause", !!n && !paused);
   $("toggle").setAttribute("aria-label", paused ? "Play" : "Pause");
   $("toggle").disabled = $("skip").disabled = busy || !n;
