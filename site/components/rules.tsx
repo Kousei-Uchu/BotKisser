@@ -35,6 +35,9 @@ export function Rules() {
             )
           })}
         </div>
+        <p className="mt-8 text-sm text-muted-foreground">
+          Need the full details? See the <a href="/wiki/the-den/rules" className="text-primary hover:underline">full server rules</a>.
+        </p>
       </div>
     </section>
   )
