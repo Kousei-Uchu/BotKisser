@@ -1,6 +1,21 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getWikiUser } from "@/lib/wiki-auth"
-import { Buffer } from "buffer"
+
+const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL
+const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN
+
+async function upstash(cmd: any[]) {
+  if (!UPSTASH_URL || !UPSTASH_TOKEN) throw new Error("Upstash not configured")
+  const res = await fetch(UPSTASH_URL, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${UPSTASH_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify(cmd),
+    cache: "no-store",
+  })
+  if (!res.ok) throw new Error(`Upstash ${res.status}`)
+  const data = await res.json() as any
+  return data.result
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,70 +30,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Pick a valid timezone" }, { status: 400 })
     }
 
-    // Generate UUID for user (use Discord ID as UUID for simplicity)
     const uuid = user.id
-
     const userData = {
       uuid,
       discordUsername: user.username,
       discordDisplayName: user.globalName || undefined,
       discordId: user.id,
       avatarUrl: user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128` : undefined,
-      timezone,
+      timezone: String(timezone),
       updatedAt: new Date().toISOString(),
     }
 
-    // Store in GitHub repo
-    const githubToken = process.env.GITHUB_TOKEN
-    const githubRepo = process.env.GITHUB_REPO // format: "owner/repo"
-
-    if (!githubToken || !githubRepo) {
-      return NextResponse.json(
-        { error: "GitHub integration not configured. Please add GITHUB_TOKEN and GITHUB_REPO environment variables." },
-        { status: 500 },
-      )
-    }
-
-    // Create or update file in GitHub
-    const filePath = `timezones/${uuid}.json`
-    const [owner, repo] = githubRepo.split("/")
-
-    // Check if file exists
-    let sha: string | undefined
-    try {
-      const existingFile = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`, {
-        headers: {
-          Authorization: `token ${githubToken}`,
-          Accept: "application/vnd.github.v3+json",
-        },
-      })
-
-      if (existingFile.ok) {
-        const data = await existingFile.json()
-        sha = data.sha
-      }
-    } catch (err) {
-      // File doesn't exist, that's okay
-    }
-
-    // Update or create file
-    const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`, {
-      method: "PUT",
-      headers: {
-        Authorization: `token ${githubToken}`,
-        Accept: "application/vnd.github.v3+json",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        message: `Update timezone for ${user.username}`,
-        content: Buffer.from(JSON.stringify(userData, null, 2)).toString("base64"),
-        ...(sha && { sha }),
-      }),
-    })
-
-    if (!response.ok) {
-      throw new Error("Failed to update GitHub")
-    }
+    await upstash(["SET", `site:timezone:${uuid}`, JSON.stringify(userData)])
+    await upstash(["LREM", "site:timezones", 0, uuid])
+    await upstash(["LPUSH", "site:timezones", uuid])
+    await upstash(["LTRIM", "site:timezones", 0, 999])
 
     return NextResponse.json({ success: true, data: userData })
   } catch (error) {

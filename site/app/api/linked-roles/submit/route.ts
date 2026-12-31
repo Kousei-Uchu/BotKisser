@@ -119,6 +119,21 @@ async function submit(request: NextRequest) {
     }
   }
 
+  async function syncTimezone() {
+    const tz = String(answers.timezone || "").trim()
+    if (!tz) return
+    try { new Intl.DateTimeFormat("en", { timeZone: tz }) } catch { return }
+    const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL
+    const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN
+    if (!UPSTASH_URL || !UPSTASH_TOKEN) return
+    const rec = { uuid: targetDiscordId, discordUsername: targetUsername, discordDisplayName: targetUsername, discordId: targetDiscordId, timezone: tz, updatedAt: new Date().toISOString() }
+    const headers = { Authorization: `Bearer ${UPSTASH_TOKEN}`, "Content-Type": "application/json" }
+    await fetch(UPSTASH_URL, { method: "POST", headers, body: JSON.stringify(["SET", `site:timezone:${targetDiscordId}`, JSON.stringify(rec)]), cache: "no-store" }).catch(() => null)
+    await fetch(UPSTASH_URL, { method: "POST", headers, body: JSON.stringify(["LREM", "site:timezones", 0, targetDiscordId]), cache: "no-store" }).catch(() => null)
+    await fetch(UPSTASH_URL, { method: "POST", headers, body: JSON.stringify(["LPUSH", "site:timezones", targetDiscordId]), cache: "no-store" }).catch(() => null)
+    await fetch(UPSTASH_URL, { method: "POST", headers, body: JSON.stringify(["LTRIM", "site:timezones", 0, 999]), cache: "no-store" }).catch(() => null)
+  }
+
   if (existing?.status === "accepted") {
     // Edit existing intro: no staff notification, keep accepted status.
     const app = {
@@ -131,6 +146,7 @@ async function submit(request: NextRequest) {
       introNeedsUpdate: true,
     }
     await saveApplication(app)
+    await syncTimezone().catch(() => null)
 
     return NextResponse.json({ ok: true, edited: true })
   }
@@ -146,6 +162,7 @@ async function submit(request: NextRequest) {
     status: existing?.status === "interview" ? ("interview" as const) : ("submitted" as const),
   }
   await saveApplication(app)
+  await syncTimezone().catch(() => null)
   // Don't notify staff again for edits to a pending application.
   if (!wasPending) {
     await clearReviewMarker(targetDiscordId)
