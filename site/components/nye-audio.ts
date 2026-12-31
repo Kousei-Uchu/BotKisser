@@ -1,5 +1,5 @@
 // Every sound is synthesised, so there are no audio files. Browsers keep it silent until a tap or key press.
-import { createMix } from "./nye-mix"
+import { createScore } from "./nye-score"
 
 const MUSIC = 0.42
 type Name = "thump" | "boom" | "crackle" | "sizzle" | "whistle" | "hiss"
@@ -113,7 +113,7 @@ function whistle(ctx: BaseAudioContext) {
 
 export function createSound() {
   let ctx: AudioContext | null = null, out: GainNode, master: GainNode, muted = false
-  let music: { mix: ReturnType<typeof createMix>; gain: GainNode } | null = null
+  let music: { score: ReturnType<typeof createScore>; gain: GainNode } | null = null
   const bank: Record<Name, AudioBuffer[]> = { thump: [], boom: [], crackle: [], sizzle: [], whistle: [], hiss: [] }
 
   const connect = () => {
@@ -129,9 +129,9 @@ export function createSound() {
   const fresh = () => { out.disconnect(); out = ctx!.createGain(); out.gain.value = 0.8; out.connect(limiter) }
   const stopMusic = () => {
     if (!music) return
-    const { mix, gain } = music
+    const { score, gain } = music
     music = null
-    mix.stop(); gain.gain.setTargetAtTime(0, ctx!.currentTime, 0.25)
+    score.stop(); gain.gain.setTargetAtTime(0, ctx!.currentTime, 0.25)
     setTimeout(() => gain.disconnect(), 1500)
   }
   // Build one variant per tick, so the tap that starts the show never freezes the animation
@@ -192,14 +192,12 @@ export function createSound() {
     // The soundtrack sits under the fireworks, so it has its own, quieter channel
     party() {
       if (!ctx || music) return
-      const gain = ctx.createGain(), mix = createMix()
+      const gain = ctx.createGain()
       gain.gain.value = 0; gain.gain.setTargetAtTime(MUSIC, ctx.currentTime, 0.6); gain.connect(master)
-      mix.init(ctx, gain)
-      mix.S.look = 1.1 // scheduled far enough ahead to survive a throttled background tab
-      mix.party()
-      music = { mix, gain }
+      music = { score: createScore(ctx, gain), gain }
     },
-    cheer() { music?.mix.cheer() },
+    stage(i: number) { music?.score.section(i) },
+    cheer() { music?.score.cheer() },
     mute(m: boolean) { muted = m; if (ctx) master.gain.value = m ? 0 : 1 },
     hush() { if (ctx) { stopMusic(); fresh() } },
     close() { stopMusic(); ctx?.close(); ctx = null },

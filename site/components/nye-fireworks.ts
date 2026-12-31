@@ -1,5 +1,6 @@
 // Canvas fireworks. Time only advances while frames are drawn, so a hidden tab pauses the show.
 import type { createSound } from "./nye-audio"
+import { addLight, clearLights } from "./nye-light"
 
 type Kind = "peony" | "chrys" | "willow" | "palm" | "ring" | "crackle" | "glitter" | "cross" | "paw" | "heart"
 type P = { x: number; y: number; vx: number; vy: number; life: number; max: number; c: string; c2?: string; w: number; drag: number; g: number; fx?: "twinkle" | "crackle" | "split" | "tail"; end?: () => void }
@@ -70,6 +71,7 @@ export function createFireworks(canvas: HTMLCanvasElement, sound: ReturnType<typ
       star((ex * Math.cos(roll) - ey * Math.sin(roll)) * s, (ex * Math.sin(roll) + ey * Math.cos(roll)) * s, { c2, ...o })
     }
     flashes.push({ x, y, c, a: 0.16 })
+    addLight(x / w, c, Math.min(1, size))
     if (loud) sound.boom(pan, Math.min(1, size))
     if (kind === "peony") { sphere(170, v, (a, b) => star(a, b, { c2 })); sphere(60, v * 0.5, (a, b) => star(a, b, { c: c2 })) }
     else if (kind === "chrys") sphere(130, v, (a, b) => star(a, b, { fx: "tail", life: rand(1.7, 2.2), c2: WHITE }))
@@ -175,7 +177,7 @@ export function createFireworks(canvas: HTMLCanvasElement, sound: ReturnType<typ
       later(total - 5, () => { for (let i = 0; i < 9; i++) rocket(i % 2 ? "willow" : "glitter", 1.3, i % 3 === 0, w * (0.06 + i * 0.11)) })
       run = { start: clock, total, progress, done }
     },
-    stop() { queue = []; parts = []; flashes = []; run = null; sound.hush() },
+    stop() { queue = []; parts = []; flashes = []; run = null; clearLights(); sound.hush() },
     destroy() { cancelAnimationFrame(frame); window.removeEventListener("resize", resize) },
   }
 }

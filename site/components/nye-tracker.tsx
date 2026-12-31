@@ -57,7 +57,7 @@ export function NyeTracker({ userId }: { userId: string }) {
     sound.current?.party()
     setMine("show")
     if (show.current) show.current.finale(
-      (p, name) => { if (bar.current) bar.current.style.width = `${p * 100}%`; if (stage.current) stage.current.textContent = name },
+      (p, name) => { if (bar.current) bar.current.style.width = `${p * 100}%`; if (stage.current) stage.current.textContent = name; sound.current?.stage(STAGES.findIndex((s) => s.name === name)) },
       () => { sound.current?.cheer(); setMine("message") },
     )
     else setMine("message")

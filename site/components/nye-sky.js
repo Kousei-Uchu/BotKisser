@@ -1,6 +1,7 @@
 // Star positions come from the d3-celestial catalogue (BSD-3, (c) Olaf Frohn).
 import S from './nye-stars.json'
 
+import { liveLights } from './nye-light';
 export function createSky(canvas, { lat = -33.87, lon = 151.21, azimuth = 140 } = {}) {
   const cfg = { lat, lon, azimuth };
   const D = Math.PI / 180;
@@ -267,7 +268,9 @@ export function createSky(canvas, { lat = -33.87, lon = 151.21, azimuth = 140 } 
   function frame(ms) {
     if (!still.matches) raf = requestAnimationFrame(frame);
     // Twinkling looks the same at 15fps, for a quarter of the work
-    if (ms - painted < 66) return;
+    const lights = liveLights();
+    // Smoother while something is lighting up the land
+    if (ms - painted < (lights.length ? 33 : 66)) return;
     painted = ms;
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(base, 0, 0, W, H);
@@ -277,6 +280,36 @@ export function createSky(canvas, { lat = -33.87, lon = 151.21, azimuth = 140 } 
       star(ctx, s, k);
     }
     ctx.drawImage(land, 0, 0, W, H);
+    if (lights.length && !still.matches) glow(lights);
+  }
+
+  // Colour from nearby shells: a haze above the ridge, and the same colour caught on the slopes and trees
+  const tint = document.createElement('canvas');
+  function glow(lights) {
+    const w = Math.ceil(W / 2), h = Math.ceil(H / 2);
+    if (tint.width !== w || tint.height !== h) { tint.width = w; tint.height = h; }
+    const t = tint.getContext('2d');
+    const wash = () => {
+      for (const l of lights) {
+        const x = l.x * w, r = Math.max(w * 0.45, 220);
+        const g = t.createRadialGradient(x, h * 0.8, 0, x, h * 0.8, r);
+        g.addColorStop(0, l.c); g.addColorStop(1, 'transparent');
+        t.globalAlpha = Math.min(1, l.k); t.fillStyle = g; t.fillRect(0, 0, w, h);
+      }
+      t.globalAlpha = 1;
+    };
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    t.globalCompositeOperation = 'source-over'; t.clearRect(0, 0, w, h); wash();
+    ctx.globalAlpha = 0.08; ctx.drawImage(tint, 0, 0, W, H);
+    // Keep only the part of the colour that falls on land
+    t.globalCompositeOperation = 'destination-in'; t.drawImage(land, 0, 0, w, h);
+    ctx.globalAlpha = 0.28; ctx.drawImage(tint, 0, 0, W, H);
+    // Brighten the land's own relief, so snow picks up more than shadow
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(0.5, lights.reduce((n, l) => n + l.k, 0) * 0.3);
+    ctx.drawImage(land, 0, 0, W, H);
+    ctx.restore();
   }
 
   function render() {
