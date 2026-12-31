@@ -206,7 +206,8 @@ async function loadYTScriptProxied() {
     installYTProxyHook();
     // The loader is only a stub that names the real script, so read the version and load that ourselves.
     const src = await (await fetch(ytApi, {cache:'no-store'})).text();
-    const version = src.match(/player\/([\w-]+)\/www-widgetapi/);
+    // The loader writes its slashes as \/, so drop the backslashes before matching.
+    const version = src.replace(/\\/g, '').match(/player\/([\w-]+)\/www-widgetapi/);
     if (!version) { dbg('yt api: no player version in loader', src.slice(0, 200)); return; }
     const waiting = [];
     window.YT = { loading: 1, loaded: 0, ready: f => window.YT.loaded ? f() : waiting.push(f) };
