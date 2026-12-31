@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { ChevronLeft } from "lucide-react"
 import { LAND } from "@/components/world-land"
 
 type Member = { id: string; username: string; name: string; avatar: string | null; offset: number; lat: number; lon: number; zone: string }
@@ -29,9 +30,7 @@ function Avatar({ m, size }: { m: Member; size: number }) {
     : <span style={style} className="flex items-center justify-center rounded-full bg-muted text-sm font-bold">{m.name.slice(0, 1).toUpperCase()}</span>
 }
 
-// Regions people can zoom into: [longitude, latitude]
-const REGIONS: Record<string, [number, number] | null> = { World: null, Americas: [-96, 38], Europe: [8, 50], Australia: [146, -32] }
-const ZOOM = 3.2
+type Focus = { lat: number; lon: number; zoom: number }
 const wrap = (x: number) => ((x % 360) + 360) % 360
 
 function Sky({ now, shift, viewBox }: { now: number; shift: number; viewBox: string }) {
@@ -66,7 +65,7 @@ export function MemberTimes({ userId }: { userId: string }) {
   const [error, setError] = useState("")
   const [picked, setPicked] = useState<string[]>([])
   const [query, setQuery] = useState("")
-  const [region, setRegion] = useState("World")
+  const [focus, setFocus] = useState<Focus | null>(null)
 
   useEffect(() => {
     let first = true
@@ -96,16 +95,15 @@ export function MemberTimes({ userId }: { userId: string }) {
   const zone = data.you
   const dst = zone && new Set([0, 6].map((month) => new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: "longOffset" }).formatToParts(Date.UTC(new Date(now).getUTCFullYear(), month, 15)).find((p) => p.type === "timeZoneName")?.value)).size > 1
 
-  // World view follows the sun. A region view holds that region in the middle instead.
-  const focus = REGIONS[region]
-  const zoom = focus ? ZOOM : 1
-  const shift = focus ? wrap(-focus[0]) : slide(now)
-  const view = { w: 360 / zoom, h: 140 / zoom, x: 180 - 180 / zoom, y: focus ? Math.min(140 - 140 / zoom, Math.max(0, 80 - focus[1] - 70 / zoom)) : 0 }
+  // World view follows the sun. Zoomed in, the chosen spot stays in the middle instead.
+  const zoom = focus?.zoom ?? 1
+  const shift = focus ? wrap(-focus.lon) : slide(now)
+  const view = { w: 360 / zoom, h: 140 / zoom, x: 180 - 180 / zoom, y: focus ? Math.min(140 - 140 / zoom, Math.max(0, 80 - focus.lat - 70 / zoom)) : 0 }
 
   // Group by real distance (not screen position), so bubbles don't reshuffle as the map rolls
   const groups: { lat: number; lon: number; members: Member[] }[] = []
   for (const m of [...data.members].sort((a, b) => a.id.localeCompare(b.id))) {
-    const near = groups.find((g) => Math.hypot(g.lon - m.lon, g.lat - m.lat) < 20 / zoom)
+    const near = groups.find((g) => Math.hypot(g.lon - m.lon, g.lat - m.lat) < (focus ? 40 : 20) / zoom)
     if (!near) { groups.push({ lat: m.lat, lon: m.lon, members: [m] }); continue }
     const n = near.members.push(m)
     near.lat += (m.lat - near.lat) / n
@@ -144,12 +142,12 @@ export function MemberTimes({ userId }: { userId: string }) {
         </div>
         {error && <p role="alert" className="mb-2 text-sm text-destructive">{error}</p>}
 
-        <div className="mb-3 flex flex-wrap gap-2">
-          {Object.keys(REGIONS).map((r) => (
-            <button key={r} onClick={() => setRegion(r)} aria-pressed={region === r} className={`rounded-lg border px-3 py-1.5 text-sm ${region === r ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}>{r}</button>
-          ))}
-        </div>
-
+        <div className="relative">
+        {focus && (
+          <button onClick={() => { setFocus(null); setPicked([]) }} aria-label="Back to world view" className="absolute left-2 top-2 z-10 rounded-full border border-border bg-background p-2 shadow">
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+        )}
         <div className="overflow-x-auto rounded-xl border border-border" ref={(el) => { if (el && !el.dataset.centred) { el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.dataset.centred = "1" } }}>
           <div className="min-w-[720px]">
             <div className="relative overflow-hidden">
@@ -158,16 +156,27 @@ export function MemberTimes({ userId }: { userId: string }) {
                 const left = ((wrap(g.lon + 180 + shift) - view.x) / view.w) * 100
                 const top = ((80 - g.lat - view.y) / view.h) * 100
                 if (left < 0 || left > 100 || top < 0 || top > 100) return null
-                const face = g.members.find((m) => picked.includes(m.id)) || g.members.find((m) => m.id === userId) || g.members[0]
-                const count = g.members.length
-                const label = count > 1 ? `${count} members` : `${face.name}, ${clock(now, face.offset)}`
+                // World view: two faces and "+N". Zoomed in: everyone, up to 20.
+                const max = focus ? 20 : 3
+                const faces = g.members.length > max ? g.members.slice(0, max - 1) : g.members
+                const open = (ids: string[]) => {
+                  const next = focus ? focus.zoom * 3 : 4
+                  const spread = g.members.some((m) => Math.hypot(m.lon - g.lon, m.lat - g.lat) > 0.5)
+                  if (!focus || (spread && next <= 12)) setFocus({ lat: g.lat, lon: g.lon, zoom: next })
+                  setPicked(ids)
+                }
+                const all = g.members.map((m) => m.id)
                 return (
-                  <button key={g.members[0].id} onClick={() => setPicked(g.members.map((m) => m.id))} title={label} aria-label={label}
-                    style={{ left: `clamp(22px, ${left}%, calc(100% - 22px))`, top: `clamp(22px, ${top}%, calc(100% - 22px))` }}
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 focus-visible:outline-2 focus-visible:outline-white ${g.members.some((m) => picked.includes(m.id)) ? "ring-primary" : "ring-white/70"}`}>
-                    <Avatar m={face} size={36} />
-                    {count > 1 && <span className="absolute -right-2 -top-2 min-w-5 rounded-full bg-background px-1 text-xs font-bold leading-5">{count}</span>}
-                  </button>
+                  <div key={g.members[0].id} className={`absolute flex -translate-x-1/2 -translate-y-1/2 justify-center ${focus ? "w-max max-w-40 flex-wrap gap-1" : "-space-x-3"}`}
+                    style={{ left: `clamp(44px, ${left}%, calc(100% - 44px))`, top: `clamp(22px, ${top}%, calc(100% - 22px))` }}>
+                    {faces.map((m) => (
+                      <button key={m.id} onClick={() => open(focus ? [m.id] : all)} title={m.name} aria-label={`${m.name}, ${clock(now, m.offset)}`}
+                        className={`rounded-full ring-2 focus-visible:outline-2 focus-visible:outline-white ${picked.includes(m.id) ? "ring-primary" : m.id === userId ? "ring-[#ffe39a]" : "ring-white/70"}`}>
+                        <Avatar m={m} size={32} />
+                      </button>
+                    ))}
+                    {faces.length < g.members.length && <button onClick={() => open(all)} aria-label={`Show all ${all.length} members`} className="relative h-8 w-8 rounded-full bg-background text-xs font-bold">+{g.members.length - faces.length}</button>}
+                  </div>
                 )
               })}
             </div>
@@ -177,6 +186,7 @@ export function MemberTimes({ userId }: { userId: string }) {
           </div>
         </div>
 
+        </div>
         <p className="mt-2 text-xs text-muted-foreground">The scale shows sun time. Clocks can differ from it, for example during daylight saving.</p>
 
         <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-live="polite">
