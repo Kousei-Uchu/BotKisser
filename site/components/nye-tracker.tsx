@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { midnightIn, targetYear } from "@/lib/new-year"
 import { createFireworks, STAGES } from "./nye-fireworks"
 import { createSound } from "./nye-audio"
+import { NyeSky } from "./nye-sky-canvas"
 import "./nye.css"
 
 type Member = { id: string; name: string; avatar: string | null; zone: string }
@@ -42,21 +43,22 @@ export function NyeTracker({ userId }: { userId: string }) {
 
   useEffect(() => {
     if (!ready || !canvas.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
-    const fx = (show.current = createFireworks(canvas.current))
+    const audio = (sound.current = createSound())
+    const fx = (show.current = createFireworks(canvas.current, audio))
     fx.volley(3, 0.8)
-    const ambient = setInterval(() => fx.volley(1, 0.6), 7000)
-    return () => { clearInterval(ambient); fx.destroy(); show.current = null }
+    const ambient = setInterval(() => fx.volley(1, 0.6, false), 7000)
+    return () => { clearInterval(ambient); fx.destroy(); audio.close(); show.current = null; sound.current = null }
   }, [ready])
 
   // Your own show waits for a tap so the browser allows sound
   function playShow() {
     if (!preview.current) try { localStorage.setItem(showKey.current, "1") } catch {}
-    sound.current = createSound(); sound.current.unlock()
+    sound.current?.unlock()
     setMine("show")
-    if (show.current) show.current.finale(60, () => setMine("message"), {
-      sound: sound.current,
-      onProgress: (p, name) => { if (bar.current) bar.current.style.width = `${p * 100}%`; if (stage.current) stage.current.textContent = name },
-    })
+    if (show.current) show.current.finale(
+      (p, name) => { if (bar.current) bar.current.style.width = `${p * 100}%`; if (stage.current) stage.current.textContent = name },
+      () => setMine("message"),
+    )
     else setMine("message")
   }
   useEffect(() => {
@@ -133,7 +135,7 @@ export function NyeTracker({ userId }: { userId: string }) {
   return (
     <div className="nye">
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Limelight&display=swap" />
-      <div className="nye-stars" aria-hidden />
+      {mine === "off" && <NyeSky />}
       <div className="nye-lights" aria-hidden>
         {Array.from({ length: 18 }, (_, i) => <i key={i} style={{ color: ["#ffd77a", "#ff9ec4", "#bcf28b", "#c1a8ff"][i % 4], animationDelay: `${(i % 5) * 0.3}s`, marginTop: i % 3 === 1 ? 10 : 2 }} />)}
       </div>
@@ -148,15 +150,15 @@ export function NyeTracker({ userId }: { userId: string }) {
       </div>
       {mine !== "off" && (
         <>
-          <div className="nye-night" />
+          <div className="nye-night"><NyeSky /></div>
           <div className="nye-message" role="status" data-show={mine === "show" || undefined} style={mine === "show" ? { placeContent: "space-between", padding: "1.25rem 1.25rem 2.5rem" } : undefined}>
             {mine === "gate" && <><p>It is midnight where you are.</p><button onClick={playShow}>Start the show</button></>}
             {mine === "show" && (
               <>
                 <div className="nye-hud nye-controls">
-                  <button className="nye-sound" aria-pressed={muted} aria-label={muted ? "Unmute" : "Mute"} onClick={() => setMuted(sound.current?.toggle() ?? false)}>{muted ? "🔇" : "🔊"}</button>
+                  <button className="nye-sound" aria-pressed={muted} aria-label={muted ? "Unmute" : "Mute"} onClick={() => { sound.current?.mute(!muted); setMuted(!muted) }}>{muted ? "🔇" : "🔊"}</button>
                   <div className="nye-progress" role="progressbar" aria-label="Show progress"><div ref={bar} /></div>
-                  <span ref={stage} className="nye-stage">{STAGES[0][1]}</span>
+                  <span ref={stage} className="nye-stage">{STAGES[0].name}</span>
                 </div>
                 <button className="nye-controls" onClick={() => { show.current?.stop(); setMine("off") }}>Skip the show</button>
               </>

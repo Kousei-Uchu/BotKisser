@@ -1,5 +1,4 @@
-.nye{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(#0a0b24,#1b1440 55%,#2a1a45);color:#fff4d6}
-.nye-stars{position:absolute;inset:0;z-index:-1;background-image:radial-gradient(1px 1px at 20px 30px,#fff,transparent),radial-gradient(1.5px 1.5px at 130px 90px,#ffd77a,transparent),radial-gradient(1px 1px at 80px 160px,#c1a8ff,transparent);background-size:190px 210px;animation:nye-twinkle 4s ease-in-out infinite alternate}
+.nye{position:relative;isolation:isolate;overflow:clip;min-height:100svh;background:#03050c;color:#fff4d6}
 .nye-lights{display:flex;justify-content:space-between;border-top:2px solid #56467e;padding:0 8px;overflow:hidden}
 .nye-lights i{width:10px;height:15px;border-radius:50%;background:currentColor;box-shadow:0 0 14px 4px currentColor;animation:nye-twinkle 1.6s ease-in-out infinite alternate}
 .nye-title{font-family:Limelight,Georgia,serif;text-align:center;line-height:1}
@@ -14,9 +13,7 @@
 .nye-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:40}
 /* During your show the page disappears, leaving only sky and stars. Dropping isolation lets the sky cover the site nav too. */
 .nye:has(.nye-night){isolation:auto}
-.nye-night{position:fixed;inset:0;z-index:55;background:linear-gradient(#02030f,#0b0c2a 65%,#1b1238)}
-.nye-night::before,.nye-night::after{content:"";position:absolute;inset:0;background-image:radial-gradient(1px 1px at 23px 41px,#fff,transparent),radial-gradient(1px 1px at 151px 17px,#cfd8ff,transparent),radial-gradient(1.5px 1.5px at 97px 133px,#fff4d6,transparent),radial-gradient(1px 1px at 199px 171px,#fff,transparent);background-size:233px 197px;animation:nye-twinkle 3s ease-in-out infinite alternate}
-.nye-night::after{background-size:311px 271px;background-position:120px 80px;animation-duration:4.7s;animation-delay:-2s}
+.nye-night{position:fixed;inset:0;z-index:55;background:#03050c}
 .nye-night~.nye-canvas{z-index:60}
 .nye-message{position:fixed;inset:0;z-index:70;display:grid;place-content:center;justify-items:center;gap:1.5rem;padding:1.5rem;text-align:center;pointer-events:none}
 .nye-message p{font-family:Limelight,Georgia,serif;font-size:clamp(2.2rem,8vw,5rem);text-shadow:0 0 30px #ffb52e;animation:nye-in 1.2s ease-out both}
@@ -39,3 +36,16 @@
 .nye-message[data-show] .nye-controls{animation:nye-away 1s 4s forwards}
 .nye-message[data-show] .nye-controls:is(:hover,:focus-within){animation:none}
 @keyframes nye-away{to{opacity:0}}
+
+.nye-sky{display:block;position:sticky;top:0;width:100%;height:100lvh;margin-bottom:-100lvh;z-index:-1;pointer-events:none}
+.nye-night .nye-sky{position:absolute;inset:0;height:100%;margin:0;z-index:0}
+.nye-card{background:#0b1022cc}
+@media (max-width:30rem){
+.nye-card{width:calc(50% - .5rem);padding:1rem .5rem;border-radius:3rem 3rem 1rem 1rem}
+.nye-fresh{width:100%}
+.nye-hud{gap:.5rem}
+.nye-stage{white-space:normal;max-width:6rem;letter-spacing:0}
+}
+@media (max-height:30rem){.nye-message{gap:.75rem}.nye-message p{font-size:clamp(1.8rem,10vh,3rem)}}
+@media (max-height:30rem){.nye-year{font-size:clamp(4rem,32vh,8rem)}}
+@media (max-width:30rem){.nye-lights i:nth-child(n+13){display:none}}
