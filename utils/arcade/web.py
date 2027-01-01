@@ -211,12 +211,12 @@ async def route(method, path, body, headers=None):
     if method == "GET" and path == "/":
         return await game.shell(None)
     if method == "GET" and path.startswith("/game/") and path[6:] in arcade.games():
-        text, skin = Path(f"games/{path[6:]}.html").read_text(), Path(f"games/{path[6:]}.css")
+        text, skin = Path(f"games/{path[6:]}.html").read_text(encoding="utf-8"), Path(f"games/{path[6:]}.css")
         if skin.exists():  # per-game colours and layout
-            text += f"<style>{skin.read_text()}</style>"
+            text += f"<style>{skin.read_text(encoding='utf-8')}</style>"
         amb = Path("games/ambient.js")
         if amb.exists():  # the moving background every game shares
-            text += f"<script>{amb.read_text()}</script>"
+            text += f"<script>{amb.read_text(encoding='utf-8')}</script>"
         return web.Response(text=text, content_type="text/html")
     if method == "POST" and path == "/api/login":
         return await login(body)

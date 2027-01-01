@@ -181,6 +181,23 @@ def handle(action: str, body: dict, record: dict, user_id: str, demo: bool, now:
         return state(record, user_id, demo, now)
     if action == "tree":
         return {"orn": tree()}
+    if action == "merge":
+        current = progress(user_id, demo)
+        lit = list(current["lit"])
+        for n in body.get("lit", []):
+            try:
+                n = int(n)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= n <= PUZZLE_COUNT and n not in lit:
+                lit.append(n)
+        current["lit"] = sorted(set(lit))
+        if body.get("met"):
+            current["met"] = True
+        if body.get("done") and len(current["lit"]) >= PUZZLE_COUNT:
+            current["done"] = True
+        _save(user_id, demo, current)
+        return {"ok": True, **state(record, user_id, demo, now)}
     if action == "met":
         current = progress(user_id, demo)
         current["met"] = True

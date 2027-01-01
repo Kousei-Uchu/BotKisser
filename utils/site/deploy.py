@@ -79,27 +79,27 @@ def _stage_arcade(stage: Path) -> None:
     """Stage arcade backend + static files into the site deploy (single Vercel project)."""
     # Python backend as a Vercel function
     (stage / "api").mkdir(parents=True, exist_ok=True)
-    (stage / "api" / "arcade.py").write_text((ROOT / "utils/arcade/web.py").read_text(), encoding="utf-8")
+    (stage / "api" / "arcade.py").write_text((ROOT / "utils/arcade/web.py").read_text(encoding="utf-8"), encoding="utf-8")
     # Arcade python modules
     for d in ("cogs", "utils/arcade", "utils/music"):
         shutil.rmtree(stage / d, ignore_errors=True)
         (stage / d).mkdir(parents=True, exist_ok=True)
     (stage / "utils" / "__init__.py").write_text("", encoding="utf-8")
     (stage / "utils" / "music" / "__init__.py").write_text(
-        (ROOT / "utils/music/__init__.py").read_text() if (ROOT / "utils/music/__init__.py").exists() else "",
+        (ROOT / "utils/music/__init__.py").read_text(encoding="utf-8") if (ROOT / "utils/music/__init__.py").exists() else "",
         encoding="utf-8",
     )
     (stage / "utils" / "config_manager.py").write_text(
         "class ConfigManager:\n    def __init__(self, f): pass\n    def load_config(self): return {}\n",
         encoding="utf-8",
     )
-    (stage / "cogs" / "arcade.py").write_text((ROOT / "cogs/arcade.py").read_text(), encoding="utf-8")
+    (stage / "cogs" / "arcade.py").write_text((ROOT / "cogs/arcade.py").read_text(encoding="utf-8"), encoding="utf-8")
     for p in Path(ROOT / "utils/arcade").glob("*.py"):
         if not p.name.startswith("."):
-            (stage / "utils/arcade" / p.name).write_text(p.read_text(), encoding="utf-8")
+            (stage / "utils/arcade" / p.name).write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
     for p in Path(ROOT / "utils/music").glob("*.py"):
         if not p.name.startswith("."):
-            (stage / "utils/music" / p.name).write_text(p.read_text(), encoding="utf-8")
+            (stage / "utils/music" / p.name).write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
     # Static game files into public/ (for website) and games/ (for python arcade runtime)
     pub = stage / "public"
     for src_name, dst_name in (("games", "games"),):
