@@ -38,6 +38,17 @@ function hasDenmateAccess(user: any) {
 
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl
+
+  // Discord Activity loads the configured root URL; serve arcade shell when launched as an Activity.
+  if (pathname === '/') {
+    if (request.nextUrl.searchParams.has('frame_id') || request.nextUrl.searchParams.has('instance_id')) {
+      const url = new URL('/api/arcade', request.url)
+      url.searchParams.set('p', '/')
+      return NextResponse.rewrite(url)
+    }
+    return NextResponse.next()
+  }
+
   const user = await verify(request.cookies.get(COOKIE)?.value)
   if (hasDenmateAccess(user)) {
     // Never show server-only debrief pages.
@@ -55,5 +66,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/arcade/:path*", "/arcade", "/music/:path*", "/music", "/games/:path*", "/winter/:path*", "/debrief/:path*"],
+  matcher: ["/", "/arcade/:path*", "/arcade", "/music/:path*", "/music", "/games/:path*", "/winter/:path*", "/debrief/:path*"],
 }
