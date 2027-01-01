@@ -158,6 +158,20 @@ const clock = s => Math.floor(s/60) + ":" + String(Math.floor(s%60)).padStart(2,
 const say = (text, bad) => { $("msg").textContent = text || ""; $("msg").className = bad ? "bad" : ""; };
 
 function showLogin(){ expired = true; $("player").hidden = true; $("login").hidden = $("expired").hidden = false; }
+async function bootstrap() {
+  try {
+    const r = await fetch("/api/music/bootstrap", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({session, token})});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false || !d.token) return false;
+    token = d.token;
+    store.set("music_token", token);
+    expired = false;
+    $("login").hidden = $("expired").hidden = true;
+    $("player").hidden = false;
+    refresh();
+    return true;
+  } catch { return false; }
+}
 
 async function api(action, body = {}) {
   const sent = Date.now() / 1000;
