@@ -56,8 +56,18 @@ export default async function DebriefPage() {
   const open = !rel || Date.now() >= rel
 
   if (!open) {
-    // Keep release gating; teaser is fine.
-    redirect("/debrief/teaser.html")
+    return (
+      <main className="min-h-screen bg-background">
+        <Navigation />
+        <div className="mx-auto max-w-3xl px-4 pb-16 pt-28 sm:px-6 text-center">
+          <p className="text-xs font-semibold tracking-[1.4px] text-primary uppercase">Den Debrief</p>
+          <h1 className="mt-4 text-4xl font-bold tracking-[-0.5px] md:text-5xl" style={{ fontFamily: "var(--font-display)" }}>
+            Debrief is coming soon
+          </h1>
+          <p className="mt-4 text-lg text-muted-foreground">Check back after the release time.</p>
+        </div>
+      </main>
+    )
   }
 
   if (token) {
