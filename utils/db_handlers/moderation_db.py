@@ -5,7 +5,9 @@ SQL interface layer for the Moderation cog.
 All database reads/writes go through this class, which wraps SQLHandler.
 """
 
+import calendar
 import datetime
+import time
 from utils.sql_handler import SQLHandler
 
 
@@ -13,6 +15,22 @@ class ModerationDB:
     def __init__(self, sql: SQLHandler):
         self.sql = sql
         self._init_tables()
+        self._fix_timer_offsets()
+
+    def _fix_timer_offsets(self):
+        """One-off: older timers were stored shifted by the host's UTC offset.
+
+        They were written as utcnow().timestamp(), which reads UTC as local time.
+        """
+        with self.sql.lock, self.sql.conn as conn:  # one transaction
+            conn.execute("CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY)")
+            if not conn.execute("INSERT OR IGNORE INTO migrations VALUES ('timed_actions_utc')").rowcount:
+                return
+            rows = conn.execute("SELECT id, end_ts FROM timed_actions").fetchall()
+            conn.executemany(
+                "UPDATE timed_actions SET end_ts = ? WHERE id = ?",
+                [(calendar.timegm(time.localtime(end)) + end % 1, row_id) for row_id, end in rows],
+            )
 
     # ------------------------------------------------------------------ #
     #  Schema                                                              #

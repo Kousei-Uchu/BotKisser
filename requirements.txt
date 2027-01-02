@@ -8,7 +8,6 @@ oauth2client
 flask
 requests
 openpyxl
-feedparser
 pillow
 zstandard>=0.22
 aiohttp

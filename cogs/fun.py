@@ -6,7 +6,6 @@ from discord import app_commands
 import random
 import requests
 from utils.config_manager import ConfigManager
-from utils.data_handler import DataHandler
 import datetime
 import logging
 import time
@@ -37,9 +36,6 @@ class Fun(commands.Cog):
         self.bot = bot
         self.config = ConfigManager('config.json').load_config().get('fun', {})
         self.afk_users = {}  # user_id -> {status, time, ignored_channels}
-        self.fire_data_handler = DataHandler('data/fireboard.json')
-        self.fire_data = self.fire_data_handler.load_data()
-        self.fire_data.setdefault('posts', {})
 
         # instance-level flag to prevent concurrent start_mc runs
         self.mc_start_in_progress = False

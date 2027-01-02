@@ -6,6 +6,7 @@ Discord moderation cog.  All persistence is handled via ModerationDB (SQLite).
 
 import asyncio
 import datetime
+import time
 
 import discord
 from discord import app_commands
@@ -125,7 +126,7 @@ class Moderation(commands.Cog):
 
     @tasks.loop(seconds=30)
     async def _timed_loop(self):
-        now = datetime.datetime.utcnow().timestamp()
+        now = time.time()
         expired = self.db.get_expired_actions(now)
 
         for action in expired:
@@ -225,7 +226,7 @@ class Moderation(commands.Cog):
             title=f"Moderation Log: Case #{case_id}",
             description=f"Action: {action}",
             color=discord.Color.blue(),
-            timestamp=datetime.datetime.utcnow(),
+            timestamp=discord.utils.utcnow(),
         )
         embed.add_field(name="Moderator", value=interaction.user.mention, inline=False)
         embed.add_field(name="Target",    value=f"<@{user_id}>" if user_id else "Server-wide", inline=False)
@@ -339,7 +340,7 @@ class Moderation(commands.Cog):
         end_ts = None
         if duration:
             try:
-                end_ts = datetime.datetime.utcnow().timestamp() + parse_time(duration)
+                end_ts = time.time() + parse_time(duration)
             except ValueError:
                 return await interaction.response.send_message(
                     "❌ Invalid duration format. Use like 1h, 30m, 2d", ephemeral=True
@@ -466,7 +467,7 @@ class Moderation(commands.Cog):
                        duration: str):
 
         try:
-            end = datetime.datetime.utcnow().timestamp() + parse_time(duration)
+            end = time.time() + parse_time(duration)
         except ValueError:
             return await interaction.response.send_message("❌ Invalid duration format.", ephemeral=True)
 
@@ -506,7 +507,7 @@ class Moderation(commands.Cog):
         if not 0 < seconds <= MAX_TIMEOUT:
             return await interaction.response.send_message("❌ Use a duration like 30m, 2h or 7d, up to 28d.", ephemeral=True)
         duration = duration or "28d"
-        end_ts = datetime.datetime.utcnow().timestamp() + seconds
+        end_ts = time.time() + seconds
 
         try:
             await member.timeout(datetime.timedelta(seconds=seconds), reason=reason)
@@ -712,7 +713,7 @@ class Moderation(commands.Cog):
         # Calculate expiry from the stored action timestamp, not from now
         if l['duration']:
             try:
-                action_time = datetime.datetime.fromisoformat(l['timestamp'])
+                action_time = datetime.datetime.fromisoformat(l['timestamp']).replace(tzinfo=datetime.timezone.utc)
                 secs = parse_time(l['duration'])
                 expiry = action_time + datetime.timedelta(seconds=secs)
                 ts = int(expiry.timestamp())
@@ -762,7 +763,7 @@ class Moderation(commands.Cog):
         end_ts = None
         if duration:
             try:
-                end_ts = datetime.datetime.utcnow().timestamp() + parse_time(duration)
+                end_ts = time.time() + parse_time(duration)
             except ValueError:
                 return await interaction.response.send_message("❌ Invalid duration format.", ephemeral=True)
 
@@ -924,7 +925,7 @@ class Moderation(commands.Cog):
 
         l = self.db.get_case(str(interaction.guild.id), case_id)
         try:
-            new_end = datetime.datetime.utcnow().timestamp() + parse_time(limit)
+            new_end = time.time() + parse_time(limit)
             self.db.update_timed_action_end(
                 guild_id=interaction.guild.id,
                 action_type=l['action'].lower(),

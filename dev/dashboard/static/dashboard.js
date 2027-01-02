@@ -1071,7 +1071,6 @@
         <div class="panel" style="margin:0">
           <p><strong>Loaded cogs</strong></p><ul>${cogs || "<li>None</li>"}</ul>
           <p><strong>Arcade games</strong></p><ul>${games}</ul>
-          <p><strong>Artfight linked users:</strong> ${escapeHtml(String(data.artfight?.linked_users ?? "unknown"))}</p>
           <p><strong>Intro configured:</strong> ${escapeHtml(String(data.intro?.configured ?? false))}</p>
           <p><strong>Debrief cog loaded:</strong> ${escapeHtml(String(data.debrief?.cog_loaded ?? false))}</p>
           <p class="muted">Intro/DM/command/ticket/logging settings are editable in Bot settings (config). Use /debrief-admin render for debrief runs and the Debrief page for progress/preview.</p>

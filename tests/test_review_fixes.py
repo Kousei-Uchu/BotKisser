@@ -76,3 +76,25 @@ def test_rule_review_requests_are_saved(tmp_path, monkeypatch):
         return view.is_persistent()
 
     assert asyncio.run(persistent())
+
+
+def test_old_timers_are_converted_once(tmp_path, monkeypatch):
+    import datetime
+    import time
+
+    monkeypatch.setenv("TZ", "Australia/Sydney")
+    time.tzset()
+    try:
+        real_end = time.time() + 3600
+        naive = datetime.datetime.fromtimestamp(real_end, datetime.timezone.utc).replace(tzinfo=None)
+        sql = SQLHandler(str(tmp_path / "bot.db"))
+        sql.execute("CREATE TABLE timed_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id INTEGER NOT NULL, "
+                    "type TEXT NOT NULL, user_id INTEGER, role_id INTEGER, channel_id INTEGER, end_ts REAL NOT NULL)")
+        sql.execute("INSERT INTO timed_actions (guild_id, type, user_id, end_ts) VALUES (1, 'ban', 5, ?)",
+                    (naive.timestamp(),))  # how it used to be stored
+        for _ in range(2):  # a second start must not shift it again
+            db = ModerationDB(sql)
+            assert abs(db.get_expired_actions(float("inf"))[0]["end_ts"] - real_end) < 1
+    finally:
+        monkeypatch.undo()
+        time.tzset()

@@ -101,7 +101,7 @@ class Analytics(commands.Cog):
         embed = discord.Embed(
             title=f"{member.display_name} Activity",
             color=discord.Color.blurple(),
-            timestamp=datetime.datetime.utcnow()
+            timestamp=discord.utils.utcnow()
         )
 
         embed.add_field(
@@ -112,7 +112,7 @@ class Analytics(commands.Cog):
 
         if row["last_active"]:
 
-            t = datetime.datetime.fromisoformat(row["last_active"])
+            t = datetime.datetime.fromisoformat(row["last_active"]).replace(tzinfo=datetime.timezone.utc)
 
             embed.add_field(
                 name="Last Active",

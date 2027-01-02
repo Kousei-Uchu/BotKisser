@@ -737,16 +737,6 @@ def create_app(
             games = sorted(arcade_games())
         except Exception:
             pass
-        # Artfight stats
-        artfight = {"linked_users": None}
-        try:
-            from utils.db_handlers.artfight_db import ArtFightDB
-            db = ArtFightDB()
-            rows = db.fetchall("SELECT COUNT(*) FROM artfight_users") if hasattr(db, "fetchall") else None
-            if rows:
-                artfight["linked_users"] = rows[0][0]
-        except Exception:
-            pass
         # Intro config presence
         config = _read_json(app.config["CONFIG_PATH"])
         intro = config.get("intro", {})
@@ -754,7 +744,6 @@ def create_app(
             "cogs": cogs,
             "commands": commands,
             "arcade_games": games,
-            "artfight": artfight,
             "intro": {"configured": bool(intro), "fields": list(intro.keys())[:20]},
             "debrief": {"cog_loaded": bot.get_cog("Debrief") is not None},
         })
