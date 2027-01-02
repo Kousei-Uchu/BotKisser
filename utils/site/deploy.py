@@ -175,7 +175,6 @@ def _stage_arcade(stage: Path) -> None:
             {"source": "/game/(.*)", "destination": "/api/arcade?p=/game/$1"},
             {"source": "/api/music/(.*)", "destination": "/api/arcade?p=/api/music/$1"},
             {"source": "/api/music", "destination": "/api/arcade?p=/api/music"},
-            {"source": "/api/winter/(.*)", "destination": "/api/arcade?p=/api/winter/$1"},
             {"source": "/api/debrief/(.*)", "destination": "/api/arcade?p=/api/debrief/$1"},
             {"source": "/api/debrief", "destination": "/api/arcade?p=/api/debrief"},
             {"source": "/api/countdown", "destination": "/api/arcade?p=/api/countdown"},
