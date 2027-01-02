@@ -433,45 +433,35 @@ class Fun(commands.Cog):
         except Exception:
             await interaction.followup.send("Could not start the Pokémon game right now.", ephemeral=True)
 
+    async def _send_fetched(self, interaction, url, pick, sorry, **kwargs):
+        """Fetches off the event loop, so a slow API can't freeze the whole bot."""
+        await interaction.response.defer()
+        try:
+            r = await asyncio.to_thread(requests.get, url, timeout=10, **kwargs)
+            r.raise_for_status()
+            await interaction.followup.send(pick(r.json()))
+        except Exception:
+            await interaction.followup.send(sorry)
+
     @fun_grp.command(name="dadjoke", description="Tell a dad joke.")
     async def dadjoke(self, interaction: discord.Interaction):
-        try:
-            r = requests.get("https://icanhazdadjoke.com/", headers={"Accept": "application/json"})
-            r.raise_for_status()
-            joke = r.json().get("joke", "No joke!")
-            await interaction.response.send_message(joke)
-        except Exception:
-            await interaction.response.send_message("Could not fetch a joke.", ephemeral=True)
+        await self._send_fetched(interaction, "https://icanhazdadjoke.com/", lambda d: d.get("joke", "No joke!"),
+                                 "Could not fetch a joke.", headers={"Accept": "application/json"})
 
     @pic_grp.command(name="cat", description="Get a random cat picture.")
     async def cat(self, interaction: discord.Interaction):
-        try:
-            r = requests.get("https://api.thecatapi.com/v1/images/search")
-            r.raise_for_status()
-            url = r.json()[0]['url']
-            await interaction.response.send_message(url)
-        except Exception:
-            await interaction.response.send_message("Could not fetch cat pic.", ephemeral=True)
+        await self._send_fetched(interaction, "https://api.thecatapi.com/v1/images/search", lambda d: d[0]["url"],
+                                 "Could not fetch cat pic.")
 
     @pic_grp.command(name="dog", description="Get a random dog picture.")
     async def dog(self, interaction: discord.Interaction):
-        try:
-            r = requests.get("https://dog.ceo/api/breeds/image/random")
-            r.raise_for_status()
-            url = r.json().get('message')
-            await interaction.response.send_message(url)
-        except Exception:
-            await interaction.response.send_message("Could not fetch dog pic.", ephemeral=True)
+        await self._send_fetched(interaction, "https://dog.ceo/api/breeds/image/random", lambda d: d["message"],
+                                 "Could not fetch dog pic.")
 
     @pic_grp.command(name="fox", description="Get a random fox picture.")
     async def fox(self, interaction: discord.Interaction):
-        try:
-            r = requests.get("https://randomfox.ca/floof/")
-            r.raise_for_status()
-            url = r.json().get('image')
-            await interaction.response.send_message(url)
-        except Exception:
-            await interaction.response.send_message("Could not fetch fox pic.", ephemeral=True)
+        await self._send_fetched(interaction, "https://randomfox.ca/floof/", lambda d: d["image"],
+                                 "Could not fetch fox pic.")
 
     @mc_grp.command(name="start", description="Start the Season 3 Minecraft Server")
     async def mc_start(self, interaction: discord.Interaction):

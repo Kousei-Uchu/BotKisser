@@ -1,3 +1,4 @@
+from utils import interview
 import discord
 import os
 from discord import Interaction, app_commands
@@ -102,8 +103,8 @@ class InterviewButton(BaseQNAButton):
 
         guild = self.cog.bot.get_guild(self.cog.TARGET_SERVER_ID)
         category = discord.utils.get(guild.categories, id=self.cog.INTERVIEW_CATEGORY_ID)
-        channel_name = f"interview-{user.name.lower()}"
-        interview_channel = await guild.create_text_channel(channel_name, category=category)
+        interview_channel = await guild.create_text_channel(
+            interview.channel_name(user.name), category=category, topic=interview.topic(user.id))
 
         # Log embed
         embed = interaction.message.embeds[0]
@@ -265,8 +266,7 @@ class QNACog(commands.Cog):
         guild = self.bot.get_guild(self.TARGET_SERVER_ID)
         # DM to staff in interview channels
         if isinstance(message.channel, discord.DMChannel):
-            interview_channel_name = f"interview-{message.author.name.lower()}"
-            interview_channel = discord.utils.get(guild.text_channels, name=interview_channel_name)
+            interview_channel = interview.find_channel(guild, message.author)
             if interview_channel:
                 try:
                     await interview_channel.send(f"{message.author.name}: {message.content}")
@@ -276,14 +276,12 @@ class QNACog(commands.Cog):
         elif isinstance(message.channel, discord.TextChannel):
             if message.channel.category and message.channel.category.id == self.INTERVIEW_CATEGORY_ID:
                 user_name = message.channel.name.replace("interview-", "")
-                user = discord.utils.get(guild.members, name=user_name)
+                user = interview.find_member(guild, message.channel)
                 if user:
                     try:
                         await user.send(f"Staff Message: {message.content}")
                     except discord.Forbidden:
                         await message.channel.send(f"Could not send message to {user_name}'s DM.")
-
-        await self.bot.process_commands(message)
 
     @interview_grp.command(name="post-button", description="Post a Q&A start button in this channel.")
     async def post_qna_button(self, interaction: Interaction):

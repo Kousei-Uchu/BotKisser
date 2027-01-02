@@ -9,7 +9,7 @@ export type Page = WikiPage & { custom?: boolean }
 
 export const allPages = cache(async (): Promise<Page[]> => {
   const custom = await getCustomPages().catch(() => [])
-  return [...wikiPages, ...custom.map((p) => ({ ...p, custom: true, body: `# ${p.title}\n\nThis page is empty. Edit it to add something.\n` }))]
+  return [...wikiPages, ...custom.filter((p) => !p.deleted).map((p) => ({ ...p, custom: true, body: `# ${p.title}\n\nThis page is empty. Edit it to add something.\n` }))]
 })
 
 export const slugOf = (parts: string[]) => (parts.join("/") === "home" ? "" : parts.join("/"))

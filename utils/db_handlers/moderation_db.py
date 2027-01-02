@@ -253,6 +253,12 @@ class ModerationDB:
             (new_end, guild_id, action_type, user_id)
         )
 
+    def clear_timed_actions(self, guild_id: int, user_id: int, action_type: str):
+        self.sql.execute(
+            "DELETE FROM timed_actions WHERE guild_id = ? AND user_id = ? AND type = ?",
+            (guild_id, user_id, action_type),
+        )
+
     # ------------------------------------------------------------------ #
     #  Persisted Roles                                                     #
     # ------------------------------------------------------------------ #

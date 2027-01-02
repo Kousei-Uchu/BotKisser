@@ -1,9 +1,9 @@
 import Link from "next/link"
-import { Diff, Gate, Notice, PageTabs, When, Who, button } from "@/components/wiki-ui"
+import { Diff, Gate, Notice, PageTabs, When, Who, button, field } from "@/components/wiki-ui"
 import { openPage } from "@/lib/wiki-view"
 import { pageHref } from "@/lib/wiki-pages"
 import { getHead, getHistory, hash } from "@/lib/wiki-store"
-import { hideRevision, revert } from "@/lib/wiki-actions"
+import { hideRevision, managePage, revert } from "@/lib/wiki-actions"
 
 export default async function History({ params, searchParams }: { params: Promise<{ slug: string[] }>; searchParams: Promise<{ error?: string; rev?: string }> }) {
   const v = await openPage((await params).slug)
@@ -43,6 +43,21 @@ export default async function History({ params, searchParams }: { params: Promis
         ))}
         <li className="flex items-center gap-3 rounded-lg border border-border p-3 text-sm"><span className="flex-1 text-muted-foreground">Original version from the repository</span>{head ? restore("repo") : null}</li>
       </ol>
+      {v.staff && v.page.custom ? (
+        <section className="mt-8 space-y-3">
+          <h2 className="font-semibold">Manage page</h2>
+          <form action={managePage} className="flex flex-wrap gap-2">
+            <input type="hidden" name="slug" value={v.slug} /><input type="hidden" name="what" value="rename" />
+            <input name="title" required maxLength={80} defaultValue={v.page.title} aria-label="New title" className={field} />
+            <button className={button}>Rename</button>
+          </form>
+          <form action={managePage} className="flex flex-wrap items-center gap-3 text-sm">
+            <input type="hidden" name="slug" value={v.slug} /><input type="hidden" name="what" value="delete" />
+            <label className="flex items-center gap-2"><input type="checkbox" required /> Delete this page. Staff can restore it from New page.</label>
+            <button className={button}>Delete</button>
+          </form>
+        </section>
+      ) : null}
     </>
   )
 }

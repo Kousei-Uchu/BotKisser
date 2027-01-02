@@ -11,9 +11,9 @@ export type Revision = { id: string; slug: string; content: string; message: str
 export type Head = { content: string; updatedAt: string; author: Author; revisionId: string; builtinHash?: string }
 export type Proposal = { id: string; slug: string; content: string; baseId: string | null; baseContent: string; message: string; author: Author; at: string; status: "open" | "approved" | "rejected" | "withdrawn"; reviewer?: Author; note?: string }
 export type Comment = { id: string; author: Author; text: string; at: string }
-export type Change = { kind: "edit" | "proposal" | "approved" | "rejected"; slug: string; id: string; message: string; author: Author; at: string }
+export type Change = { kind: "edit" | "proposal" | "approved" | "rejected"; slug: string; id: string; message: string; author: Author; at: string; hidden?: boolean }
 export type Block = { reason: string; until: string | null; by: Author; name: string }
-export type CustomPage = { slug: string[]; title: string; group: string; summary: string; access: "member" }
+export type CustomPage = { slug: string[]; title: string; group: string; summary: string; access: "member"; deleted?: boolean }
 
 async function redis(cmd: (string | number)[]): Promise<any> {
   if (!storeReady()) throw new Error("The wiki store isn't configured")
@@ -46,7 +46,7 @@ export async function logChange(c: Omit<Change, "at">) {
   await redis(["LPUSH", "wiki:changes", JSON.stringify(change)])
   await redis(["LTRIM", "wiki:changes", 0, 499])
 }
-export const getChanges = () => list<Change>("wiki:changes", 500)
+export const getChanges = async () => (await list<Change>("wiki:changes", 500)).filter((c) => !c.hidden)
 
 export type Save = { ok: true; revision: Revision; merged: boolean } | { ok: false; current: string; currentId: string | null }
 
@@ -79,6 +79,10 @@ export function setHidden(slug: string, id: string, hidden: boolean) {
     const raw: string[] = (await redis(["LRANGE", `wiki:revs:${slug}`, 0, 499])) || []
     const i = raw.findIndex((r) => parse<Revision>(r)?.id === id)
     if (i >= 0) await redis(["LSET", `wiki:revs:${slug}`, i, JSON.stringify({ ...parse<Revision>(raw[i])!, hidden })])
+    // its summary goes from Recent changes too
+    const changes: string[] = (await redis(["LRANGE", "wiki:changes", 0, 499])) || []
+    const j = changes.findIndex((c) => parse<Change>(c)?.id === id)
+    if (j >= 0) await redis(["LSET", "wiki:changes", j, JSON.stringify({ ...parse<Change>(changes[j])!, hidden })])
   })
 }
 
@@ -124,7 +128,24 @@ export const getCustomPages = async () => (await read<CustomPage[]>("wiki:custom
 export function addCustomPage(page: CustomPage) {
   return locked("__pages", async () => {
     const pages = await getCustomPages()
-    if (pages.some((p) => p.slug.join("/") === page.slug.join("/"))) throw new Error("A page with that name already exists")
+    const twin = pages.find((p) => p.slug.join("/") === page.slug.join("/"))
+    if (twin) throw new Error(twin.deleted ? "A deleted page has that name. Ask staff to restore it." : "A page with that name already exists")
     await redis(["SET", "wiki:custom-pages", JSON.stringify([...pages, page])])
   })
+}
+
+/** Deleting only marks the page, so staff can restore it with its history. */
+export function updateCustomPage(slug: string, patch: Partial<Pick<CustomPage, "title" | "deleted">>) {
+  return locked("__pages", async () => {
+    const pages = await getCustomPages()
+    if (!pages.some((p) => p.slug.join("/") === slug)) throw new Error("Only pages members created can be renamed or deleted.")
+    await redis(["SET", "wiki:custom-pages", JSON.stringify(pages.map((p) => (p.slug.join("/") === slug ? { ...p, ...patch } : p)))])
+  })
+}
+
+export async function countWithin(name: string, seconds: number): Promise<number> {
+  const key = `wiki:rate:${name}`
+  const count = await redis(["INCR", key])
+  if (count === 1) await redis(["EXPIRE", key, seconds])
+  return count
 }

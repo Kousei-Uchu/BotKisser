@@ -59,6 +59,7 @@ class Moderation(commands.Cog):
     channel_grp = app_commands.Group(name="channel", description="Lock and unlock channels", guild_only=True, default_permissions=discord.Permissions(manage_channels=True))
 
     def __init__(self, bot):
+        self._retry_after: dict[int, float] = {}
         self.bot = bot
 
         # ── persistence ──────────────────────────────────────────────────── #
@@ -110,27 +111,17 @@ class Moderation(commands.Cog):
         if role and role in member.roles:
             await member.remove_roles(role)
 
-    def _clear_mute_actions(self, guild_id, user_id):
-        for action in self.db.get_expired_actions(float("inf")):
-            if action["type"] == "mute" and action["guild_id"] == guild_id and action["user_id"] == user_id:
-                self.db.delete_timed_action(action["id"])
+    @staticmethod
+    def _bot_can_remove(guild, member, permission: str) -> bool:
+        """Checked before messaging someone, so nobody is told about a removal that then fails."""
+        me = guild.me
+        return (member.id != guild.owner_id and getattr(me.guild_permissions, permission)
+                and me.top_role > member.top_role)
 
-    async def _lock_text_channel(self, channel):
-        """Deny @everyone sending while keeping every other overwrite (such as view_channel)."""
-        role = channel.guild.default_role
-        overwrite = channel.overwrites_for(role)
-        previous = overwrite.send_messages
-        overwrite.send_messages = False
-        await channel.set_permissions(role, overwrite=overwrite)
-        self.db.lock_channel(str(channel.guild.id), channel.id, previous)
-
-    async def _unlock_text_channel(self, channel):
-        """Put @everyone send_messages back to what it was before the lock."""
-        role = channel.guild.default_role
-        overwrite = channel.overwrites_for(role)
-        overwrite.send_messages = self.db.get_locked_prev_send(str(channel.guild.id), channel.id)
-        await channel.set_permissions(role, overwrite=None if overwrite.is_empty() else overwrite)
-        self.db.unlock_channel(str(channel.guild.id), channel.id)
+    @commands.Cog.listener()
+    async def on_member_unban(self, guild, user):
+        # covers unbans made outside the bot, so an old timer can't lift a later ban
+        self.db.clear_timed_actions(guild.id, user.id, "ban")
 
     @tasks.loop(seconds=30)
     async def _timed_loop(self):
@@ -138,6 +129,8 @@ class Moderation(commands.Cog):
         expired = self.db.get_expired_actions(now)
 
         for action in expired:
+            if self._retry_after.get(action["id"], 0) > now:
+                continue
             guild = self.bot.get_guild(action["guild_id"])
             if not guild:
                 # Could be a temporary outage, so keep it for a later pass
@@ -158,7 +151,7 @@ class Moderation(commands.Cog):
                             await member.send(
                                 self.config['unmute_message'].format(reason='Time expired')
                             )
-                        except (discord.Forbidden, KeyError):
+                        except (discord.HTTPException, KeyError):
                             pass
 
                 elif action_type == 'temprole' and user_id:
@@ -172,13 +165,15 @@ class Moderation(commands.Cog):
                     if channel:
                         await self._unlock_text_channel(channel)
 
-            except discord.DiscordServerError as e:
-                # Discord's fault: retry on the next pass instead of losing the action
-                print(f"[timed_loop] Will retry action id={action['id']}: {e}")
-                continue
+            except discord.NotFound:
+                pass  # already unbanned, or the member, role or channel has gone
             except Exception as e:
-                print(f"[timed_loop] Error handling action id={action['id']}: {e}")
+                # keep it and try again later, so a temporary problem can't make a ban permanent
+                print(f"[timed_loop] Will retry action id={action['id']} in 10 minutes: {e}")
+                self._retry_after[action["id"]] = now + 600
+                continue
 
+            self._retry_after.pop(action["id"], None)
             self.db.delete_timed_action(action["id"])
 
     @_timed_loop.before_loop
@@ -318,9 +313,11 @@ class Moderation(commands.Cog):
         if not await self.can_moderate_member(interaction, member):
             return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.")
 
+        if not self._bot_can_remove(interaction.guild, member, "kick_members"):
+            return await interaction.response.send_message("❌ I can't kick that member. Check my role position and permissions.", ephemeral=True)
         try:
             await member.send(self.config['kick_message'].format(reason=reason))
-        except (discord.Forbidden, KeyError):
+        except (discord.HTTPException, KeyError):
             pass
 
         await member.kick(reason=reason)
@@ -348,14 +345,17 @@ class Moderation(commands.Cog):
                     "❌ Invalid duration format. Use like 1h, 30m, 2d", ephemeral=True
                 )
 
+        if not self._bot_can_remove(interaction.guild, member, "ban_members"):
+            return await interaction.response.send_message("❌ I can't ban that member. Check my role position and permissions.", ephemeral=True)
         try:
             await member.send(
                 self.config['ban_message'].format(duration=duration or "permanently", reason=reason)
             )
-        except (discord.Forbidden, KeyError):
+        except (discord.HTTPException, KeyError):
             pass
 
         await member.ban(reason=reason)
+        self.db.clear_timed_actions(interaction.guild.id, member.id, "ban")
         await interaction.response.send_message(f"🔨 Banned {member.mention}")
         await self.log(interaction, "Ban", member, reason, duration)
 
@@ -383,6 +383,7 @@ class Moderation(commands.Cog):
         user = discord.Object(id=uid)
         try:
             await interaction.guild.unban(user, reason=reason)
+            self.db.clear_timed_actions(interaction.guild.id, uid, "ban")
             await interaction.response.send_message(f"🔓 Unbanned user {uid}")
             await self.log(interaction, "Unban", user, reason)
         except discord.NotFound:
@@ -400,6 +401,7 @@ class Moderation(commands.Cog):
 
         await member.ban(reason=reason, delete_message_days=7)
         await interaction.guild.unban(member)
+        self.db.clear_timed_actions(interaction.guild.id, member.id, "ban")
         await interaction.response.send_message(f"🛑 Softbanned {member.mention}")
         await self.log(interaction, "Softban", member, reason)
 
@@ -468,8 +470,14 @@ class Moderation(commands.Cog):
         except ValueError:
             return await interaction.response.send_message("❌ Invalid duration format.", ephemeral=True)
 
+        if not await self.can_moderate_member(interaction, member):
+            return await interaction.response.send_message("You cannot moderate this member as they are higher ranked.", ephemeral=True)
         if role >= interaction.user.top_role and interaction.user.id != interaction.guild.owner_id:
             return await interaction.response.send_message("❌ That role is not below your highest role.", ephemeral=True)
+        try:
+            await member.add_roles(role)
+        except discord.HTTPException:
+            return await interaction.response.send_message("❌ I can't give that role. Check my role position and permissions.", ephemeral=True)
         self.db.add_timed_action(
             guild_id=interaction.guild.id,
             action_type='temprole',
@@ -477,8 +485,8 @@ class Moderation(commands.Cog):
             user_id=member.id,
             role_id=role.id,
         )
-        await member.add_roles(role)
         await interaction.response.send_message(f"🎭 {role.name} → {member.mention} for {duration}")
+        await self.log(interaction, "Temprole", member, role.name, duration)
 
     @app_commands.default_permissions(moderate_members=True)
     @app_commands.guild_only()
@@ -504,7 +512,7 @@ class Moderation(commands.Cog):
             await member.timeout(datetime.timedelta(seconds=seconds), reason=reason)
         except discord.Forbidden:
             return await interaction.response.send_message("❌ I can't time that member out. Check my role position and Timeout Members permission; administrators can't be timed out.", ephemeral=True)
-        self._clear_mute_actions(interaction.guild.id, member.id)
+        self.db.clear_timed_actions(interaction.guild.id, member.id, "mute")
         try:
             await member.send(
                 self.config['mute_message'].format(duration=duration, reason=reason)
@@ -538,7 +546,7 @@ class Moderation(commands.Cog):
             await self._remove_legacy_mute(member)
         except discord.Forbidden:
             return await interaction.response.send_message("❌ I don't have permission to unmute that member.", ephemeral=True)
-        self._clear_mute_actions(interaction.guild.id, member.id)
+        self.db.clear_timed_actions(interaction.guild.id, member.id, "mute")
 
         try:
             await member.send(self.config['unmute_message'].format(reason=reason))

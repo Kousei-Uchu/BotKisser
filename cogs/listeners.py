@@ -25,8 +25,6 @@ class Listeners(commands.Cog):
         # if sticky_cog:
         #     await sticky_cog.on_message(message)
 
-        await self.bot.process_commands(message)
-
     @commands.Cog.listener()
     async def on_presence_update(self, before, after):
         guild = discord.utils.get(self.bot.guilds, id=1071601574616498248)
@@ -68,7 +66,7 @@ class Listeners(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message_delete(self, message):
-        if message.author.bot or message.guild.id != 1071601574616498248:
+        if message.author.bot or message.guild is None or message.guild.id != 1071601574616498248:
             return
 
         logging_cog = self.bot.get_cog('Logging')
@@ -80,7 +78,7 @@ class Listeners(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message_edit(self, before, after):
-        if before.author.bot or before.guild.id != 1071601574616498248:
+        if before.author.bot or before.guild is None or before.guild.id != 1071601574616498248:
             return
 
         logging_cog = self.bot.get_cog('Logging')
@@ -89,7 +87,7 @@ class Listeners(commands.Cog):
 
     @commands.Cog.listener()
     async def on_bulk_message_delete(self, messages):
-        if all(m.author.bot or m.guild.id != 1071601574616498248 for m in messages):
+        if all(m.author.bot or m.guild is None or m.guild.id != 1071601574616498248 for m in messages):
             return
 
         logging_cog = self.bot.get_cog('Logging')

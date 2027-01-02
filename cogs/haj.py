@@ -28,7 +28,7 @@ class Haj(commands.Cog):
                 f"https://api.minecraftservices.com/minecraft/profile/lookup/name/{username}"
             )
 
-            profile_response = requests.get(profile_url)
+            profile_response = requests.get(profile_url, timeout=10)
             profile_response.raise_for_status()
 
             profile = profile_response.json()
@@ -41,7 +41,7 @@ class Haj(commands.Cog):
                 f"https://sessionserver.mojang.com/session/minecraft/profile/{uuid}"
             )
 
-            session_response = requests.get(session_url)
+            session_response = requests.get(session_url, timeout=10)
             session_response.raise_for_status()
 
             session = session_response.json()
@@ -317,7 +317,8 @@ class Haj(commands.Cog):
         response = requests.post(
             url,
             headers=headers,
-            json={"command": command}
+            json={"command": command},
+            timeout=10
         )
 
         return response.status_code in (200, 202)
@@ -404,17 +405,17 @@ class Haj(commands.Cog):
 
 
         command = self.create_command(
-            player,
+            real_name,
             variant,
             uuid,
             texture
         )
 
 
-        success = await asyncio.to_thread(
-            self.send_command,
-            command
-        )
+        try:
+            success = await asyncio.to_thread(self.send_command, command)
+        except requests.RequestException:
+            success = False
 
         variant_names = {
             "regular": {"fancy_name": "Regular Blåhaj", "is_pride": False},

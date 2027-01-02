@@ -1,4 +1,6 @@
 import asyncio
+from pathlib import Path
+import json
 import datetime
 import logging
 from typing import Any
@@ -12,6 +14,7 @@ from utils.db_handlers.moderation_db import ModerationDB
 from utils.sql_handler import SQLHandler
 
 log = logging.getLogger(__name__)
+REVIEWS_PATH = Path("data/rule_reviews.json")
 
 ACTION_TYPES = {"none", "warn", "timeout", "kick", "ban"}
 SEVERITIES = ("mild", "moderate", "high")
@@ -243,6 +246,41 @@ class RulesCog(commands.Cog):
         self.sql = SQLHandler("data/bot.db")
         self.db = ModerationDB(self.sql)
 
+    # ---------------- pending reviews ----------------
+    # kept on disk so the Approve and Reject buttons still work after a restart
+    def _load_reviews(self) -> dict[str, Any]:
+        try:
+            return json.loads(REVIEWS_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _save_review(self, message_id: int, record: dict[str, Any] | None) -> None:
+        reviews = self._load_reviews()
+        if record is None:
+            reviews.pop(str(message_id), None)
+        else:
+            reviews[str(message_id)] = record
+        REVIEWS_PATH.parent.mkdir(exist_ok=True)
+        tmp = REVIEWS_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(reviews), encoding="utf-8")
+        tmp.replace(REVIEWS_PATH)
+
+    async def cog_load(self) -> None:
+        self._restore_task = asyncio.create_task(self._restore_reviews())
+
+    async def _restore_reviews(self) -> None:
+        await self.bot.wait_until_ready()
+        for message_id, r in self._load_reviews().items():
+            try:
+                guild = self.bot.get_guild(r["guild"])
+                target = guild.get_member(r["target"]) or await guild.fetch_member(r["target"])
+                requester = guild.get_member(r["requester"]) or await guild.fetch_member(r["requester"])
+                view = ReviewRequestView(self, target=target, rule=r["rule"], severity=r["severity"],
+                                         action=r["action"], reason=r["reason"], requester=requester)
+                self.bot.add_view(view, message_id=int(message_id))
+            except Exception:
+                log.warning("Could not restore review request %s", message_id, exc_info=True)
+
     # ---------------- config/helpers ----------------
     def _load_config(self) -> dict[str, Any]:
         try:
@@ -424,6 +462,8 @@ class RulesCog(commands.Cog):
             except Exception:
                 pass
             await target.ban(reason=reason_full[:512], delete_message_days=0)
+            # an earlier temporary ban's timer would otherwise lift this one
+            self.db.clear_timed_actions(guild.id, target.id, "ban")
             await self._log_case(guild.id, "Ban", target.id, moderator.id, reason_full)
             return "Member banned."
 
@@ -458,7 +498,11 @@ class RulesCog(commands.Cog):
                     "You don't have permission to apply this action, and no admin review channel is configured.",
                     ephemeral=True,
                 )
-            await channel.send(embed=embed, view=view)
+            message = await channel.send(embed=embed, view=view)
+            self._save_review(message.id, {
+                "guild": interaction.guild.id, "target": target.id, "requester": moderator.id,
+                "rule": rule, "severity": severity, "action": action, "reason": reason,
+            })
             return await interaction.response.send_message(
                 f"You don't have permission to apply **{planned}**. I sent this request for admin review.",
                 ephemeral=True,
@@ -723,7 +767,7 @@ class ConfirmEnforcementView(discord.ui.View):
 
 class ReviewRequestView(discord.ui.View):
     def __init__(self, cog: RulesCog, *, target: discord.Member, rule: dict[str, Any], severity: str | None, action: dict[str, Any], reason: str, requester: discord.Member):
-        super().__init__(timeout=86400)
+        super().__init__(timeout=None)
         self.cog = cog
         self.target = target
         self.rule = rule
@@ -757,7 +801,7 @@ class ReviewRequestView(discord.ui.View):
             return False
         return True
 
-    @discord.ui.button(label="Approve & apply", style=discord.ButtonStyle.success)
+    @discord.ui.button(label="Approve & apply", style=discord.ButtonStyle.success, custom_id="rulereview:approve")
     async def approve(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not await self._can_review(interaction):
             return
@@ -776,6 +820,7 @@ class ReviewRequestView(discord.ui.View):
             self.status = "pending"
             return await interaction.followup.send(f"Failed to apply: {e}", ephemeral=True)
         self.status = "approved"
+        self.cog._save_review(interaction.message.id, None)
         for item in self.children:
             item.disabled = True
         embed = self.review_embed(interaction.guild)
@@ -787,13 +832,14 @@ class ReviewRequestView(discord.ui.View):
         except Exception:
             pass
 
-    @discord.ui.button(label="Reject", style=discord.ButtonStyle.danger)
+    @discord.ui.button(label="Reject", style=discord.ButtonStyle.danger, custom_id="rulereview:reject")
     async def reject(self, interaction: discord.Interaction, button: discord.ui.Button):
         if not await self._can_review(interaction):
             return
         if self.status != "pending":
             return await interaction.response.send_message(f"This request is already {self.status}.", ephemeral=True)
         self.status = "rejected"
+        self.cog._save_review(interaction.message.id, None)
         for item in self.children:
             item.disabled = True
         embed = self.review_embed(interaction.guild)

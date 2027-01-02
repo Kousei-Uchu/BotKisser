@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { liveUser } from "@/lib/discord-member"
 
 const COOKIE = "den_wiki_session"
 const DENMATE_ROLE_ID = process.env.DEN_MEMBER_ROLE_ID || process.env.WIKI_MEMBER_ROLE_ID || "1388159784221413472"
@@ -47,7 +48,8 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next()
   }
 
-  const user = await verify(request.cookies.get(COOKIE)?.value)
+  const session = await verify(request.cookies.get(COOKIE)?.value)
+  const user = session && (await liveUser(session))
   if (hasDenmateAccess(user)) {
     // Never show server-only debrief pages.
     if (pathname.startsWith('/debrief/') && /\/index(\.html)?$/i.test(pathname) && !pathname.includes('/u/')) {

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { getViewer } from "@/lib/wiki-identity"
 import { canEdit, canPublish, canSee, isStaff } from "@/lib/wiki-permissions"
 import { findPage, pageHref } from "@/lib/wiki-pages"
+import { fetchMember, resolveLevel } from "@/lib/discord-member"
 import * as store from "@/lib/wiki-store"
 
 const text = (f: FormData, k: string, max: number) => String(f.get(k) || "").trim().slice(0, max)
@@ -14,14 +15,16 @@ async function writer() {
   const viewer = await getViewer()
   if (!viewer.author || viewer.level === "public") throw new Error("Sign in as a member of The Den first.")
   if (viewer.timedOutUntil) throw new Error("You're timed out in the server, so you can't post or edit until that ends.")
-  const block = (await store.getBlocks())[viewer.author.id]
+  // admins can't be blocked, so there is always someone able to undo a block
+  const block = viewer.level === "admin" ? undefined : (await store.getBlocks())[viewer.author.id]
   if (block) throw new Error(`Your wiki editing is blocked${block.until ? ` until ${new Date(block.until).toUTCString()}` : ""}: ${block.reason}`)
   return { ...viewer, author: viewer.author }
 }
 
-async function notify(line: string) {
+/** Says nothing about restricted pages, since the webhook's channel may be visible to members. */
+async function notify(page: { access: string }, line: string) {
   const url = process.env.WIKI_WEBHOOK_URL
-  if (url) await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: line.slice(0, 1900), allowed_mentions: { parse: [] } }) }).catch(() => null)
+  if (url && canSee(page.access, "member")) await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: line.slice(0, 1900), allowed_mentions: { parse: [] } }) }).catch(() => null)
 }
 
 export type EditResult = { error?: string; conflict?: { content: string; id: string | null }; done?: "published" | "merged" | "proposed"; proposalId?: string }
@@ -37,13 +40,13 @@ export async function saveEdit(input: { slug: string; content: string; message: 
     const site = process.env.SITE_URL || "https://theden.rens.place"
     if (!canPublish(page, level)) {
       const p = await store.createProposal({ slug: input.slug, content, message, author, baseId: input.baseId, baseContent: String(input.baseContent) })
-      await notify(`📝 **${author.globalName || author.username}** suggested a change to **${page.title}**: ${message}\n${site}/wiki/review/${p.id}`)
+      await notify(page, `📝 **${author.globalName || author.username}** suggested a change to **${page.title}**: ${message}\n${site}/wiki/review/${p.id}`)
       return { done: "proposed", proposalId: p.id }
     }
     const saved = await store.publish({ slug: input.slug, builtin: page.body, content, message, author, baseId: input.baseId, baseContent: String(input.baseContent) })
     if (!saved.ok) return { conflict: { content: saved.current, id: saved.currentId } }
     revalidatePath(pageHref(input.slug))
-    await notify(`✏️ **${author.globalName || author.username}** edited **${page.title}**: ${message}\n${site}${pageHref(input.slug, "history")}`)
+    await notify(page, `✏️ **${author.globalName || author.username}** edited **${page.title}**: ${message}\n${site}${pageHref(input.slug, "history")}`)
     return { done: saved.merged ? "merged" : "published" }
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Couldn't save. Your text is still here, so try again." }
@@ -145,6 +148,11 @@ export async function block(form: FormData) {
     if (!/^\d{15,22}$/.test(id)) throw new Error("Enter a Discord user ID.")
     if (form.get("unblock")) return void (await store.setBlock(id, null))
     if (id === author.id) throw new Error("You can't block yourself.")
+    const member = await fetchMember(id)
+    if (member === undefined && level !== "admin") throw new Error("Discord couldn't be reached to check who that is. Try again shortly.")
+    const target = member ? resolveLevel(id, member.roles || []) : "Public"
+    if (target === "Admin" || target === "Aspen Only") throw new Error("Admins can't be blocked.")
+    if (target === "Mod" && level !== "admin") throw new Error("Only admins can block staff.")
     const days = Number(text(form, "days", 4))
     await store.setBlock(id, { name: text(form, "name", 60) || id, reason: text(form, "reason", 200) || "No reason given", by: author, until: days > 0 ? new Date(Date.now() + days * 86_400_000).toISOString() : null })
   })
@@ -152,11 +160,23 @@ export async function block(form: FormData) {
 
 export async function createPage(form: FormData) {
   await run("/wiki/new", async () => {
-    await writer()
+    const { author, level } = await writer()
     const title = text(form, "title", 80)
     const name = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
     if (!name) throw new Error("Give the page a title with some letters or numbers.")
+    if (!isStaff(level) && (await store.countWithin(`new-page:${author.id}`, 3600)) > 5) throw new Error("You can create up to 5 pages an hour. Try again later.")
     await store.addCustomPage({ slug: ["community", name], title, group: "Community", summary: text(form, "summary", 160), access: "member" })
     return pageHref(`community/${name}`, "edit")
+  })
+}
+
+export async function managePage(form: FormData) {
+  const slug = text(form, "slug", 200), what = text(form, "what", 10)
+  await run(what === "rename" ? pageHref(slug, "history") : "/wiki/new", async () => {
+    const { level } = await writer()
+    if (!isStaff(level)) throw new Error("Only staff can rename, delete or restore pages.")
+    const title = text(form, "title", 80)
+    if (what === "rename" && !title) throw new Error("Enter a title.")
+    await store.updateCustomPage(slug, what === "rename" ? { title } : { deleted: what === "delete" })
   })
 }

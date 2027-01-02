@@ -3,6 +3,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 import aiohttp
+from utils import interview
 from utils.arcade.store import cmd as store_cmd
 from utils.config_manager import ConfigManager
 
@@ -263,7 +264,8 @@ class ApplicationsCog(commands.Cog):
                 overwrites[guild.me] = discord.PermissionOverwrite(**allow, manage_channels=True)
             try:
                 channel = await guild.create_text_channel(
-                    f"interview-{(member.name if member else uid).lower()}", category=category,
+                    interview.channel_name(member.name if member else uid), category=category,
+                    topic=interview.topic(uid),
                     overwrites=overwrites, reason=f"Interview for {uid}")
             except discord.HTTPException as e:
                 return await interaction.followup.send(f"I couldn't create the channel: {e.text}", ephemeral=True)

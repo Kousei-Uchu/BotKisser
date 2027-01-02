@@ -8,7 +8,8 @@ import { blame } from "@/lib/wiki-diff"
 export default async function Blame({ params }: { params: Promise<{ slug: string[] }> }) {
   const v = await openPage((await params).slug)
   if (!v.visible || !v.member) return <Gate title={v.page.title} need={v.visible ? "member" : v.page.access} next={pageHref(v.slug, "blame")} />
-  const history = (await getHistory(v.slug)).filter((r) => !r.hidden).reverse()
+  // hidden versions still take part, so their lines aren't credited to whoever edited next
+  const history = (await getHistory(v.slug)).reverse()
   const lines = blame<Revision | null>([{ content: v.page.body, meta: null }, ...history.map((r) => ({ content: r.content, meta: r }))])
   return (
     <>
@@ -20,7 +21,7 @@ export default async function Blame({ params }: { params: Promise<{ slug: string
             {lines.map((l, i) => (
               <tr key={i} className={lines[i - 1]?.meta?.id !== l.meta?.id ? "border-t border-border" : ""}>
                 <td className="w-40 max-w-40 truncate px-2 py-0.5 align-top text-muted-foreground">
-                  {lines[i - 1] && lines[i - 1].meta?.id === l.meta?.id ? null : l.meta
+                  {lines[i - 1] && lines[i - 1].meta?.id === l.meta?.id ? null : l.meta?.hidden && v.level !== "admin" ? "Hidden version" : l.meta
                     ? <Link className="hover:text-primary" title={`${l.meta.message} (${l.meta.at.slice(0, 10)})`} href={`${pageHref(v.slug, "history")}?rev=${l.meta.id}`}>{l.meta.author.globalName || l.meta.author.username}</Link>
                     : "Original"}
                 </td>

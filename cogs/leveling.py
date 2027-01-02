@@ -13,6 +13,7 @@ class Leveling(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.db = LevelingDB()
+        self._last_xp: dict[tuple[int, int], float] = {}
         self.config = ConfigManager('config.json').load_config().get('leveling', {})
 
     # -------------------------
@@ -35,6 +36,12 @@ class Leveling(commands.Cog):
         xp_cfg = self.config.get("xp_gain", {})
         if not xp_cfg.get("enabled", True):
             return
+
+        # one award a minute, so spamming doesn't earn levels
+        key = (message.guild.id, message.author.id)
+        if time.monotonic() - self._last_xp.get(key, float("-inf")) < xp_cfg.get("cooldown_seconds", 60):
+            return
+        self._last_xp[key] = time.monotonic()
 
         xp = random.randint(xp_cfg.get("min_xp", 10), xp_cfg.get("max_xp", 20))
         level_up, new_level = await self.update_user_level(message.author.id, message.guild.id, xp)

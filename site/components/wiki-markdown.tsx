@@ -5,6 +5,8 @@ function safeUrl(url: string) {
   const u = url.trim()
   return /^(https?:\/\/|mailto:|#|\/(?![\/\\]))/i.test(u) ? u : null
 }
+// pictures load by themselves, so another host would see every reader's IP address
+const imageAllowed = (url: string) => /^(\/(?![\/\\])|https:\/\/(cdn|media)\.discordapp\.(com|net)\/)/i.test(url.trim())
 const isWord = (c: string | undefined) => !!c && /[A-Za-z0-9]/.test(c)
 
 function inlineNodes(text: string): React.ReactNode[] {
@@ -18,7 +20,7 @@ function inlineNodes(text: string): React.ReactNode[] {
       const endAlt = text.indexOf("](", i + 2)
       if (endAlt !== -1) {
         const endSrc = text.indexOf(")", endAlt + 2)
-        if (endSrc !== -1 && safeUrl(text.slice(endAlt + 2, endSrc))) {
+        if (endSrc !== -1 && imageAllowed(text.slice(endAlt + 2, endSrc))) {
           const alt = text.slice(i + 2, endAlt)
           const src = text.slice(endAlt + 2, endSrc)
           out.push(<img key={key++} src={src} alt={alt} className="my-4 max-w-full rounded-lg border border-border" />)

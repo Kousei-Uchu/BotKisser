@@ -1,5 +1,8 @@
 import crypto from "crypto"
 import { cookies } from "next/headers"
+import { liveUser, resolveLevel } from "@/lib/discord-member"
+
+export { resolveLevel }
 
 export type WikiUser = {
   id: string
@@ -57,22 +60,12 @@ export function verifySession(token: string | undefined | null): WikiUser | null
 
 export async function getWikiUser(): Promise<WikiUser | null> {
   const store = await cookies()
-  return verifySession(store.get(COOKIE)?.value)
+  const session = verifySession(store.get(COOKIE)?.value)
+  return session && liveUser(session)
 }
 
 export function sessionCookieName() {
   return COOKIE
-}
-
-const ids = (raw: string | undefined) => new Set((raw || "").split(/[,\s]+/).filter(Boolean))
-
-export function resolveLevel(userId: string, roleIds: string[]): WikiUser["permissionLevel"] {
-  const has = (set: Set<string>) => roleIds.some((r) => set.has(r))
-  if (ids(process.env.WIKI_ASPEN_IDS).has(userId)) return "Aspen Only"
-  if (ids(process.env.WIKI_ADMIN_IDS).has(userId) || has(ids(process.env.WIKI_ADMIN_ROLE_IDS))) return "Admin"
-  if (has(ids(process.env.WIKI_MOD_ROLE_IDS))) return "Mod"
-  if (has(ids(process.env.WIKI_HELPER_ROLE_IDS))) return "Helper"
-  return "Public"
 }
 
 export function getDiscordAuthUrl(origin: string, state: string) {
