@@ -1,4 +1,4 @@
-// The debrief gate, countdown and reading progress, ported from utils/arcade/web.py.
+// The debrief gate, countdown and reading progress, with release times in Sydney wall-clock time.
 import crypto from "crypto"
 import { parse } from "./json"
 import { cmd, load } from "./redis"
@@ -41,7 +41,7 @@ export async function gate(body: any) {
   const s = parse(raw), uid = String(s.uid), mode = String(s.mode || "")
   const tester = !!rec.debug_ids?.includes(uid)
   const view = mode.match(/^view:(\d+)$/)?.[1] // /debrief member:
-  if (view && !tester) return fail(403, "Viewing another member's debrief is for testers: add your ID to debrief.debug_user_ids, then run deploy --release")
+  if (view && !tester) return fail(403, "Viewing another member's debrief is for testers: add your ID to debrief.debug_user_ids, then run python -m utils.arcade.publish --release")
   const debug = (mode === "debug" || !!view) && tester
   const skips = debug && (body.go === "debrief" || !!view) // viewing a member skips the Hearthwild gate
   const teaser = { teaser: true, url: "/debrief/teaser", release, now }

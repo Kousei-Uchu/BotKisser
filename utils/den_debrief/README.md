@@ -30,7 +30,7 @@ python utils/den_debrief/den_debrief.py --db data/den_debrief/den_debrief.db --o
 
 ## Publish/deploy
 
-`utils/arcade/deploy.py` stages debrief output from `DEBRIEF_DIR`, or falls
+`utils/arcade/publish.py` stages debrief output from `DEBRIEF_DIR`, or falls
 back to `data/den_debrief/site` when present. The bot's scheduled/requested
 render exports `pages.json`, stages to the arcade store, and can run a full
 Vercel deploy.

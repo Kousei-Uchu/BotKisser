@@ -72,12 +72,11 @@ The-Den-Bot source, zipped 20261214-174544
   utils/arcade/__init__.py
   utils/arcade/brain.py
   utils/arcade/card.py
-  utils/arcade/deploy.py
+  utils/arcade/publish.py
   utils/arcade/party.py
   utils/arcade/reset.py
   utils/arcade/store.py
   utils/arcade/sync.py
-  utils/arcade/web.py
   utils/arcade/winter.py
   utils/arcade/wordgame.py
   utils/config_manager.py

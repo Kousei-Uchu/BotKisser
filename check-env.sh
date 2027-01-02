@@ -77,7 +77,7 @@ echo ""
 echo "-- Data / arcade / site --"
 check_local UPSTASH_REDIS_REST_URL required
 check_local UPSTASH_REDIS_REST_TOKEN required
-check_local ARCADE_SERVER_ID optional "used by arcade/web"
+check_local ARCADE_SERVER_ID optional "used by arcade"
 
 echo ""
 echo "-- Web applications / linked roles --"

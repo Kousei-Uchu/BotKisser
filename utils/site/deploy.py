@@ -95,48 +95,56 @@ def _stage_arcade(stage: Path) -> None:
     if music_src.exists():
         (pub / "music").mkdir(parents=True, exist_ok=True)
         (pub / "music" / "player.html").write_text(music_src.read_text(encoding="utf-8"), encoding="utf-8")
+    env_path = ROOT / ".env"
+    if env_path.exists():
+        for line in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
     # Winter (redacted) - requires winter/source.html; skip if missing
     winter_src = ROOT / "winter/source.html"
     if winter_src.exists():
         from utils.arcade import winter
-        page, _secret = winter.build(winter_src.read_text(encoding="utf-8"))
+        page, secret = winter.build(winter_src.read_text(encoding="utf-8"))
         (pub / "winter").mkdir(parents=True, exist_ok=True)
         (pub / "winter" / "hearthwild.html").write_text(page, encoding="utf-8")
+        if all(p["answer"] for p in secret["puzzles"]):
+            from utils.arcade.store import save as store_save
+            store_save("winter", secret)
+        else:
+            print("Warning: winter/source.html has blank answers, so the stored answers were left alone.")
         print("Arcade winter staged.")
     else:
         print("Arcade winter skipped (winter/source.html not found)." )
     # Debrief static (teaser/personal pages) - copy if already staged locally
     debrief_base = ""
     try:
-        # load .env for store access if needed
-        env_path = ROOT / ".env"
-        if env_path.exists():
-            for line in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                k, v = line.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
         from utils.arcade.store import load as _store_load
         rec = _store_load("debrief") or {}
         debrief_base = str(rec.get("base") or "")
     except Exception as e:
         print(f"Debrief base lookup skipped: {e}")
-    for cand in (ROOT / "data/den_debrief/site", ROOT / "utils/den_debrief/den-debrief"):
-        if (cand / "index.html").exists():
-            debrief_root = pub / "debrief"
-            shutil.rmtree(debrief_root, ignore_errors=True)
-            debrief_root.mkdir(parents=True, exist_ok=True)
-            # Teaser lives at /debrief/teaser.html (no base)
-            if (cand / "teaser.html").exists():
-                shutil.copy2(cand / "teaser.html", debrief_root / "teaser.html")
-            # Personal/server debrief lives under /debrief/<base>/...
-            dest = debrief_root / debrief_base if debrief_base else debrief_root
-            if dest.exists():
-                shutil.rmtree(dest)
-            shutil.copytree(cand, dest, ignore=shutil.ignore_patterns("._*"))
-            print(f"Arcade debrief static staged (base={'set' if debrief_base else 'missing'}).")
-            break
+    from utils.arcade.publish import rendered
+    os.chdir(ROOT)
+    cand = rendered()
+    if cand:
+        debrief_root = pub / "debrief"
+        shutil.rmtree(debrief_root, ignore_errors=True)
+        debrief_root.mkdir(parents=True, exist_ok=True)
+        # Teaser lives at /debrief/teaser (no base)
+        if (cand / "teaser.html").exists():
+            shutil.copy2(cand / "teaser.html", debrief_root / "teaser.html")
+        # Personal/server debrief lives under /debrief/<base>/... Only the pages and their assets are
+        # public: the render folder also holds links.txt and pages.json, which say whose page is whose.
+        dest = debrief_root / debrief_base if debrief_base else debrief_root
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(cand / "index.html", dest / "index.html")
+        for name in ("u", "assets"):
+            if (cand / name).exists():
+                shutil.copytree(cand / name, dest / name, ignore=shutil.ignore_patterns("._*", "links.txt", "pages.json"))
+        print(f"Arcade debrief static staged (base={'set' if debrief_base else 'missing'}).")
     # Ensure no-debrief page exists (never show server-only debrief)
     no_debrief_src = SITE / "public" / "debrief" / "no-debrief.html"
     if no_debrief_src.exists():
@@ -170,7 +178,8 @@ def main() -> None:
         try:
             _stage_arcade(STAGE)
         except Exception as e:
-            print(f"Warning: arcade staging failed ({e}); continuing with site-only deploy")
+            # deploying anyway would take the games and debrief off the live site
+            raise SystemExit(f"Arcade staging failed ({e}); nothing was deployed. Use --no-arcade to deploy without it.")
 
     env = os.environ.copy()
     # Preserve Vercel project link from site/ if present.

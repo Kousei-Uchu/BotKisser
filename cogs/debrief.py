@@ -23,7 +23,7 @@ import discord
 from discord import app_commands as ac
 from discord.ext import commands
 
-from utils.arcade import winter
+from utils.arcade import publish, winter
 from utils.arcade.store import Expiring, cmd, load
 
 log = logging.getLogger(__name__)
@@ -104,12 +104,7 @@ def personal_link(user_id: str) -> tuple[str | None, str]:
     token = pages.get(user_id)
     if not token:
         return None, "You don't have a personal page in the last render. /debrief still shows the server story."
-    try:
-        host = Path("data/arcade_host.txt").read_text(encoding="utf-8").strip()
-    except OSError:
-        host = ""
-    if not host:
-        return None, "I don't know the site address right now. Please tell an admin."
+    host = publish.host()
     base = f"/debrief/{rec['base']}" if rec.get("base") else "/debrief"
     return f"https://{host}{base}/u/{token}?guided&track=1", ""
 

@@ -6,7 +6,7 @@
                                                     ...and rsyncs the output to the Pi over SSH
 
 The Pi never sees den_debrief.db or links.txt: only index.html, u/, assets/ and pages.json are sent.
-Then, on the Pi, with DEBRIEF_DIR pointing at that folder:  venv/bin/python -m utils.arcade.deploy
+Then, on the Pi, with DEBRIEF_DIR pointing at that folder:  venv/bin/python -m utils.arcade.publish && venv/bin/python -m utils.site.deploy
 """
 import argparse, json, sqlite3, subprocess, sys
 from pathlib import Path

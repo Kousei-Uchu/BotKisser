@@ -122,7 +122,7 @@ def export_pages(out_dir: Path, db_path: Path) -> int:
 
 def stage_to_store(out_dir: Path) -> dict:
     """Stage rendered output into the arcade site and update the debrief store record."""
-    from utils.arcade.deploy import stage_debrief
+    from utils.arcade.publish import stage_debrief
     from utils.arcade.store import load
 
     try:
@@ -133,12 +133,12 @@ def stage_to_store(out_dir: Path) -> dict:
 
 
 def publish_vercel() -> str:
-    """Run the full arcade deploy (stages + vercel publish). Returns stdout tail."""
+    """Deploy the website, which carries the debrief pages. Returns stdout tail."""
     # Use the same module entrypoint as manual deploys.
     env = os.environ.copy()
     env.setdefault("DEBRIEF_DIR", str(default_out_dir()))
     r = sp.run(
-        [sys.executable, "-m", "utils.arcade.deploy"],
+        [sys.executable, "-m", "utils.site.deploy"],
         cwd=str(BOT_ROOT),
         env=env,
         capture_output=True,

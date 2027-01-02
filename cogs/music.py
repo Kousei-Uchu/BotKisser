@@ -19,7 +19,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from utils.arcade import music
+from utils.arcade import music, publish
 from utils.arcade.music import parse_spotify_url
 from utils.arcade.store import cmd, listen
 from utils.music import levels, stream
@@ -619,13 +619,7 @@ class MusicCog(commands.Cog):
         await self._answer(interaction)
         token = secrets.token_urlsafe(24)
         await asyncio.to_thread(cmd, "SET", f"music:token:{token}", str(interaction.user.id), "EX", 60 * 60 * 24 * 7)
-        try:
-            with open("data/arcade_host.txt") as f:
-                host = f.read().strip()
-        except OSError:
-            host = os.environ.get("ARCADE_HOST", "")
-        if host:
-            await self._say(interaction, f"Use it outside Discord for 7 days (keep this link to yourself):\nhttps://{host}/music#token={token}")
+        await self._say(interaction, f"Use it outside Discord for 7 days (keep this link to yourself):\nhttps://{publish.host()}/music#token={token}")
 
 
 async def setup(bot: commands.Bot):

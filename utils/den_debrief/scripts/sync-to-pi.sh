@@ -6,7 +6,7 @@
 #   PI_TARGET=... PI_BOT_DIR=~/code/The-Den-Bot scripts/sync-to-pi.sh --deploy
 #
 # Flags: --crawl   fetch new Discord messages first (default is render-only)
-#        --deploy  after syncing, ssh to the Pi and run utils.arcade.deploy
+#        --deploy  after syncing, ssh to the Pi and publish the debrief and deploy the site
 # Put PI_TARGET (and PI_BOT_DIR) in .env next to this project to avoid typing them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -24,6 +24,6 @@ echo "=== EXPORT + RSYNC ==="
 if [ "$DEPLOY" = 1 ]; then
   HOST="${PI_TARGET%%:*}"
   echo "=== DEPLOY ON PI ==="
-  ssh "$HOST" "cd ${PI_BOT_DIR:?set PI_BOT_DIR} && source venv/bin/activate && set -a && . ./.env && set +a && python -m utils.arcade.deploy"
+  ssh "$HOST" "cd ${PI_BOT_DIR:?set PI_BOT_DIR} && source venv/bin/activate && set -a && . ./.env && set +a && python -m utils.arcade.publish && python -m utils.site.deploy"
 fi
 echo "=== DONE ==="
