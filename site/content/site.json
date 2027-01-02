@@ -14,7 +14,7 @@
   "hero": {
     "eyebrow": "The Den community",
     "title": "Welcome to The Den",
-    "subtitle": "A welcoming space for furs to chat, chill, and make friends. SFW, friendly, and actually active.",
+    "subtitle": "A bunch of furry friends hanging out. Drop in when you feel like it, wander off when you don't. SFW and always chill.",
     "primaryCta": {
       "label": "Join The Den",
       "href": "#join"
@@ -44,12 +44,12 @@
   },
   "about": {
     "eyebrow": "About",
-    "title": "Built for good hangs",
-    "subtitle": "A welcoming space for furries to express themselves, share what they love, and meet new friends.",
+    "title": "Just friends hanging out",
+    "subtitle": "Think less \"big official community\", more friend group with a Discord server.",
     "cards": [
       {
         "title": "Community",
-        "description": "A friendly, active community founded in 2024. Daily questions, weekly events, and special activities so there's always something to look forward to."
+        "description": "We've been hanging out since 2024. There's usually something going on, and you can join in or just lurk. No attendance taken."
       },
       {
         "title": "Creativity",
@@ -64,7 +64,7 @@
   "features": {
     "eyebrow": "Features",
     "title": "Server things",
-    "subtitle": "What you can do in The Den.",
+    "subtitle": "Stuff we get up to. Join whatever sounds fun.",
     "cards": [
       {
         "title": "Gaming Nights",
@@ -170,8 +170,8 @@
   },
   "join": {
     "eyebrow": "Join",
-    "title": "Ready to join The Den?",
-    "subtitle": "Join our Discord and become part of a welcoming furry community where you can be yourself.",
+    "title": "Come hang out",
+    "subtitle": "Say hi, stick around for a bit, and come and go as you like. Being yourself is the whole idea.",
     "buttonLabel": "Join Our Discord",
     "secondaryLabel": "Check Member Times",
     "secondaryHref": "/time",
@@ -199,7 +199,7 @@
   "faq": {
     "eyebrow": "FAQ",
     "title": "Frequently asked questions",
-    "subtitle": "A few quick answers before you join.",
+    "subtitle": "The stuff people usually ask.",
     "items": [
       {
         "question": "Do I need to be a furry to join?",
@@ -211,7 +211,7 @@
       },
       {
         "question": "Is it super busy?",
-        "answer": "It's not super busy. While there is almost always something happening, we're fairly small so it's not overwhelming like the big servers."
+        "answer": "Nope. It's a small group, so it never gets overwhelming. Pop in, chat, disappear for a while, come back. Nobody's keeping score."
       }
     ]
   }
