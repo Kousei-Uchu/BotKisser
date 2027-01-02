@@ -253,7 +253,7 @@ export function DenForms({ formId }: { formId: string }) {
             }
             return next
           })
-          if (!status?.application) setMsg("Loaded your previous intro answers - you can review and update them.")
+          if (!status?.application) setMsg("Loaded your previous intro answers. You can review and update them.")
         }
       } catch {}
       setPrefilled(true)

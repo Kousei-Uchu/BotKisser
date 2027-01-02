@@ -419,7 +419,7 @@ class Fun(commands.Cog):
                     img.save(rev_buf2, format="PNG")
                     rev_buf2.seek(0)
                     file = discord.File(rev_buf2, filename="pokemon.png")
-                    msg = f"✅ Correct! It's **{target_name}**!" if self.correct else f"❌ Nope - it's **{target_name}**!"
+                    msg = f"✅ Correct! It's **{target_name}**!" if self.correct else f"❌ Nope, it's **{target_name}**."
                     await btn_interaction.response.edit_message(content=msg, attachments=[file], view=view)
 
             sil_buf2 = io.BytesIO()
@@ -565,7 +565,7 @@ class Fun(commands.Cog):
                     description=(
                         "**Getting a Blåhaj**\n"
                         "In the discord, use the `/haj` command to get a Blåhaj of your choice. You can choose from a variety of colors and pride flags!\n"
-                        "`/haj <player> <variant>` - Enter the player's username and the desired Blåhaj variant.\n"
+                        "`/haj <player> <variant>` to give a player a Blåhaj variant.\n"
                     ),
                 ),
             ],
