@@ -23,14 +23,14 @@ export default async function Proposal({ params, searchParams }: { params: Promi
       {p.note ? <Notice>{p.note}</Notice> : null}
       <Diff from={p.baseContent} to={p.content} />
       {p.status === "open" && (isStaff(level) || user?.id === p.author.id) ? (
-        <form action={decide} className="my-4 flex flex-wrap gap-2">
+        <form className="my-4 flex flex-wrap gap-2">
           <input type="hidden" name="id" value={id} />
           {isStaff(level) ? <>
             <input name="note" maxLength={500} aria-label="Note" placeholder="Note to the author (optional)" className={field} />
-            <button name="verdict" value="approve" className={button}>Approve and publish</button>
-            <button name="verdict" value="reject" className={button}>Reject</button>
+            <button formAction={decide.bind(null, "approve")} className={button}>Approve and publish</button>
+            <button formAction={decide.bind(null, "reject")} className={button}>Reject</button>
           </> : null}
-          {user?.id === p.author.id ? <button name="verdict" value="withdraw" className={button}>Withdraw</button> : null}
+          {user?.id === p.author.id ? <button formAction={decide.bind(null, "withdraw")} className={button}>Withdraw</button> : null}
         </form>
       ) : null}
       <h2 className="mt-6 mb-3 font-semibold">Discussion</h2>

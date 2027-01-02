@@ -46,7 +46,7 @@ export default function TermsPage() {
 
           <section>
             <h2 className="text-xl font-semibold text-foreground mb-3">5. Moderation and enforcement</h2>
-            <p>The Den staff/admins may restrict, remove, or limit access to Botkisser features, wiki pages, or community services at their discretion for safety, moderation, or operational reasons. Botkisser may also apply automated or staff-triggered moderation actions where configured.</p>
+            <p>Aspen, who runs Botkisser, and The Den staff may restrict, remove, or limit access to Botkisser features, wiki pages, or community services at their discretion for safety, moderation, or operational reasons. Botkisser may also apply automated or staff-triggered moderation actions where configured.</p>
           </section>
 
           <section>
@@ -76,7 +76,7 @@ export default function TermsPage() {
 
           <section>
             <h2 className="text-xl font-semibold text-foreground mb-3">11. Contact</h2>
-            <p>For questions about these Terms, contact The Den admins/staff through the Discord server.</p>
+            <p>For questions about these Terms, message Aspen through the Discord server.</p>
           </section>
         </div>
 

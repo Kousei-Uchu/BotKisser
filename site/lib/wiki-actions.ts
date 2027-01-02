@@ -60,7 +60,8 @@ async function run(back: string, work: () => Promise<string | void>) {
   redirect(to)
 }
 
-export async function decide(form: FormData) {
+// the verdict is bound to each button: a submit button's own name and value don't reliably reach a server action
+export async function decide(verdict: "approve" | "reject" | "withdraw", form: FormData) {
   const id = text(form, "id", 60)
   await run(`/wiki/review/${id}`, async () => {
     const { author, level } = await writer()
@@ -68,7 +69,8 @@ export async function decide(form: FormData) {
     const page = proposal && (await findPage(proposal.slug))
     if (!proposal || !page || !canSee(page.access, level)) throw new Error("That suggestion isn't available.")
     if (proposal.status !== "open") throw new Error(`Already ${proposal.status}.`)
-    const verdict = text(form, "verdict", 10), note = text(form, "note", 500)
+    if (!["approve", "reject", "withdraw"].includes(verdict)) throw new Error("Choose approve, reject or withdraw.")
+    const note = text(form, "note", 500)
     if (verdict === "withdraw") {
       if (author.id !== proposal.author.id) throw new Error("Only its author can withdraw it.")
       return void (await store.saveProposal({ ...proposal, status: "withdrawn" }))

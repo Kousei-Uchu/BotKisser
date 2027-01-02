@@ -13,12 +13,12 @@ export default function PrivacyPage() {
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <p className="text-xs font-semibold tracking-[1.4px] text-primary uppercase">Legal</p>
         <h1 className="mt-3 text-4xl font-bold tracking-[-1px]">Privacy Policy</h1>
-        <p className="mt-3 text-muted-foreground">Last updated: 29 December 2026</p>
+        <p className="mt-3 text-muted-foreground">Last updated: 2 January 2027</p>
 
         <div className="mt-10 space-y-8 text-muted-foreground leading-relaxed">
           <section>
             <h2 className="text-xl font-semibold text-foreground mb-3">1. Who we are</h2>
-            <p><strong className="text-foreground">Botkisser</strong> is a Discord bot and related web services operated for <strong className="text-foreground">The Den</strong> Discord community. This policy explains what data Botkisser collects, how it is used, and your choices.</p>
+            <p><strong className="text-foreground">Botkisser</strong> is a Discord bot and related web services built and run by Aspen for <strong className="text-foreground">The Den</strong> Discord community. This policy explains what data Botkisser collects, how it is used, and your choices.</p>
             <p className="mt-3">Related services include the Botkisser Discord bot, The Den website (<code className="px-1.5 py-0.5 rounded bg-muted text-foreground text-sm">theden.rens.place</code>), the Den wiki, Den Arcade/activities, and Den Debrief pages.</p>
           </section>
 
@@ -27,7 +27,7 @@ export default function PrivacyPage() {
             <p>Botkisser only collects data needed to operate its features. Depending on how you use the service, this may include:</p>
             <ul className="list-disc pl-6 mt-3 space-y-2">
               <li><strong className="text-foreground">Discord account and server identifiers:</strong> user IDs, usernames/display names, avatars, server/guild IDs, channel IDs, role IDs, and message IDs.</li>
-              <li><strong className="text-foreground">Server activity and feature data:</strong> message/activity counts, leveling/XP progress, command usage needed for features, and game/arcade participation data.</li>
+              <li><strong className="text-foreground">Server activity and feature data:</strong> the full text of messages (including edits and deletions where Discord provides them), message/activity counts, online status and games Discord shows you playing, leveling/XP progress, command usage needed for features, and game/arcade participation data.</li>
               <li><strong className="text-foreground">Moderation data:</strong> warnings, notes, moderation case history, timeouts/mutes/bans, reasons, and related staff-action records.</li>
               <li><strong className="text-foreground">Support/ticket data:</strong> ticket metadata and messages/content needed to handle support tickets.</li>
               <li><strong className="text-foreground">Debrief data:</strong> data used to generate your personal Den Debrief page/poster.</li>
@@ -55,6 +55,7 @@ export default function PrivacyPage() {
               <li>Self-hosted bot storage (such as SQLite/files on the bot host).</li>
               <li>Redis/Upstash for shared app state (such as arcade/wiki/site data).</li>
               <li>Vercel for hosting the website and web services.</li>
+              <li>Google Gemini, which some Arcade games use to judge the answers you type and to write questions. Please don’t put personal details in game answers.</li>
               <li>Discord, when you interact through Discord (subject to Discord’s own policies).</li>
             </ul>
           </section>
@@ -62,18 +63,18 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-xl font-semibold text-foreground mb-3">5. Sharing</h2>
             <p>We do <strong className="text-foreground">not</strong> sell your personal data.</p>
-            <p className="mt-3">Data may be shared only as needed to operate the service (for example, with infrastructure providers like Discord, Vercel, or Upstash), when required by law, or to protect the safety and integrity of the service/community.</p>
+            <p className="mt-3">Data may be shared only as needed to operate the service (for example, with service providers like Discord, Vercel, Upstash, or Google (Gemini)), when required by law, or to protect the safety and integrity of the service/community.</p>
           </section>
 
           <section>
             <h2 className="text-xl font-semibold text-foreground mb-3">6. Retention</h2>
-            <p>We keep data for as long as needed for the feature it supports, safety/moderation needs, and legitimate operational purposes. Some data may be kept longer where needed for moderation history, auditability, or backups. Old analytics data may be archived or condensed.</p>
+            <p>We keep data for as long as needed for the feature it supports, safety/moderation needs, and legitimate operational purposes. The event database that holds message text has no automatic deletion. Deleted and edited messages can also be posted to staff log channels. Some data may be kept longer where needed for moderation history, auditability, or backups. Old analytics data may be archived or condensed.</p>
           </section>
 
           <section>
             <h2 className="text-xl font-semibold text-foreground mb-3">7. Your choices and requests</h2>
             <p>You can stop using Botkisser at any time by not interacting with the bot/services. You may also request access to or deletion of certain data, where reasonably possible and not in conflict with safety, moderation, or legal obligations.</p>
-            <p className="mt-3">To make a privacy request, contact The Den admins/staff through Discord. Please include enough detail for us to locate the relevant data (for example, your Discord user ID).</p>
+            <p className="mt-3">To make a privacy request, message Aspen, who runs Botkisser, on Discord. Please include enough detail for us to locate the relevant data (for example, your Discord user ID).</p>
           </section>
 
           <section>
@@ -93,7 +94,7 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="text-xl font-semibold text-foreground mb-3">11. Contact</h2>
-            <p>For privacy questions or requests, contact The Den admins/staff through the Discord server.</p>
+            <p>For privacy questions or requests, message Aspen through the Discord server.</p>
           </section>
         </div>
 
