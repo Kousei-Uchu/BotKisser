@@ -71,11 +71,11 @@ export function streak(g: any, uid: string) {
 
 // s is the session; the caller holds lock:words and saves the session afterwards
 export async function playWords(s: any, guild: string, action: string, body: any) {
-  const words = await lists(), uid: string = s.uid, daily = s.mode === "daily"
+  const words = await lists(), uid: string = s.uid, daily = s.mode !== "solo"
   const n = daily ? 5 : Math.max(3, Math.min(8, Math.trunc(Number(body.length)) || 5))
   let word = "", day = ""
   if (daily) {
-    day = s.day ??= today()
+    day = today(); s.day = day
     const sets = await load<Record<string, string>>("words.sets", {})
     if (!sets[day]) {
       sets[day] = await pick(words, 5, 0, new Set(Object.values(sets)))

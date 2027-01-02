@@ -84,7 +84,8 @@ async function make(slug: string) {
 // s is the session; the caller holds lock:<slug> and saves the session afterwards
 export async function playParty(slug: string, s: any, guild: string, action: string, body: any) {
   if (DAILY_ONLY.includes(slug)) s.mode = "daily"
-  const daily = s.mode === "daily", uid: string = s.uid, day: string = (s.day ??= today())
+  const daily = s.mode !== "solo", uid: string = s.uid, day: string = (s.archive && s.day) ? s.day : today()
+  if (daily) s.day = day
   const words = slug === "anchor" || slug === "ladder" ? await lists() : null
   const h = await load<any>(slug, {})
   const g = space(h, guild)
