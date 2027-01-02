@@ -179,8 +179,6 @@ def _stage_arcade(stage: Path) -> None:
             {"source": "/api/debrief/(.*)", "destination": "/api/arcade?p=/api/debrief/$1"},
             {"source": "/api/debrief", "destination": "/api/arcade?p=/api/debrief"},
             {"source": "/api/countdown", "destination": "/api/arcade?p=/api/countdown"},
-            {"source": "/api/login", "destination": "/api/arcade?p=/api/login"},
-            {"source": "/api/websession", "destination": "/api/arcade?p=/api/websession"},
             # Fallback for arcade game API actions (/api/play, /api/me, etc.). Next.js app routes take precedence.
             {"source": "/api/(.*)", "destination": "/api/arcade?p=/api/$1"},
         ],
