@@ -18,7 +18,7 @@ let st,picked=new Set,end=0,busy=false;
 
 if(!window.api){window.api=async(action,body={})=>{const slug=location.pathname.split('/').pop().replace('.html','');if(!window.__sess){const r=await fetch('/api/arcade?p='+encodeURIComponent('/api/websession'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Sign in required');window.__sess=d.session;}const r=await fetch('/api/arcade?p='+encodeURIComponent('/api/'+action),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,session:window.__sess,slug})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Request failed');return d;};}
 async function send(action,body={}){if(busy)return;busy=true;
- try{const r=await (window.api||parent.api)(action,body);st=r;draw();if(r.error){msg.textContent=r.error;q.className="";void q.offsetWidth;q.className="shake"}else if(action=="move"){a.value="";picked.clear();draw()}}
+ try{const r=await (window.api||parent.api)("play/"+action,body);st=r;draw();if(r.error){msg.textContent=r.error;q.className="";void q.offsetWidth;q.className="shake"}else if(action=="move"){a.value="";picked.clear();draw()}}
  catch(e){msg.textContent=e.message}busy=false}
 function draw(){h.textContent=st.title;q.textContent=st.text;msg.textContent=st.done?`Finished. Score: ${st.score}`:"";
  end=st.left!=null&&!st.done?Date.now()+st.left*1000:0;if(!end)clock.textContent="";

@@ -6,7 +6,7 @@ const BAD = /vulgar|offensive|slur|slang|plural of|surname|given name/i
 type Run = { word: string; guesses: string[]; scores: number[]; done: boolean; won: boolean; grid?: string }
 let cached: Record<string, string[]> | null = null
 
-async function lists() {
+export async function lists() {
   if (cached) return cached
   let d = await load<Record<string, string[]> | null>("wordlist", null)
   if (!d) {
@@ -57,7 +57,7 @@ export function marks(guess: string, word: string) {
 }
 
 export const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: process.env.GAME_TZ || "UTC" }).format(new Date())
-const space = (h: any, guild: string) => (h[guild] ??= { days: {}, solo: {}, used: [], msg: {} })
+export const space = (h: any, guild: string) => (h[guild] ??= { days: {}, solo: {}, used: [], msg: {} })
 
 function streak(g: any, uid: string) {
   const d = new Date(`${today()}T00:00:00Z`)

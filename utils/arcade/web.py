@@ -373,11 +373,11 @@ async def route(method, path, body, headers=None):
                 game.sessions[key] = s
             else:
                 raise web.HTTPUnauthorized(text="Reopen the Activity")
-        ruling = await game.prepare(s, body, path[5:].removeprefix("words/"))
+        ruling = await game.prepare(s, body, path[5:].removeprefix("play/"))
         t1 = time.perf_counter()
         async with lock(s["slug"]):
             t2 = time.perf_counter()
-            req = Req(body, path[5:].removeprefix("words/"))
+            req = Req(body, path[5:].removeprefix("play/"))
             req.arrived, req.ruling = arrived, ruling
             response = await game.api(req)
         game.sessions[key] = game.sessions.local.pop(key)
