@@ -13,3 +13,5 @@ zstandard>=0.22
 aiohttp
 tzdata
 numpy
+mcstatus
+playwright

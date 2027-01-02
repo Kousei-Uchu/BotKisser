@@ -1,5 +1,7 @@
 """Timed actions, command handling, interview channels and XP."""
 import asyncio
+import gzip
+import json
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, MagicMock
 
@@ -98,3 +100,70 @@ def test_old_timers_are_converted_once(tmp_path, monkeypatch):
     finally:
         monkeypatch.undo()
         time.tzset()
+
+
+def test_backup_restores_what_it_saved_and_skips_sessions(tmp_path):
+    from utils import backup
+
+    store = {"wiki:page:a": "text", "wiki:revs:a": ["1", "2"], "lr:form:ban-appeal:5": "{}",
+             "lr:session:5": "token", "wiki:lock:a": "x"}
+
+    def cmd(op, key, *args):
+        if op == "SCAN":
+            prefix = args[1].rstrip("*")  # args: MATCH, pattern, COUNT, n
+            return ["0", [k for k in store if k.startswith(prefix)]]
+        if op == "TYPE":
+            return "list" if isinstance(store[key], list) else "string"
+        if op in ("GET", "LRANGE"):
+            return store[key]
+        if op == "DEL":
+            store.pop(key, None)
+        elif op == "SET":
+            store[key] = args[0]
+        elif op == "RPUSH":
+            store[key] = list(args)
+
+    path = backup.write(cmd, tmp_path)
+    saved = json.loads(gzip.open(path, "rt").read())
+    assert set(saved) == {"wiki:page:a", "wiki:revs:a", "lr:form:ban-appeal:5"}
+    store.update({"wiki:page:a": "vandalised", "wiki:revs:a": ["3"]})
+    assert backup.restore(cmd, saved, "wiki:") == 2
+    assert store["wiki:page:a"] == "text" and store["wiki:revs:a"] == ["1", "2"]
+
+
+def test_only_ban_members_can_decide_an_appeal_and_only_once(monkeypatch):
+    from cogs import applications
+
+    store = {"lr:form:ban-appeal:5": {"status": "submitted"}, "lr:formmsg:ban-appeal:5": "9"}
+
+    async def get(key):
+        return store.get(key)
+
+    async def put(key, value):
+        store[key] = value
+
+    monkeypatch.setattr(applications, "_aget", get)
+    monkeypatch.setattr(applications, "_aset", put)
+
+    async def run():
+        cog = NS(_decisions=asyncio.Lock(), bot=MagicMock())
+        cog.bot.get_user.return_value.send = AsyncMock()
+        click = MagicMock()
+        click.response.send_message = AsyncMock()
+        click.response.defer = AsyncMock()
+        click.followup.send = AsyncMock()
+        click.message.id = 9
+        click.message.edit = AsyncMock()
+        decide = applications.ApplicationsCog.decide_form
+        click.user.guild_permissions.ban_members = False
+        await decide(cog, click, "ban-appeal", "5", accepted=True)
+        assert store["lr:form:ban-appeal:5"]["status"] == "submitted"
+        click.user.guild_permissions.ban_members = True
+        await decide(cog, click, "ban-appeal", "5", accepted=True)
+        await decide(cog, click, "ban-appeal", "5", accepted=False)
+        assert store["lr:form:ban-appeal:5"]["status"] == "accepted"
+        assert "already accepted" in click.followup.send.await_args.args[0]
+        click.message.guild.unban.assert_not_called()
+        assert applications._form_view("ban-appeal", "5").is_persistent()
+
+    asyncio.run(run())

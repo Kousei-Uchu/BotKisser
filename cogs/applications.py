@@ -1,4 +1,4 @@
-import os, json, logging, asyncio
+import os, re, json, logging, asyncio
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
@@ -114,12 +114,41 @@ class ReviewView(discord.ui.View):
     async def interview(self, interaction: discord.Interaction, button: discord.ui.Button):
         await self.cog.handle_interview(interaction)
 
+class FormDecision(discord.ui.DynamicItem[discord.ui.Button],
+                   template=r"formreview:(?P<verdict>accept|deny):(?P<uid>\d+):(?P<form>[\w-]{1,60})"):
+    """Accept or Deny on a ban appeal, moderator application or custom form. Works after restarts."""
+
+    def __init__(self, verdict: str, uid: str, form_id: str):
+        accept = verdict == "accept"
+        super().__init__(discord.ui.Button(
+            label="Accept" if accept else "Deny",
+            style=discord.ButtonStyle.green if accept else discord.ButtonStyle.red,
+            custom_id=f"formreview:{verdict}:{uid}:{form_id}"))
+        self.verdict, self.uid, self.form_id = verdict, uid, form_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(match["verdict"], match["uid"], match["form"])
+
+    async def callback(self, interaction: discord.Interaction):
+        cog = interaction.client.get_cog("ApplicationsCog")
+        await cog.decide_form(interaction, self.form_id, self.uid, accepted=self.verdict == "accept")
+
+def _form_view(form_id: str, uid: str):
+    if not re.fullmatch(r"[\w-]{1,60}", form_id):
+        return None
+    view = discord.ui.View(timeout=None)
+    for verdict in ("accept", "deny"):
+        view.add_item(FormDecision(verdict, uid, form_id))
+    return view
+
 class ApplicationsCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.review_channel_id, self.member_role_id = _load_ids()
         self._decisions = asyncio.Lock()
         self.bot.add_view(ReviewView(self))
+        self.bot.add_dynamic_items(FormDecision)
         self.poll.start()
 
     def cog_unload(self):
@@ -475,8 +504,44 @@ class ApplicationsCog(commands.Cog):
                     embed.add_field(name="Filled in by", value=f"<@{entry['submittedBy']}>", inline=False)
                 _fit(embed, [(_label(k, questions), v, False) for k, raw in (entry.get("answers") or {}).items()
                              if (v := _filled(raw))])
-                await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+                view = _form_view(form_id, uid)
+                message = await channel.send(embed=embed, view=view, allowed_mentions=discord.AllowedMentions.none())
+                # only the newest message for someone can decide their submission
+                await _aset(f"lr:formmsg:{form_id}:{uid}", str(message.id))
                 await _aset(f"lr:formseen:{form_id}:{uid}", entry.get("submittedAt"))
+
+    async def decide_form(self, interaction: discord.Interaction, form_id: str, uid: str, *, accepted: bool):
+        needed = "ban_members" if form_id == "ban-appeal" else "manage_roles"
+        if not interaction.guild or not getattr(interaction.user.guild_permissions, needed):
+            return await interaction.response.send_message(
+                f"You need {needed.replace('_', ' ').title()} to decide this.", ephemeral=True)
+        await interaction.response.defer(ephemeral=True)
+        async with self._decisions:
+            entry = await _aget(f"lr:form:{form_id}:{uid}")
+            newest = await _aget(f"lr:formmsg:{form_id}:{uid}")
+            if not entry or str(interaction.message.id) != str(newest):
+                return await interaction.followup.send("A newer submission replaced this one.", ephemeral=True)
+            if entry.get("status") in {"accepted", "denied"}:
+                return await interaction.followup.send(f"This was already {entry['status']}.", ephemeral=True)
+            status = "accepted" if accepted else "denied"
+            entry.update(status=status, decidedAt=discord.utils.utcnow().isoformat(), decidedBy=str(interaction.user.id))
+            await _aset(f"lr:form:{form_id}:{uid}", entry)
+
+        what = OTHER_FORMS.get(form_id, "form").lower()
+        notes = []
+        try:
+            user = self.bot.get_user(int(uid)) or await self.bot.fetch_user(int(uid))
+            await user.send(f"Your {what} for The Den was {status}.")
+        except discord.HTTPException:
+            notes.append("I couldn't DM them. They can see the result on the website.")
+        if accepted and form_id == "ban-appeal":
+            notes.append(f"This doesn't lift the ban. Use `/unban {uid}`.")
+
+        embed = interaction.message.embeds[0]
+        embed.color = discord.Color.green() if accepted else discord.Color.red()
+        embed.set_footer(text=f"{status.title()} by {interaction.user}")
+        await interaction.message.edit(embed=embed, view=None)
+        await interaction.followup.send(" ".join([f"Marked as {status}.", *notes]), ephemeral=True)
 
     @tasks.loop(seconds=30)
     async def poll(self):

@@ -6,6 +6,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
+from utils import backup
+from utils.arcade.store import cmd as store_cmd
 from utils.config_manager import ConfigManager
 from utils.sql_handler import SQLHandler
 from utils.db_handlers.moderation_db import ModerationDB
@@ -28,10 +30,23 @@ class Maintenance(commands.Cog):
     async def cog_load(self):
         if not self.auto_archive_logs.is_running():
             self.auto_archive_logs.start()
+        if not self.backup_store.is_running():
+            self.backup_store.start()
 
     async def cog_unload(self):
         if self.auto_archive_logs.is_running():
             self.auto_archive_logs.cancel()
+        self.backup_store.cancel()
+
+    @tasks.loop(hours=24)
+    async def backup_store(self):
+        """A daily copy of the wiki, forms and applications, which only live in Upstash."""
+        try:
+            path = await asyncio.to_thread(backup.write, store_cmd)
+            if path:
+                log.info("Store backed up to %s", path)
+        except Exception:
+            log.warning("Store backup failed", exc_info=True)
 
     @tasks.loop(hours=24)
     async def auto_archive_logs(self):

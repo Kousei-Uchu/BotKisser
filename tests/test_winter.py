@@ -1,4 +1,5 @@
 """Server rules for The Winter Signal. Run from the bot folder: python -m pytest tests/test_winter.py (or python tests/test_winter.py)"""
+import pytest
 import json, sys
 from datetime import datetime
 from pathlib import Path
@@ -49,6 +50,8 @@ class Fake:
         if op == "LRANGE": return self.lists.get(a[1], [])[int(a[2]):int(a[3]) + 1]
         raise AssertionError(op)
 
+if not (ROOT / "winter/source.html").exists():  # kept out of git, so it isn't there in CI
+    pytest.skip("winter/source.html isn't in this checkout", allow_module_level=True)
 SOURCE = (ROOT / "winter/source.html").read_text(encoding="utf-8")
 PAGE, SECRET = winter.build(SOURCE)
 

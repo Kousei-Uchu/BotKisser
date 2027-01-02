@@ -68,7 +68,7 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="text-xl font-semibold text-foreground mb-3">6. Retention</h2>
-            <p>We keep data for as long as needed for the feature it supports, safety/moderation needs, and legitimate operational purposes. The event database that holds message text has no automatic deletion. Deleted and edited messages can also be posted to staff log channels. Some data may be kept longer where needed for moderation history, auditability, or backups. Old analytics data may be archived or condensed.</p>
+            <p>We keep data for as long as needed for the feature it supports, safety/moderation needs, and legitimate operational purposes. The event database that holds message text has no automatic deletion. The bot also keeps daily backups of wiki pages, forms and applications for 14 days. Deleted and edited messages can also be posted to staff log channels. Some data may be kept longer where needed for moderation history, auditability, or backups. Old analytics data may be archived or condensed.</p>
           </section>
 
           <section>

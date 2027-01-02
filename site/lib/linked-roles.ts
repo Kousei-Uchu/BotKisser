@@ -129,6 +129,15 @@ export async function saveFormEntry(formId: string, discordId: string, entry: Re
   await upstash(["LPUSH", `lr:forms:${formId}`, discordId])
   await upstash(["LTRIM", `lr:forms:${formId}`, 0, 499])
 }
+/** Where someone's submission to a form stands. Answers are left out. */
+export async function getFormStatus(formId: string, discordId: string) {
+  const raw = await upstash(["GET", `lr:form:${formId}:${discordId}`]).catch(() => null)
+  if (!raw) return null
+  try {
+    const { status, submittedAt, decidedAt } = JSON.parse(raw)
+    return { status: String(status), submittedAt: String(submittedAt), decidedAt: decidedAt as string | undefined }
+  } catch { return null }
+}
 /** The built-in or dashboard-made form, if it is switched on. */
 export async function getOpenForm(formId: string): Promise<any | null> {
   const raw = await upstash(["GET", "site:forms"])

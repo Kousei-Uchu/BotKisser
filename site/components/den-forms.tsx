@@ -5,7 +5,7 @@ import { Navigation } from "@/components/navigation"
 
 type Question = { id: string; type: string; label: string; required?: boolean; placeholder?: string; maxLength?: number; validation?: string; options?: string[]; description?: string; published?: boolean }
 type FormDef = { id: string; name: string; description?: string; questions: Question[] }
-type Status = { connected: boolean; user?: { id: string; username: string }; application?: { status: string; submittedAt: string; answers: Record<string, string> } | null }
+type Status = { connected: boolean; entry?: { status: string; submittedAt: string; decidedAt?: string } | null; user?: { id: string; username: string }; application?: { status: string; submittedAt: string; answers: Record<string, string> } | null }
 
 const FALLBACK_FORM: FormDef = {
   id: "den-application",
@@ -219,7 +219,7 @@ export function DenForms({ formId }: { formId: string }) {
 
   async function load() {
     const [sr, fr] = await Promise.all([
-      fetch("/api/linked-roles/status", { cache: "no-store" }),
+      fetch(`/api/linked-roles/status?form=${encodeURIComponent(formId)}`, { cache: "no-store" }),
       fetch("/api/forms", { cache: "no-store" }).catch(() => null),
     ])
     const s = await sr.json()
@@ -298,7 +298,7 @@ export function DenForms({ formId }: { formId: string }) {
     const d = await r.json().catch(() => ({}))
     if (!r.ok) { setMsg(d.error || "Failed to submit"); setSaving(false); return }
     setMsg(d.edited ? "Saved. Your intro will be updated shortly (no staff review needed for edits)." : (formId === 'ban-appeal' ? "Ban appeal submitted. Staff will review it." : assisted ? "Submitted for that member." : "Submitted. Staff will review your application."))
-    if (formId === 'den-application') await load()
+    await load()
     setSaving(false)
   }
 
@@ -341,6 +341,15 @@ export function DenForms({ formId }: { formId: string }) {
                 <p className="text-sm text-muted-foreground mt-1">Submitted {new Date(app.submittedAt).toLocaleString()}{(app as any).editedAt ? ` · Last edited ${new Date((app as any).editedAt).toLocaleString()}` : ""}</p>
                 {isAccepted && <p className="text-sm text-muted-foreground mt-2">You can edit your intro below. Edits update your existing intro message and do not notify staff.</p>}
                 {isPending && <p className="text-sm text-muted-foreground mt-2">You can update your application below while it is pending.</p>}
+              </div>
+            )}
+
+            {!isDenApp && !assisted && status?.entry && (
+              <div className="border border-border rounded-xl bg-card/40 p-6">
+                <h2 className="text-xl font-semibold">Your last submission</h2>
+                <p className="mt-2 text-muted-foreground">Status: <span className="text-foreground font-medium capitalize">{status.entry.status}</span></p>
+                <p className="text-sm text-muted-foreground mt-1">Submitted {new Date(status.entry.submittedAt).toLocaleString()}{status.entry.decidedAt ? ` · Decided ${new Date(status.entry.decidedAt).toLocaleString()}` : ""}</p>
+                <p className="text-sm text-muted-foreground mt-2">Sending the form again replaces it.</p>
               </div>
             )}
 

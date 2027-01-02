@@ -77,6 +77,9 @@ class ReactionRoles(commands.Cog):
 
     def _check_role(self, interaction, role):
         guild = interaction.guild
+        # checked here too, because server settings can open a command to anyone
+        if not interaction.user.guild_permissions.manage_roles:
+            return "You need Manage Roles to set up reaction roles."
         if role.is_default() or role.managed:
             return "That role can't be given out by hand (@everyone, bot and integration roles)."
         if role.position >= guild.me.top_role.position:

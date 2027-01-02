@@ -3,27 +3,14 @@ import type { Metadata } from "next"
 import { Analytics } from "@vercel/analytics/next"
 import "./globals.css"
 import { ThemeSync } from "@/components/theme-sync"
+import { siteUrl } from "@/lib/site-url"
 
 export const metadata: Metadata = {
   title: "The Den",
-  description: "The Den — a cozy furry community. Chat, chill, and make friends.",
-  icons: {
-    icon: [
-      {
-        url: "/icon-light-32x32.png",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/icon-dark-32x32.png",
-        media: "(prefers-color-scheme: dark)",
-      },
-      {
-        url: "/icon.svg",
-        type: "image/svg+xml",
-      },
-    ],
-    apple: "/apple-icon.png",
-  },
+  description: "A cozy furry community. Chat, chill, and make friends.",
+  metadataBase: new URL(siteUrl),
+  openGraph: { siteName: "The Den", type: "website", title: "The Den", description: "A cozy furry community. Chat, chill, and make friends." },
+  twitter: { card: "summary_large_image" },
 }
 
 export default function RootLayout({

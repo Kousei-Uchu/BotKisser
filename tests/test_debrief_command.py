@@ -11,8 +11,8 @@ def test_debrief_launcher_and_12_days_button_command_are_registered():
     commands = {command.name: command for command in cog.get_app_commands()}
 
     assert "debrief" in commands
-    assert "debriefpost" in commands
-    assert commands["debriefpost"].default_permissions.administrator
+    assert commands["debrief-admin"].get_command("post")
+    assert commands["debrief-admin"].default_permissions.administrator
 
 
 def test_debriefpost_posts_only_a_12_days_launch_button():
