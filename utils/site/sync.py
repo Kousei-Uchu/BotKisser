@@ -10,6 +10,9 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 SITE_JSON = ROOT / "site" / "content" / "site.json"
 GENERATED_JSON = ROOT / "site" / "content" / "generated.json"
+# kept apart from generated.json so it is only ever read on the server, behind the wiki's access checks
+WIKI_JSON = ROOT / "site" / "content" / "wiki-live.json"
+MEMBER_ROLE_ID = int(os.environ.get("DEN_MEMBER_ROLE_ID") or "1388159784221413472")
 CONFIG_JSON = ROOT / "config.json"
 
 
@@ -73,6 +76,7 @@ def sync_site(bot: Any = None, *, guild_id: str | None = None) -> dict[str, Any]
                 rules.append({"title": str(r.get("title") or "").strip(), "description": str(r.get("description") or "").strip()})
         if rules:
             generated["rules"] = rules
+    _sync_wiki(cfg, guild)
     perms = cfg.get("command_permissions")
     if isinstance(perms, dict):
         # keep a simple string map for the site/wiki
@@ -121,6 +125,37 @@ def sync_site(bot: Any = None, *, guild_id: str | None = None) -> dict[str, Any]
     generated["generatedAt"] = datetime.now(timezone.utc).isoformat()
     _write_json(GENERATED_JSON, generated)
     return generated
+
+
+def _sync_wiki(cfg: dict[str, Any], guild: Any) -> None:
+    """Enforcement tiers and the channels members can see, for the wiki."""
+    live = _read_json(WIKI_JSON, {})
+    mr = cfg.get("moderation_rules")
+    tiers = []
+    for r in (mr.get("rules") or []) if isinstance(mr, dict) else []:
+        if not isinstance(r, dict):
+            continue
+        enforcement = r.get("enforcement") if isinstance(r.get("enforcement"), dict) else {}
+        tiers.append({
+            "title": str(r.get("title") or "").strip(),
+            "description": str(r.get("description") or "").strip(),
+            "mode": str(enforcement.get("mode") or "single").lower(),
+            **{k: enforcement.get(k) for k in ("action", "mild", "moderate", "high")},
+        })
+    if tiers:
+        live["ruleEnforcement"] = tiers
+    role = guild.get_role(MEMBER_ROLE_ID) if guild is not None else None
+    if role is not None:  # without the bot or the role, keep the last list
+        channels = []
+        for category, found in guild.by_category():
+            seen = [
+                {"name": c.name, "topic": getattr(c, "topic", None) or "", "voice": str(c.type) in ("voice", "stage_voice")}
+                for c in found if c.permissions_for(role).view_channel
+            ]
+            if seen:
+                channels.append({"category": category.name if category else "Other", "channels": seen})
+        live["channels"] = channels
+    _write_json(WIKI_JSON, live)
 
 
 def _staff_roles_config() -> list[dict[str, str]] | None:

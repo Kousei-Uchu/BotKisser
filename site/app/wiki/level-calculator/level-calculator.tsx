@@ -9,10 +9,11 @@ const MAX_XP = 20
 const AVG_XP = 15
 const MILESTONES = [1, 5, 10, 25, 50, 100, 250]
 
-function cost(level: number) { return BASE + STEP * (level + 1) }
+// matches calculate_xp_needed in cogs/leveling.py: going from `level` to the next one
+function cost(level: number) { return BASE + STEP * (level - 1) }
 function total(x: number, y: number) {
   const n = y - x
-  return BASE * n + (STEP / 2) * (y * (y + 1) - x * (x + 1))
+  return BASE * n + (STEP / 2) * ((y - 1) * (y - 2) - (x - 1) * (x - 2))
 }
 function fmt(n: number) { return Math.round(n).toLocaleString() }
 
@@ -22,12 +23,12 @@ export function LevelCalculator() {
   const [to, setTo] = useState("30")
   const [have, setHave] = useState("0")
 
-  const calc = useMemo(() => {
+  const calc = useMemo<{ error: string; x: number; y: number; xp: number; levels: number }>(() => {
     const x = parseInt(from, 10)
     const h = parseInt(have, 10) || 0
     const y = mode === "custom" ? parseInt(to, 10) : x + 1
-    if (Number.isNaN(x) || x < 0) return { error: "Enter a current level of 0 or higher." as string }
-    if (Number.isNaN(y) || y <= x) return { error: "The target level must be higher than the current level." as string }
+    if (Number.isNaN(x) || x < 1) return { error: "Enter a current level of 1 or higher.", x: 0, y: 0, xp: 0, levels: 0 }
+    if (Number.isNaN(y) || y <= x) return { error: "The target level must be higher than the current level.", x: 0, y: 0, xp: 0, levels: 0 }
     const xp = Math.max(0, total(x, y) - Math.max(0, h))
     const levels = y - x
     return { error: "", x, y, xp, levels }
@@ -43,7 +44,7 @@ export function LevelCalculator() {
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1.5 block text-xs font-bold uppercase tracking-[0.04em] text-muted-foreground" htmlFor="from">Current level</label>
-            <input id="from" type="number" min={0} step={1} value={from} onChange={e => setFrom(e.target.value)}
+            <input id="from" type="number" min={1} step={1} value={from} onChange={e => setFrom(e.target.value)}
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" />
           </div>
           <div>
@@ -57,7 +58,7 @@ export function LevelCalculator() {
           {mode === "custom" && (
             <div className="sm:col-span-2">
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-[0.04em] text-muted-foreground" htmlFor="to">Target level</label>
-              <input id="to" type="number" min={1} step={1} value={to} onChange={e => setTo(e.target.value)}
+              <input id="to" type="number" min={2} step={1} value={to} onChange={e => setTo(e.target.value)}
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" />
             </div>
           )}

@@ -1,91 +1,53 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useTransition } from "react"
+import Link from "next/link"
+import { saveEdit } from "@/lib/wiki-actions"
+import { WikiMarkdown } from "@/components/wiki-markdown"
+import { button, field } from "@/components/wiki-styles"
 
-type Rev = { id: string; at: string; message: string; author?: { username?: string; globalName?: string | null; id?: string } }
+type Props = { slug: string; href: string; initial: string; baseId: string | null; publish: boolean }
 
-export function WikiEditor({ slug }: { slug: string }) {
-  const [loading, setLoading] = useState(true)
-  const [content, setContent] = useState("")
+export function WikiEditor({ slug, href, initial, baseId, publish }: Props) {
+  const [content, setContent] = useState(initial)
   const [message, setMessage] = useState("")
+  // the version this edit is based on; it moves forward if someone else saves first
+  const [base, setBase] = useState({ id: baseId, content: initial })
+  const [preview, setPreview] = useState(false)
   const [status, setStatus] = useState("")
-  const [history, setHistory] = useState<Rev[]>([])
-  const [title, setTitle] = useState("")
-  const [base, setBase] = useState<string | null>(null)
-  const [loadError, setLoadError] = useState("")
+  const [done, setDone] = useState(false)
+  const [pending, start] = useTransition()
+  const dirty = !done && content !== initial
 
-  async function load() {
-    setLoading(true)
-    const res = await fetch(`/api/wiki/edit?slug=${encodeURIComponent(slug)}`, { cache: "no-store" }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    if (!res?.ok || !data) { setLoadError(data?.error || "Couldn't load this page."); setLoading(false); return }
-    setBase(data.override?.revisionId || null)
-    setTitle(data.page?.title || slug)
-    setContent(data.override?.content || data.page?.source || "")
-    setHistory(data.history || [])
-    setLoading(false)
-  }
+  // stop a stray tab close from throwing away unsaved writing
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [dirty])
 
-  useEffect(() => { load() }, [slug])
+  const save = () => start(async () => {
+    const result = await saveEdit({ slug, content, message, baseId: base.id, baseContent: base.content })
+    if (result.error) return setStatus(result.error)
+    if (result.conflict) {
+      setBase({ id: result.conflict.id, content: result.conflict.content })
+      return setStatus("Someone changed the same lines while you were writing. Their version is below yours. Bring in what you need, then save again.")
+    }
+    setDone(true)
+    setStatus(result.done === "proposed" ? "Suggestion sent. Staff will review it." : result.done === "merged" ? "Published, combined with another person's changes." : "Published.")
+  })
 
-  async function save() {
-    setStatus("Saving...")
-    const res = await fetch("/api/wiki/edit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slug, content, message, baseRevisionId: base }),
-    }).catch(() => null)
-    const data = (await res?.json().catch(() => null)) || {}
-    if (!res?.ok) { setStatus(data.error || "Save failed"); return }
-    setStatus(`Saved revision ${String(data.revision?.id || "").slice(0, 8)}`)
-    setMessage("")
-    await load()
-  }
-
-  if (loading) return <p className="text-muted-foreground">Loading editor...</p>
-  if (loadError) return <p role="alert" className="text-foreground">{loadError}</p>
+  if (done) return <p role="status">{status} <Link className="text-primary hover:underline" href={href}>Back to the page</Link></p>
   return (
-    <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold tracking-[1.4px] text-primary uppercase">Wiki editor</p>
-          <h1 className="mt-2 text-3xl font-bold">Edit: {title}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Markdown editor with Discord-attributed revision history. Core The Den / Botkisser / ARG pages are permission-locked.</p>
-        </div>
-        <a href={slug === "home" ? "/wiki" : `/wiki/${slug}`} className="shrink-0 inline-flex items-center rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground hover:bg-muted/60">View page</a>
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-4">
-          <label className="block">
-            <span className="text-sm font-medium">Edit summary</span>
-            <input value={message} onChange={(e) => setMessage(e.target.value)} placeholder="What changed?" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
-          </label>
-          <label className="block">
-            <span className="text-sm font-medium">Markdown content</span>
-            <textarea value={content} onChange={(e) => setContent(e.target.value)} className="mt-1 w-full min-h-[420px] rounded-lg border border-border bg-background p-3 font-mono text-sm" />
-          </label>
-          <div className="flex items-center gap-3">
-            <button onClick={save} className="inline-flex items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Save revision</button>
-            <span className="text-sm text-muted-foreground">{status}</span>
-          </div>
-        </div>
-
-        <aside className="border border-border rounded-xl bg-card/40 p-4">
-          <h2 className="font-semibold">Revision history</h2>
-          <p className="text-xs text-muted-foreground mt-1">Git-style history (newest first).</p>
-          <div className="mt-4 space-y-3">
-            {history.length ? history.map((rev) => (
-              <div key={rev.id} className="border border-border rounded-lg p-3">
-                <div className="text-sm font-medium">{rev.author?.globalName || rev.author?.username || "Unknown"}</div>
-                <div className="text-xs text-muted-foreground">{new Date(rev.at).toLocaleString()}</div>
-                <div className="text-sm mt-1">{rev.message || "Update page"}</div>
-                <div className="text-xs text-muted-foreground mt-1 font-mono">{rev.id.slice(0, 8)}</div>
-              </div>
-            )) : <p className="text-sm text-muted-foreground">No revisions yet.</p>}
-          </div>
-        </aside>
-      </div>
+    <div className="space-y-3">
+      <button type="button" className={button} aria-pressed={preview} onClick={() => setPreview(!preview)}>{preview ? "Keep editing" : "Preview"}</button>
+      {preview ? <div className="rounded-lg border border-border p-4"><WikiMarkdown body={content} /></div>
+        : <textarea aria-label="Page text" value={content} onChange={(e) => setContent(e.target.value)} className={`${field} min-h-[420px] font-mono`} />}
+      {base.content !== initial ? <details open className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm">Newer version</summary><pre className="mt-2 whitespace-pre-wrap text-xs">{base.content}</pre></details> : null}
+      <input aria-label="Edit summary" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={200} placeholder="What did you change, and why?" className={field} />
+      <button type="button" className={button} disabled={pending || content === base.content} onClick={save}>{pending ? "Saving…" : publish ? "Publish" : "Suggest edit"}</button>
+      <p role="status" className="text-sm text-muted-foreground">{status}</p>
     </div>
   )
 }

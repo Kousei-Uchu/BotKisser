@@ -64,6 +64,17 @@ export function sessionCookieName() {
   return COOKIE
 }
 
+const ids = (raw: string | undefined) => new Set((raw || "").split(/[,\s]+/).filter(Boolean))
+
+export function resolveLevel(userId: string, roleIds: string[]): WikiUser["permissionLevel"] {
+  const has = (set: Set<string>) => roleIds.some((r) => set.has(r))
+  if (ids(process.env.WIKI_ASPEN_IDS).has(userId)) return "Aspen Only"
+  if (ids(process.env.WIKI_ADMIN_IDS).has(userId) || has(ids(process.env.WIKI_ADMIN_ROLE_IDS))) return "Admin"
+  if (has(ids(process.env.WIKI_MOD_ROLE_IDS))) return "Mod"
+  if (has(ids(process.env.WIKI_HELPER_ROLE_IDS))) return "Helper"
+  return "Public"
+}
+
 export function getDiscordAuthUrl(origin: string, state: string) {
   const clientId = process.env.DISCORD_CLIENT_ID || process.env.DISCORD_APP_ID || ""
   const redirect = `${origin}/api/auth/callback`

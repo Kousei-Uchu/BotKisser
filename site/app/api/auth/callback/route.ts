@@ -1,23 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { signSession, sessionCookieName, safeNext, STATE_COOKIE } from "@/lib/wiki-auth"
-
-type Level = "Public" | "Helper" | "Mod" | "Admin" | "Aspen Only"
-
-function parseIds(raw: string | undefined) {
-  return new Set((raw || "").split(/[,\s]+/).map((s) => s.trim()).filter(Boolean))
-}
-
-function resolveLevel(userId: string, roleIds: string[]): Level {
-  const aspen = parseIds(process.env.WIKI_ASPEN_IDS)
-  const admins = parseIds(process.env.WIKI_ADMIN_IDS)
-  const modRoles = parseIds(process.env.WIKI_MOD_ROLE_IDS)
-  const helperRoles = parseIds(process.env.WIKI_HELPER_ROLE_IDS)
-  if (aspen.has(userId)) return "Aspen Only"
-  if (admins.has(userId)) return "Admin"
-  if (roleIds.some((r) => modRoles.has(r))) return "Mod"
-  if (roleIds.some((r) => helperRoles.has(r))) return "Helper"
-  return "Public"
-}
+import { signSession, sessionCookieName, safeNext, resolveLevel, STATE_COOKIE } from "@/lib/wiki-auth"
 
 export async function GET(request: NextRequest) {
   const url = new URL(request.url)

@@ -27,7 +27,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
     const uid = String(parse(raw).uid)
     if (action !== "link") return send(await music(action, body, uid))
     const host = process.env.ARCADE_HOST || process.env.VERCEL_PROJECT_PRODUCTION_URL
-    if (!host) return send({ ok: false, error: "Run /music_panel for a browser link." })
+    if (!host) return send({ ok: false, error: "Run /music in The Den for the player link." })
     return send({ ok: true, url: `https://${host}/music#token=${await issue(uid)}` })
   }
   const token = String(body.token || body.key || "")
@@ -39,6 +39,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
       if (action === "bootstrap" || action === "link") return send({ ok: true, token: await issue(uid), uid })
     }
   }
-  if (!uid) return Response.json({ ok: false, error: "This link has expired. Run /music_panel for a new one." }, { status: 401 })
+  if (!uid) return Response.json({ ok: false, error: "This link has expired. Run /music in The Den and sign in." }, { status: 401 })
   return send(await music(action, body, uid))
 }

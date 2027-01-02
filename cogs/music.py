@@ -28,7 +28,6 @@ from utils.music.match import MatchTarget, SearchCandidate, pick_audio_source, p
 log = logging.getLogger(__name__)
 
 # The store is billed per command, so look for web-panel requests less often when nothing is playing.
-# Slash commands don't wait for this: they start the queue themselves.
 IDLE_POLL_SECONDS = 12
 
 
@@ -221,7 +220,7 @@ class MusicCog(commands.Cog):
         self._vc: Optional[discord.VoiceClient] = None
         self._next_idle_check = 0.0
         self._showing_now = True  # clear any "now playing" left over from before a restart
-        self._stop_count = 0      # bumped by /music_leave so a track still loading is dropped
+        self._stop_count = 0      # a track still loading is dropped if this changes
         self._current: Optional[dict] = None  # the track handed to Discord, until it has been filed away
         self._how = "end"         # why it stopped: "end", "skip" or "back"
         self._ended_at = 0.0
@@ -495,131 +494,10 @@ class MusicCog(commands.Cog):
         self._vc = vc
         return vc
 
-    async def _open_panel(self, interaction: discord.Interaction) -> bool:
-        """Answer the command by opening the Activity on the music panel.
-
-        Must be the first response. Returns False, leaving the interaction unanswered, if Discord refuses."""
-        arcade = self.bot.get_cog("Arcade")
-        if arcade:
-            try:
-                # Discord allows 3 seconds to answer, so don't wait long on the store
-                await asyncio.wait_for(asyncio.to_thread(
-                    arcade.pending.__setitem__, str(interaction.user.id), ("music", "daily")), 1.5)
-            except Exception as e:
-                log.warning("could not preselect the music panel, opening the lobby: %r", e)
-        try:
-            await interaction.response.launch_activity()
-            return True
-        except discord.HTTPException as e:
-            log.warning("could not launch the Activity: %s", e)
-            return False
-
-    async def _answer(self, interaction: discord.Interaction):
-        if not await self._open_panel(interaction):
-            await interaction.response.defer(ephemeral=True)
-
-    @staticmethod
-    async def _say(interaction: discord.Interaction, text: str):
-        await interaction.followup.send(text[:1900], ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
-
-    async def _control_refusal(self, interaction: discord.Interaction) -> Optional[str]:
-        """Only people listening, or moderators, can control what others are hearing."""
-        vc = interaction.guild.voice_client
-        if not vc or not vc.is_connected() or interaction.user.guild_permissions.move_members:
-            return None
-        voice = interaction.user.voice
-        if voice and voice.channel and voice.channel.id == vc.channel.id:
-            return None
-        return f"Join {vc.channel.mention} to control the music."
-
-    @app_commands.command(name="music_leave", description="Stop the music")
+    @app_commands.command(name="music", description="Open the shared music player")
     @app_commands.guild_only()
-    async def music_leave(self, interaction: discord.Interaction):
-        refusal = await self._control_refusal(interaction)
-        if refusal:
-            return await interaction.response.send_message(refusal, ephemeral=True)
-        await interaction.response.defer(ephemeral=True)
-        self._stop_count += 1
-        self._current = None
-        # forget the channel first, or the player would rejoin on its next poll
-        await asyncio.to_thread(music.set_state, voice_channel_id=None)
-        vc = interaction.guild.voice_client
-        if vc:
-            await vc.disconnect(force=True)
-        self._vc = None
-        await asyncio.to_thread(music.set_now, None)
-        await asyncio.to_thread(music.set_paused, True)  # paused, or listeners would carry on
-        await self._say(interaction, "Stopped. The queue is kept.")
-
-    @app_commands.command(name="music_play", description="Add a song or playlist to the music queue")
-    @app_commands.describe(query="Song name, or a YouTube, Spotify, SoundCloud or Bandcamp link")
-    @app_commands.guild_only()
-    async def music_play(self, interaction: discord.Interaction, query: str):
-        await self._answer(interaction)
-        try:
-            items = await asyncio.to_thread(
-                music.resolve_add, query, str(interaction.user.id), interaction.user.display_name)
-        except ValueError as e:
-            return await self._say(interaction, str(e))
-        except Exception as e:
-            log.warning("music_play could not queue: %r", e)
-            return await self._say(interaction, "I couldn't reach the queue just now. Try again in a moment.")
-        if not await self._control_refusal(interaction):  # only listeners can unpause
-            await asyncio.to_thread(music.set_paused, False)
-        self._kick()
-        what = f"**{discord.utils.escape_markdown(items[0]['title'])}**" if len(items) == 1 else f"**{len(items)} tracks**"
-        await self._say(interaction, f"Added {what} to the queue.")
-
-    async def _control(self, interaction: discord.Interaction, action: str):
-        refusal = await self._control_refusal(interaction)
-        if refusal:
-            return await interaction.response.send_message(refusal, ephemeral=True)
-        await interaction.response.defer(ephemeral=True)
-        if action == "skip":
-            await asyncio.to_thread(music.request_skip)
-        else:
-            await asyncio.to_thread(music.set_paused, action == "pause")
-        self._kick()
-        await self._say(interaction, {"skip": "Skipped.", "pause": "Paused.", "resume": "Resumed."}[action])
-
-    @app_commands.command(name="music_skip", description="Skip the current track")
-    @app_commands.guild_only()
-    async def music_skip(self, interaction: discord.Interaction):
-        await self._control(interaction, "skip")
-
-    @app_commands.command(name="music_pause", description="Pause the music")
-    @app_commands.guild_only()
-    async def music_pause(self, interaction: discord.Interaction):
-        await self._control(interaction, "pause")
-
-    @app_commands.command(name="music_resume", description="Resume paused music")
-    @app_commands.guild_only()
-    async def music_resume(self, interaction: discord.Interaction):
-        await self._control(interaction, "resume")
-
-    @app_commands.command(name="music_queue", description="Show what's playing and what's next")
-    @app_commands.guild_only()
-    async def music_queue(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True)
-        state = await asyncio.to_thread(music.public_state)
-        name = lambda it: discord.utils.escape_markdown(str(it.get("title") or it.get("source_url")))[:90]
-        embed = discord.Embed(title="Music queue", color=discord.Color.blurple())
-        if state["now"]:
-            embed.add_field(name="Paused" if state["state"]["paused"] else "Now playing", value=name(state["now"]), inline=False)
-        queue = state["queue"]
-        lines = [f"{n}. {name(it)}" for n, it in enumerate(queue[:10], 1)]
-        if len(queue) > 10:
-            lines.append(f"…and {len(queue) - 10} more")
-        embed.add_field(name="Up next", value="\n".join(lines) or "Nothing queued. Add something with /music_play.", inline=False)
-        await interaction.followup.send(embed=embed, ephemeral=True)
-
-    @app_commands.command(name="music_panel", description="Open the music player")
-    @app_commands.guild_only()
-    async def music_panel(self, interaction: discord.Interaction):
-        await self._answer(interaction)
-        token = secrets.token_urlsafe(24)
-        await asyncio.to_thread(cmd, "SET", f"music:token:{token}", str(interaction.user.id), "EX", 60 * 60 * 24 * 7)
-        await self._say(interaction, f"Use it outside Discord for 7 days (keep this link to yourself):\nhttps://{publish.host()}/music#token={token}")
+    async def music_link(self, interaction: discord.Interaction):
+        await interaction.response.send_message(f"https://{publish.host()}/music", ephemeral=True)
 
 
 async def setup(bot: commands.Bot):

@@ -1,10 +1,12 @@
-import { levelFromUser, canSee } from "@/lib/wiki-permissions"
+import { canSee } from "@/lib/wiki-permissions"
 import Link from "next/link"
 import { Navigation } from "@/components/navigation"
-import { getWikiUser } from "@/lib/wiki-auth"
-import { wikiGroups, wikiPages } from "@/content/wiki-data"
+import { getViewer } from "@/lib/wiki-identity"
+import { allPages, type Page } from "@/lib/wiki-pages"
+import { Who } from "@/components/wiki-ui"
+import { wikiGroups } from "@/content/wiki-data"
 
-type NavPage = (typeof wikiPages)[number]
+type NavPage = Page
 
 function PageLink({ p }: { p: NavPage }) {
   const href = p.slug.length ? `/wiki/${p.slug.join("/")}` : "/wiki"
@@ -30,9 +32,8 @@ function SubGroup({ name, pages, defaultOpen }: { name: string; pages: NavPage[]
 }
 
 export default async function WikiLayout({ children }: { children: React.ReactNode }) {
-  const user = await getWikiUser()
-  const level = levelFromUser(user)
-  const visible = wikiPages.filter((p) => canSee(p.access, level))
+  const { user, level, author } = await getViewer()
+  const visible = (await allPages()).filter((p) => canSee(p.access, level))
 
   const grouped = wikiGroups
     .map((g) => {
@@ -54,7 +55,7 @@ export default async function WikiLayout({ children }: { children: React.ReactNo
     <div className="space-y-4">
       {grouped.map((group) => {
         const hasSubgroups = group.subgroups.some((s) => s.name)
-        const defaultOpen = group.name !== "Botkisser Commands"
+        const defaultOpen = !["Botkisser Commands", "ARG"].includes(group.name)
         return (
           <details key={group.name} open={defaultOpen} className="group">
             <summary className="cursor-pointer list-none flex items-center justify-between text-[11px] font-semibold tracking-[1.2px] text-muted-foreground uppercase mb-2">
@@ -96,12 +97,21 @@ export default async function WikiLayout({ children }: { children: React.ReactNo
           <div className="flex items-center gap-3 text-sm">
             {user ? (
               <>
-                <span className="text-muted-foreground hidden sm:inline">{user.globalName || user.username} · {user.guildMember ? user.permissionLevel : "No server member access"}</span>
+                {author && user.guildMember ? <span className="hidden sm:inline"><Who author={author} /></span> : <span className="text-muted-foreground">Not a server member</span>}
                 <form action="/api/auth/logout" method="post"><button className="text-muted-foreground hover:text-primary">Sign out</button></form>
               </>
             ) : <a href="/api/auth/discord" className="text-primary hover:underline">Sign in</a>}
           </div>
         </div>
+        <nav aria-label="Wiki" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-3 flex gap-4 overflow-x-auto text-sm text-muted-foreground">
+          <Link className="hover:text-primary" href="/wiki">Home</Link>
+          <Link className="hover:text-primary" href="/wiki/search">Search</Link>
+          {level !== "public" && <>
+            <Link className="whitespace-nowrap hover:text-primary" href="/wiki/changes">Recent changes</Link>
+            <Link className="whitespace-nowrap hover:text-primary" href="/wiki/review">Suggestions</Link>
+            <Link className="whitespace-nowrap hover:text-primary" href="/wiki/new">New page</Link>
+          </>}
+        </nav>
       </div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid gap-8 lg:grid-cols-[290px_minmax(0,1fr)]">
         <aside className="hidden lg:block lg:sticky lg:top-20 self-start border border-border rounded-xl bg-card/50 p-4 max-h-[calc(100vh-7rem)] overflow-auto">

@@ -91,6 +91,8 @@ type Block =
   | { t: "table"; header: string[]; rows: string[][] }
   | { t: "details"; summary: string; body: string }
 
+export const headingId = (t: string) => t.toLowerCase().replace(/[*`]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+
 function parseTable(lines: string[], start: number): { block: Block; next: number } | null {
   const row = (l: string) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim())
   if (!lines[start].trim().startsWith("|")) return null
@@ -204,7 +206,7 @@ export function WikiMarkdown({ body }: { body: string }) {
             : b.level === 3
             ? "text-lg font-semibold mt-6 mb-2 text-foreground"
             : "text-base font-semibold mt-4 mb-2 text-foreground"
-          return <Tag key={idx} className={cls}>{inlineNodes(b.text)}</Tag>
+          return <Tag key={idx} id={headingId(b.text)} className={`${cls} scroll-mt-24`}>{inlineNodes(b.text)}</Tag>
         }
         if (b.t === "p") return <p key={idx} className="text-muted-foreground leading-relaxed my-3">{inlineNodes(b.text)}</p>
         if (b.t === "ul") return <ul key={idx} className="list-disc pl-6 space-y-1 my-3 text-muted-foreground">{b.items.map((it, i) => <li key={i}>{inlineNodes(it)}</li>)}</ul>
