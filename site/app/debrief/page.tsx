@@ -71,7 +71,7 @@ export default async function DebriefPage() {
   }
 
   if (token) {
-    redirect(`${base}/u/${encodeURIComponent(String(token))}.html?guided`)
+    redirect(`${base}/u/${encodeURIComponent(String(token))}?guided`)
   }
 
   return (

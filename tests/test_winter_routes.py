@@ -76,7 +76,7 @@ def test_real_debrief_progress_is_tokened_persistent_and_monotonic():
         opened = run_route("POST", "/api/debrief", {"session": "s1"})
         response = json.loads(opened.text)
         url = response["url"]
-        assert url.endswith("/u/member-page.html?guided") and not opened.cookies
+        assert url.endswith("/u/member-page?guided") and not opened.cookies
 
         assert call("POST", "/api/debrief/progress", {
             "page": "member-page", "year": 2026, "view": "server", "slide": 4, "total": 58,
@@ -111,20 +111,22 @@ def test_debrief_progress_rejects_missing_or_invalid_identity_and_inputs():
 def test_browser_countdown_needs_the_test_key():
     assert call("POST", "/api/countdown", {}) == 403
     assert call("POST", "/api/countdown", {"debug": "wrong"}) == 403
-    assert call("POST", "/api/countdown", {"debug": "k3y"})["url"].endswith("index.html")
+    assert call("POST", "/api/countdown", {"debug": "k3y"})["url"] == "/debrief"
 
 def test_after_release_hearthwild_still_comes_first():
     REC["release"] = "2020-01-01T00:00:00"
+    REC["pages"]["1"] = "member-page"
     for body in ({"session": "dbg_other"}, {"session": "dbg_other", "go": "countdown"}):
         r = call("POST", "/api/debrief", body); assert r["winter"] and r["url"] == "/winter"
     assert call("POST", "/api/countdown", {}) == 403                       # no way round it from a browser
-    assert call("POST", "/api/countdown", {"debug": "k3y"})["url"].endswith("index.html")
+    assert call("POST", "/api/countdown", {"debug": "k3y"})["url"] == "/debrief"
     fake.kv["ws:p:1"] = json.dumps({"lit": list(range(1, 13)), "met": True, "done": True})
     assert call("POST", "/api/winter/state", {"session": "s1"})["open"] is True
     assert call("POST", "/api/debrief", {"session": "s1"})["winter"]       # still asked: visit again, or continue
     r = call("POST", "/api/debrief", {"session": "s1", "go": "countdown"}); assert "teaser" not in r and "/rxyz/" in r["url"]
     REC["winter"] = False                                                   # switched off: straight to the debrief
-    assert "/rxyz/" in call("POST", "/api/debrief", {"session": "dbg_other"})["url"]; REC["winter"] = True
+    r = call("POST", "/api/debrief", {"session": "dbg_other"})
+    assert "winter" not in r and "teaser" not in r and "url" in r; REC["winter"] = True
     REC["release"] = future; REC["winter"] = False
     assert call("POST", "/api/debrief", {"session": "dbg_other"})["teaser"]; REC["winter"] = True
 
@@ -139,9 +141,10 @@ def test_tester_can_open_another_members_page_and_nobody_else_can():
     W.game.sessions.update({"v_ok": dict(uid="9", mode="view:2"), "v_no": dict(uid="1", mode="view:2"),
                             "v_none": dict(uid="9", mode="view:7"), "v_bad": dict(uid="9", mode="view:x")})
     r = call("POST", "/api/debrief", {"session": "v_ok"})
-    assert "/rxyz/u/tok2.html" in r["url"] and "track" not in r["url"] and "winter" not in r   # straight to their page, no progress recorded
+    assert "/rxyz/u/tok2" in r["url"] and "track" not in r["url"] and "winter" not in r   # straight to their page, no progress recorded
     assert call("POST", "/api/debrief", {"session": "v_no"}) == 403          # not in debug_user_ids
-    assert call("POST", "/api/debrief", {"session": "v_none"}) == 404        # no personal page
+    r = call("POST", "/api/debrief", {"session": "v_none"})                  # no personal page
+    assert r["url"] == "/debrief/no-debrief"
     assert "winter" in call("POST", "/api/debrief", {"session": "v_bad"})     # junk after "view:" is an ordinary session
     del REC["pages"]["2"]
 

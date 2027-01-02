@@ -44,7 +44,7 @@ def test_link():
     from utils.arcade.store import load
     host, rec = Path("data/arcade_host.txt"), load("debrief")
     if host.exists() and rec.get("release"):
-        print(f"Your test link: https://{host.read_text().strip()}/debrief/teaser.html?debug={rec['debug_key']}")
+        print(f"Your test link: https://{host.read_text().strip()}/debrief/teaser?debug={rec['debug_key']}")
 
 def set_release():
     from utils.arcade.store import load, save
@@ -146,7 +146,7 @@ def main():
               "utils/music/__init__.py": Path("utils/music/__init__.py").read_text() if Path("utils/music/__init__.py").exists() else "",
               "utils/config_manager.py": "class ConfigManager:\n    def __init__(self, f): pass\n    def load_config(self): return {}\n",
               "requirements.txt": "discord.py>=2.6\ntzdata\n", ".gitignore": ".vercel\n.env*\n__pycache__\n",
-              "vercel.json": '{"rewrites": [{"source": "/((?!debrief/).*)", "destination": "/api/index?p=/$1"}]}'}
+              "vercel.json": '{"cleanUrls": true, "rewrites": [{"source": "/((?!debrief/).*)", "destination": "/api/index?p=/$1"}]}'}
     for rel, data in files.items():
         (SITE / rel).parent.mkdir(parents=True, exist_ok=True)
         (SITE / rel).write_text(data)

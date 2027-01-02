@@ -52,7 +52,7 @@ export async function middleware(request: NextRequest) {
   const user = await verify(request.cookies.get(COOKIE)?.value)
   if (hasDenmateAccess(user)) {
     // Never show server-only debrief pages.
-    if (pathname.startsWith('/debrief/') && pathname.endsWith('/index.html') && !pathname.includes('/u/')) {
+    if (pathname.startsWith('/debrief/') && /\/index(\.html)?$/i.test(pathname) && !pathname.includes('/u/')) {
       return NextResponse.redirect(new URL('/debrief', request.url))
     }
     return NextResponse.next()

@@ -47,7 +47,7 @@
         const s = await post('/api/arcade?p=/api/websession', { slug });
         session = s.session;
         status('');
-        document.getElementById('game').src = '/games/' + encodeURIComponent(slug) + '.html';
+        document.getElementById('game').src = '/games/' + encodeURIComponent(slug);
       } catch (e) {
         status(e.message || 'Failed to load');
       }

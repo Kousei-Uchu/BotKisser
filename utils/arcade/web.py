@@ -334,13 +334,13 @@ async def route(method, path, body, headers=None):
             if body.get("go") != "countdown" or not winter.is_done(s["uid"], debug):
                 return web.json_response({"winter": True, "url": "/winter", "now": now})
             if not is_open:
-                return web.json_response({"teaser": True, "url": "/debrief/teaser.html", "release": release, "now": now})
+                return web.json_response({"teaser": True, "url": "/debrief/teaser", "release": release, "now": now})
         if not (is_open or debug):  # the countdown page, and nothing about what is behind it
-            return web.json_response({"teaser": True, "url": "/debrief/teaser.html", "release": release, "now": now})
+            return web.json_response({"teaser": True, "url": "/debrief/teaser", "release": release, "now": now})
         tok = rec["pages"].get(view or s["uid"])  # no personal page: never show the server-only debrief
         if not tok:
-            return web.json_response({"url": "/debrief/no-debrief.html", "now": now})
-        url = f"{base}/u/{tok}.html"
+            return web.json_response({"url": "/debrief/no-debrief", "now": now})
+        url = f"{base}/u/{tok}"
         track = "&preview" if debug or view else ""
         return web.json_response({"url": f"{url}?guided{track}", "now": now})
     if method == "POST" and path == "/api/websession":
