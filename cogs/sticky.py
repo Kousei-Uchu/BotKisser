@@ -20,7 +20,7 @@ class Sticky(commands.Cog):
         self.pending_updates = {}       # channel_id -> asyncio.Task
         self.inactivity_time = self.config.get("inactivity_time", 5)  # seconds
         self.update_versions = {}       # channel_id -> int
-        self.in_progress = set()        # channel_ids currently mid delete/send — do not cancel
+        self.in_progress = set()        # channel_ids currently mid delete/send - do not cancel
 
 
         self.sticky_ready_task.start()
@@ -177,7 +177,7 @@ class Sticky(commands.Cog):
             self.update_versions[cid] = self.update_versions.get(cid, 0) + 1
             version = self.update_versions[cid]
 
-            # ❌ cancel old task — but never if it's already mid delete/send
+            # ❌ cancel old task - but never if it's already mid delete/send
             task = self.pending_updates.get(cid)
             if task and not task.done() and cid not in self.in_progress:
                 task.cancel()

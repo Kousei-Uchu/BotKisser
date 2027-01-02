@@ -126,7 +126,7 @@ class PurgeGroup(app_commands.Group):
         await interaction.followup.send(embed=discord.Embed(
             title="Purge Complete",
             description=f"✅ Deleted **{deleted}** messages",
-            color=discord.Color.blurple()   # () — was missing, caused a Discord API error
+            color=discord.Color.blurple()   # () - was missing, caused a Discord API error
         ))
 
 # ------------------------

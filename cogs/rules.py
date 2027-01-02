@@ -963,7 +963,7 @@ class ReportModal(discord.ui.Modal):
             color=discord.Color.orange(),
         )
         embed.add_field(name="Report type", value=report_type["label"], inline=True)
-        embed.add_field(name="Anonymous", value="Yes — your identity will not be shown to staff" if anonymous else "No — staff can see who submitted this", inline=True)
+        embed.add_field(name="Anonymous", value="Yes - your identity will not be shown to staff" if anonymous else "No - staff can see who submitted this", inline=True)
         embed.add_field(name=str(self.subject.label), value=str(self.subject.value)[:1024], inline=False)
         embed.add_field(name=str(self.details.label), value=str(self.details.value)[:1024], inline=False)
         if str(self.evidence.value).strip():
@@ -1008,7 +1008,7 @@ class ReportConfirmView(discord.ui.View):
             anonymous=self.anonymous,
         )
         if ok:
-            msg = "✅ Thanks — your anonymous tip was sent to staff." if self.anonymous else "✅ Thanks — your report was sent to staff for review."
+            msg = "✅ Thanks - your anonymous tip was sent to staff." if self.anonymous else "✅ Thanks - your report was sent to staff for review."
             await interaction.edit_original_response(content=msg, view=None)
         else:
             await interaction.edit_original_response(content="❌ I couldn't send your report to staff right now. Please contact a moderator directly.", view=None)

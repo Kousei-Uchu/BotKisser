@@ -44,12 +44,12 @@ Vercel deploy.
 
 ## Config (env)
 
-- `DEN_DEBRIEF_SCHEDULE_ENABLED` (default `1`) — enable nightly scheduler.
-- `DEN_DEBRIEF_SCHEDULE_AT` (default `00:00`, Sydney time) — daily run time.
-- `DEN_DEBRIEF_LAST_RUN` (default `2026-12-25 23:59`, Sydney time) — last automatic run.
-- `DEN_DEBRIEF_SCHEDULE_PUBLISH` (default `1`) — stage/update store after scheduled render.
-- `DEN_DEBRIEF_SCHEDULE_DEPLOY` (default `1`) — run full Vercel deploy after scheduled render.
-- `DEN_DEBRIEF_GUILD` / `DISCORD_GUILD` — guild to render.
-- `DEN_DEBRIEF_YEAR` (default current Sydney year) — debrief year.
-- `DEN_DEBRIEF_DB` / `DEN_DEBRIEF_OUT` — override DB/output paths.
-- `DEN_ANALYTICS_DB` — optional explicit analytics.db path.
+- `DEN_DEBRIEF_SCHEDULE_ENABLED` (default `1`) - enable nightly scheduler.
+- `DEN_DEBRIEF_SCHEDULE_AT` (default `00:00`, Sydney time) - daily run time.
+- `DEN_DEBRIEF_LAST_RUN` (default `2026-12-25 23:59`, Sydney time) - last automatic run.
+- `DEN_DEBRIEF_SCHEDULE_PUBLISH` (default `1`) - stage/update store after scheduled render.
+- `DEN_DEBRIEF_SCHEDULE_DEPLOY` (default `1`) - run full Vercel deploy after scheduled render.
+- `DEN_DEBRIEF_GUILD` / `DISCORD_GUILD` - guild to render.
+- `DEN_DEBRIEF_YEAR` (default current Sydney year) - debrief year.
+- `DEN_DEBRIEF_DB` / `DEN_DEBRIEF_OUT` - override DB/output paths.
+- `DEN_ANALYTICS_DB` - optional explicit analytics.db path.

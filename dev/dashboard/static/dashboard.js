@@ -148,7 +148,7 @@
 
   function formatNumber(value) {
     const number = Number(value);
-    return Number.isFinite(number) ? number.toLocaleString() : "—";
+    return Number.isFinite(number) ? number.toLocaleString() : "-";
   }
 
   function formatDate(value, options = {}) {
@@ -269,9 +269,9 @@
     const guild = overview.data.guilds.find((item) => item.id === currentGuild()) || overview.data.guilds[0];
     const openTickets = tickets.data?.tickets.filter((ticket) => !ticket.closed_at) || [];
     const cases = moderation.data?.modlogs || [];
-    const latency = overview.data.latency_ms == null ? "—" : `${overview.data.latency_ms} ms`;
+    const latency = overview.data.latency_ms == null ? "-" : `${overview.data.latency_ms} ms`;
     const messageTotal = analytics.data ? formatNumber(analytics.data.summary.messages) : "Unavailable";
-    const memberTotal = guild ? formatNumber(guild.members) : "—";
+    const memberTotal = guild ? formatNumber(guild.members) : "-";
 
     document.getElementById("overview-metrics").innerHTML = metricCards([
       { label: "Community members", value: memberTotal, foot: guild?.name || "Selected server", icon: "♙" },
@@ -677,7 +677,7 @@
             return `<td><span class="table-member">${memberAvatar({ display_name: row.member_name, avatar_url: row.avatar_url })}<span>${escapeHtml(row.member_name || "Member not in cache")}</span></span></td>`;
           }
           const value = column === "channel_name" ? row.channel_name ? `#${row.channel_name}` : "Channel not in cache"
-            : row[column] == null ? "—" : row[column];
+            : row[column] == null ? "-" : row[column];
           return `<td>${escapeHtml(value)}</td>`;
         }).join("")}</tr>`).join("")}</tbody>
       </table>
@@ -1050,7 +1050,7 @@
       state.dbTotal = data.total || 0;
       const cols = data.columns || [];
       const rows = data.rows || [];
-      meta.textContent = `${state.dbName} / ${state.dbTable} — ${state.dbTotal} rows total`;
+      meta.textContent = `${state.dbName} / ${state.dbTable} - ${state.dbTotal} rows total`;
       const end = Math.min(state.dbOffset + rows.length, state.dbTotal);
       label.textContent = state.dbTotal ? `${state.dbOffset + 1}-${end} of ${state.dbTotal}` : "0 rows";
       if (!rows.length) { wrap.innerHTML = renderEmpty("No rows."); return; }
@@ -1193,8 +1193,8 @@
             <td>${progressCell(member.server, "Not started")}</td>
             <td>${progressCell(member.personal, member.personal_available === false ? "No personal page" : "Not started")}</td>
             <td>${progressCell(combinedProgress(member), "Not started")}</td>
-            <td>${member.n_final_message_access === true ? "✅ Yes" : (member.n_final_message_access === false ? "No" : "—")}</td>
-            <td>${member.updated_at ? new Date(Number(member.updated_at) * 1000).toLocaleString() : "—"}</td>
+            <td>${member.n_final_message_access === true ? "✅ Yes" : (member.n_final_message_access === false ? "No" : "-")}</td>
+            <td>${member.updated_at ? new Date(Number(member.updated_at) * 1000).toLocaleString() : "-"}</td>
           </tr>
         `).join("")}</tbody>
       </table>
@@ -1622,8 +1622,8 @@ async function loadSite() {
       ["Package", escapeHtml(data.package_name || "(unknown)")],
       ["Site dir", `<code>${escapeHtml(data.site_dir || "")}</code>`],
       ["Vercel project", escapeHtml(link.projectName || link.projectId || (linked ? (linkMode === "git_or_env" ? "linked by git/env (no project.json)" : "linked") : "not linked"))],
-      ["Vercel org", escapeHtml(link.orgId || "—")],
-      ["Project ID", `<code>${escapeHtml(link.projectId || "—")}</code>`],
+      ["Vercel org", escapeHtml(link.orgId || "-")],
+      ["Project ID", `<code>${escapeHtml(link.projectId || "-")}</code>`],
       ["Link mode", escapeHtml(linkMode)],
       [".env.local", envLocal.present ? `<code>${escapeHtml(envLocal.path || "")}</code>${envLocal.has_vercel_token ? " (Vercel token present)" : ""}` : "missing"],
       ["Deploy cwd", `<code>${escapeHtml(data.deploy_cwd || "")}</code>`],

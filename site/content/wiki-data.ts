@@ -1024,7 +1024,7 @@ export const wikiPages: WikiPage[] = [
     "subgroup": "Overview",
     "summary": "Overview of the Musical Memories ARG project.",
     "access": "member",
-    "body": "**Musical Memories** is an alternate-reality game (ARG) project for The Den.\n\nIt mixes story, puzzles, Discord community play, and web-based moments. Players follow clues, solve puzzles, and uncover story pieces over time.\n\n## Status\n\n- **Arc 1** — completed. See the [Arc 1 summary](/wiki/arg/arc-1) and [Archive](/wiki/arg/archive).\n- **Arc 2** — on hold: play stopped on 6 January 2026. See [Arc 2](/wiki/arg/arc-2).\n- **Winter Signal** — seasonal story game. See [Winter Signal](/wiki/arg/archive/winter-signal).\n\n## How it works (general)\n\n- Clues may appear in Discord, on the site, or in other places.\n- Puzzles are meant to be solved by reasoning and collaboration.\n- The wiki keeps lore/records organized so players can catch up.\n\n## Archive\n\nThe full Musical Memories archive is now native to the wiki: [Open ARG Archive](/wiki/arg/archive).\n\n## Notes for editors\n\nARG pages are core pages, so member edits wait for staff approval. Keep unreleased answers out.\n"
+    "body": "**Musical Memories** is an alternate-reality game (ARG) project for The Den.\n\nIt mixes story, puzzles, Discord community play, and web-based moments. Players follow clues, solve puzzles, and uncover story pieces over time.\n\n## Status\n\n- **Arc 1** - completed. See the [Arc 1 summary](/wiki/arg/arc-1) and [Archive](/wiki/arg/archive).\n- **Arc 2** - on hold: play stopped on 6 January 2026. See [Arc 2](/wiki/arg/arc-2).\n- **Winter Signal** - seasonal story game. See [Winter Signal](/wiki/arg/archive/winter-signal).\n\n## How it works (general)\n\n- Clues may appear in Discord, on the site, or in other places.\n- Puzzles are meant to be solved by reasoning and collaboration.\n- The wiki keeps lore/records organized so players can catch up.\n\n## Archive\n\nThe full Musical Memories archive is now native to the wiki: [Open ARG Archive](/wiki/arg/archive).\n\n## Notes for editors\n\nARG pages are core pages, so member edits wait for staff approval. Keep unreleased answers out.\n"
   },
   {
     "slug": [
@@ -1081,7 +1081,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "arc-1-synopsis"
     ],
-    "title": "Arc 1 — Synopsis",
+    "title": "Arc 1 - Synopsis",
     "group": "ARG",
     "subgroup": "Arc 1 Archive",
     "summary": "Arc 1 plot synopsis.",
@@ -1094,7 +1094,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "arc-1-transmission"
     ],
-    "title": "Arc 1 — Final Transmission",
+    "title": "Arc 1 - Final Transmission",
     "group": "ARG",
     "subgroup": "Arc 1 Archive",
     "summary": "The final transmission text from Arc 1.",
@@ -1107,7 +1107,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "arc-1-timeline"
     ],
-    "title": "Arc 1 — Timeline",
+    "title": "Arc 1 - Timeline",
     "group": "ARG",
     "subgroup": "Arc 1 Archive",
     "summary": "Arc 1 timeline.",
@@ -1120,7 +1120,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "arc-1-puzzles"
     ],
-    "title": "Arc 1 — Puzzle Chain",
+    "title": "Arc 1 - Puzzle Chain",
     "group": "ARG",
     "subgroup": "Arc 1 Archive",
     "summary": "Arc 1 puzzle chain.",
@@ -1133,7 +1133,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "arc-1-memories"
     ],
-    "title": "Arc 1 — The 15 Memories",
+    "title": "Arc 1 - The 15 Memories",
     "group": "ARG",
     "subgroup": "Arc 1 Archive",
     "summary": "The 15 Musical Memories from Arc 1.",
@@ -1146,7 +1146,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "arc-1-tracking-sheet"
     ],
-    "title": "Arc 1 — Tracking Sheet",
+    "title": "Arc 1 - Tracking Sheet",
     "group": "ARG",
     "subgroup": "Arc 1 Archive",
     "summary": "The players' tracking sheet.",
@@ -1159,7 +1159,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "arc-1-pins"
     ],
-    "title": "Arc 1 — Pinned Messages",
+    "title": "Arc 1 - Pinned Messages",
     "group": "ARG",
     "subgroup": "Arc 1 Archive",
     "summary": "Pinned messages from Arc 1.",
@@ -1172,7 +1172,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "arc-1-open-questions"
     ],
-    "title": "Arc 1 — Open Questions",
+    "title": "Arc 1 - Open Questions",
     "group": "ARG",
     "subgroup": "Arc 1 Archive",
     "summary": "Open questions from Arc 1.",
@@ -1185,7 +1185,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "arc-2-synopsis"
     ],
-    "title": "Arc 2 — Synopsis",
+    "title": "Arc 2 - Synopsis",
     "group": "ARG",
     "subgroup": "Arc 2 Archive",
     "summary": "Arc 2 plot synopsis (archived).",
@@ -1198,7 +1198,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "arc-2-timeline"
     ],
-    "title": "Arc 2 — Timeline",
+    "title": "Arc 2 - Timeline",
     "group": "ARG",
     "subgroup": "Arc 2 Archive",
     "summary": "Arc 2 timeline (archived).",
@@ -1211,7 +1211,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "arc-2-puzzles"
     ],
-    "title": "Arc 2 — Puzzle Chain",
+    "title": "Arc 2 - Puzzle Chain",
     "group": "ARG",
     "subgroup": "Arc 2 Archive",
     "summary": "Arc 2 puzzle chain (archived).",
@@ -1224,7 +1224,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "arc-2-pins"
     ],
-    "title": "Arc 2 — Pinned Messages",
+    "title": "Arc 2 - Pinned Messages",
     "group": "ARG",
     "subgroup": "Arc 2 Archive",
     "summary": "Pinned messages from Arc 2 (archived).",
@@ -1237,7 +1237,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "arc-2-open-questions"
     ],
-    "title": "Arc 2 — Open Questions",
+    "title": "Arc 2 - Open Questions",
     "group": "ARG",
     "subgroup": "Arc 2 Archive",
     "summary": "Open questions from Arc 2 (archived).",
@@ -1250,7 +1250,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "winter-signal"
     ],
-    "title": "Winter Signal — Overview",
+    "title": "Winter Signal - Overview",
     "group": "ARG",
     "subgroup": "Winter Signal",
     "summary": "Winter Signal seasonal ARG overview.",
@@ -1263,7 +1263,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "winter-signal-days"
     ],
-    "title": "Winter Signal — Days 1–12",
+    "title": "Winter Signal - Days 1–12",
     "group": "ARG",
     "subgroup": "Winter Signal",
     "summary": "Winter Signal lantern riddles and answers.",
@@ -1276,7 +1276,7 @@ export const wikiPages: WikiPage[] = [
       "archive",
       "winter-signal-final-message"
     ],
-    "title": "Winter Signal — N's Final Message",
+    "title": "Winter Signal - N's Final Message",
     "group": "ARG",
     "subgroup": "Winter Signal",
     "summary": "N.'s final message from Winter Signal.",

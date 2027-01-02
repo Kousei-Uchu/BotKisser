@@ -128,7 +128,7 @@ class Analytics(commands.Cog):
         if games:
 
             text = "\n".join(
-                f"🎮 {g['game']} — {g['count']}"
+                f"🎮 {g['game']} - {g['count']}"
                 for g in games
             )
 
@@ -176,7 +176,7 @@ class Analytics(commands.Cog):
 
             name = user.display_name if user else row["user_id"]
 
-            text += f"**{i}. {name}** — {row['message_count']} messages\n"
+            text += f"**{i}. {name}** - {row['message_count']} messages\n"
 
         embed = discord.Embed(
             title="Server Activity Leaderboard",

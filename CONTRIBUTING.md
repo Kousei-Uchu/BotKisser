@@ -25,12 +25,12 @@ Thank you for helping improve the bot. This document covers the workflow, code s
 
 ## Code style
 
-- **Python 3.11+** — use modern syntax (`match`, `X | Y` unions, `datetime.UTC`, etc.)
-- **Formatting** — 4-space indentation, 100-character line limit, consistent alignment of related assignments.
-- **Imports** — stdlib first, then third-party, then local; one blank line between groups.
-- **Type hints** — add them to all new functions.
-- **Docstrings** — one-line docstrings for public methods that aren't self-explanatory.
-- **No magic numbers** — constants at the top of the file or pulled from `config.json`.
+- **Python 3.11+** - use modern syntax (`match`, `X | Y` unions, `datetime.UTC`, etc.)
+- **Formatting** - 4-space indentation, 100-character line limit, consistent alignment of related assignments.
+- **Imports** - stdlib first, then third-party, then local; one blank line between groups.
+- **Type hints** - add them to all new functions.
+- **Docstrings** - one-line docstrings for public methods that aren't self-explanatory.
+- **No magic numbers** - constants at the top of the file or pulled from `config.json`.
 
 ---
 
@@ -38,7 +38,7 @@ Thank you for helping improve the bot. This document covers the workflow, code s
 
 1. Create `cogs/my_feature.py`.
 2. Inherit from `commands.Cog`.
-3. Add the matching DB handler in `utils/db_handlers/my_feature_db.py` if you need persistence. Use the `SQLHandler` wrapper — do **not** open raw `sqlite3` connections in cogs.
+3. Add the matching DB handler in `utils/db_handlers/my_feature_db.py` if you need persistence. Use the `SQLHandler` wrapper - do **not** open raw `sqlite3` connections in cogs.
 4. Register the cog in `main.py`'s `load_cogs()` (it loads all `.py` files in `cogs/` automatically, so just dropping the file is enough).
 5. Add the relevant section to `config.json` and document it in `wiki/config-reference.md`.
 
@@ -47,8 +47,8 @@ Thank you for helping improve the bot. This document covers the workflow, code s
 ## Database rules
 
 - All DB access goes through `utils/sql_handler.py`. Never call `sqlite3` directly in a cog.
-- Each `execute()` call already commits — do not add extra commits or call `conn.commit()`.
-- Do not call `conn.commit()`, `conn.lastrowid()`, or `cursor.execute()` — these methods do not exist on `SQLHandler`.
+- Each `execute()` call already commits - do not add extra commits or call `conn.commit()`.
+- Do not call `conn.commit()`, `conn.lastrowid()`, or `cursor.execute()` - these methods do not exist on `SQLHandler`.
 - Use `INSERT OR IGNORE` / `INSERT OR REPLACE` for upserts.
 - Add `CREATE TABLE IF NOT EXISTS` in the DB handler's `_init_tables()` method.
 

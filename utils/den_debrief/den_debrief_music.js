@@ -1,5 +1,5 @@
 /* ============================================================================
-   DEN MIX — procedural soundtrack engine for Den Debrief
+   DEN MIX - procedural soundtrack engine for Den Debrief
    Derived from analysis of track_1..4: 117–123 BPM, bass-led (gliding sub),
    minor/phrygian worlds in E / G# / B (the three notes of an E-major chord),
    four-on-floor + half-time feels, filter-cut breaks (highs drop, bass stays),

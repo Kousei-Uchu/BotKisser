@@ -165,7 +165,7 @@ class Leveling(commands.Cog):
         for uid, stats in top:
             member = interaction.guild.get_member(int(uid))
             name = member.display_name if member else f"<@{uid}>"
-            html += f"<li>{name} — Level {stats['level']} ({stats['xp']} XP)</li>"
+            html += f"<li>{name} - Level {stats['level']} ({stats['xp']} XP)</li>"
         html += "</ol></div>"
 
         image_path = self.render_html_to_image(html, "level")

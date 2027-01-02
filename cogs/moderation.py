@@ -90,7 +90,7 @@ class Moderation(commands.Cog):
         def top_role_excluding_muted(m):
             roles = [r for r in m.roles if r != muted_role]
             if not roles:
-                return m.top_role  # fallback — handles @everyone-only members safely
+                return m.top_role  # fallback - handles @everyone-only members safely
             return sorted(roles, key=lambda r: r.position, reverse=True)[0]
 
         if interaction.user == member:

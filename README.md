@@ -100,7 +100,7 @@ The Winter Signal dashboard page is limited to `ARCADE_SERVER_ID`; it lists real
 
 The Debrief progress page shows the furthest server and personal slide reached by members who open the published debrief through `/debrief`. Demo previews are excluded. The admin-only `/debriefpost` command posts the 12 Days of Winter Signal announcement in the channel where it is used.
 
-The dashboard's event journal records Discord events dispatched to the bot and dashboard-managed changes in `data/analytics.db`. It retains full message content and any event snapshots exposed by Discord.py (including edits/deletions when available) indefinitely, as requested. It does not capture every Discord platform or network event—only events the bot receives and dispatches. The database can grow without bound; protect and monitor its disk usage, and do not share it as it may contain private conversation content.
+The dashboard's event journal records Discord events dispatched to the bot and dashboard-managed changes in `data/analytics.db`. It retains full message content and any event snapshots exposed by Discord.py (including edits/deletions when available) indefinitely, as requested. It does not capture every Discord platform or network event-only events the bot receives and dispatches. The database can grow without bound; protect and monitor its disk usage, and do not share it as it may contain private conversation content.
 
 ---
 
@@ -144,13 +144,13 @@ bot/
 
 All behaviour is controlled by `config.json`. Key sections:
 
-- **`moderation`** — mute role, log channels, DM templates
-- **`leveling`** — XP range, level-up message, channel, role rewards
-- **`ticket`** — category, staff roles, panel channel
-- **`fireboard`** — reaction emoji, threshold, output channel
-- **`logging`** — per-event log channel IDs
-- **`intro`** — intro channel, age roles, Excel export path
-- **`analytics`** — enable/disable tracking
+- **`moderation`** - mute role, log channels, DM templates
+- **`leveling`** - XP range, level-up message, channel, role rewards
+- **`ticket`** - category, staff roles, panel channel
+- **`fireboard`** - reaction emoji, threshold, output channel
+- **`logging`** - per-event log channel IDs
+- **`intro`** - intro channel, age roles, Excel export path
+- **`analytics`** - enable/disable tracking
 
 Full field reference: [wiki/config-reference.md](wiki/config-reference.md)
 

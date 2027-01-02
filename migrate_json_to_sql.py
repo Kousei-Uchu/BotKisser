@@ -7,7 +7,7 @@ them into the SQLite databases used by the new codebase.
 Run ONCE from the bot root directory:
     python migrate_json_to_sql.py
 
-Safe to re-run — uses INSERT OR IGNORE / INSERT OR REPLACE so duplicates
+Safe to re-run - uses INSERT OR IGNORE / INSERT OR REPLACE so duplicates
 are silently skipped.
 
 Files read:
@@ -21,9 +21,9 @@ Files read:
                                                 server_hours, games)
 
 Files NOT migrated (no longer used / superseded):
-  data/ticket.json        — ticket state is ephemeral; open tickets will
+  data/ticket.json        - ticket state is ephemeral; open tickets will
                             be re-created naturally.
-  data/fireboard.json     — only stores repost message IDs; stale after
+  data/fireboard.json     - only stores repost message IDs; stale after
                             repost messages were deleted.
 
 Usage:

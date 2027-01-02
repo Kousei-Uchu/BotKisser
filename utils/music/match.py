@@ -43,9 +43,9 @@ _BRACKETED_NOISE_RE = re.compile(
     r"\s*[\[(][^)\]]*(official|audio|video|lyric|visualizer|hd|4k|topic)[^)\]]*[\])]\s*",
     re.I,
 )
-_TRAILING_DASH_RE = re.compile(r"\s*[-–—]\s*$")
+_TRAILING_DASH_RE = re.compile(r"\s*[-–-]\s*$")
 _WS_RE = re.compile(r"\s+")
-_DASH_SPLIT_RE = re.compile(r"\s[-–—]\s")
+_DASH_SPLIT_RE = re.compile(r"\s[-–-]\s")
 
 
 def normalize_text(value: str) -> str:

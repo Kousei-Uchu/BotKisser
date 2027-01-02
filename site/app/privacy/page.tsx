@@ -2,7 +2,7 @@ import { Navigation } from "@/components/navigation"
 import Link from "next/link"
 
 export const metadata = {
-  title: "Privacy Policy — Botkisser / The Den",
+  title: "Privacy Policy - Botkisser / The Den",
   description: "Privacy Policy for Botkisser and The Den services.",
 }
 

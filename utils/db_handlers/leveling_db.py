@@ -22,7 +22,7 @@ class LevelingDB:
         """)
 
     # ------------------------------------------------------------------
-    #  CRUD — all synchronous to match SQLHandler
+    #  CRUD - all synchronous to match SQLHandler
     # ------------------------------------------------------------------
 
     async def get_user(self, guild_id, user_id):

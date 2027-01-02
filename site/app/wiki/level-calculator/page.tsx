@@ -2,7 +2,7 @@ import { LevelCalculator } from "./level-calculator"
 import { Gate } from "@/components/wiki-ui"
 import { getViewer } from "@/lib/wiki-identity"
 
-export const metadata = { title: "Level XP Calculator — The Den Wiki" }
+export const metadata = { title: "Level XP Calculator - The Den Wiki" }
 
 export default async function LevelCalculatorWikiPage() {
   if ((await getViewer()).level === "public") return <Gate title="Level XP Calculator" need="member" next="/wiki/level-calculator" />

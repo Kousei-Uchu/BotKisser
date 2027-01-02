@@ -61,14 +61,14 @@ class Fun(commands.Cog):
 
     @staticmethod
     def _check_mc_online(minecraft_ip: str) -> bool:
-        """Blocking mcstatus lookup — always call via asyncio.to_thread from async code."""
+        """Blocking mcstatus lookup - always call via asyncio.to_thread from async code."""
         server = JavaServer.lookup(minecraft_ip)
         status = server.status()
         return status.players.max != 0
 
     @staticmethod
     def _cdp_endpoint_ready(port: int) -> bool:
-        """Blocking check — always call via asyncio.to_thread from async code."""
+        """Blocking check - always call via asyncio.to_thread from async code."""
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=1):
                 return True
@@ -86,8 +86,8 @@ class Fun(commands.Cog):
         poll_timeout: Optional[float] = 300.0,
     ) -> bool:
         """
-        1. Launches a plain, real Chromium process — no Selenium/Playwright launch
-           flags, no --headless — under an invisible Xvfb virtual display, so
+        1. Launches a plain, real Chromium process - no Selenium/Playwright launch
+           flags, no --headless - under an invisible Xvfb virtual display, so
            nothing appears on your actual screen.
         2. Attaches to it over the Chrome DevTools Protocol (CDP) using
            Playwright's connect_over_cdp, rather than launching the browser via
@@ -95,8 +95,8 @@ class Fun(commands.Cog):
            Playwright/Selenium's own launch process (e.g. the --enable-automation
            switch and related tells).
         3. Clicks the actual start button element via a real CDP-dispatched mouse
-           click — the kind of trusted input event Google's click-fraud checks
-           look for — rather than invoking a JS handler directly.
+           click - the kind of trusted input event Google's click-fraud checks
+           look for - rather than invoking a JS handler directly.
         4. Polls the Minecraft server at `minecraft_ip` via mcstatus until
            status.players.max != 0 (i.e. "online").
         5. Closes Chromium and the virtual display, only once the outcome (online
@@ -146,7 +146,7 @@ class Fun(commands.Cog):
             env = os.environ.copy()
             env["DISPLAY"] = self._XVFB_DISPLAY
 
-            # 1. Invisible virtual display — Chromium renders into this, not your screen
+            # 1. Invisible virtual display - Chromium renders into this, not your screen
             logger.info(f"Starting Xvfb on display {self._XVFB_DISPLAY} ...")
             xvfb_proc = subprocess.Popen(
                 ["Xvfb", self._XVFB_DISPLAY, "-screen", "0", self._XVFB_RESOLUTION],
@@ -155,7 +155,7 @@ class Fun(commands.Cog):
             )
             await asyncio.sleep(1.0)
 
-            # 2. A plain Chromium process. No --headless, no automation switches —
+            # 2. A plain Chromium process. No --headless, no automation switches -
             # just a debug port for us to attach to after the fact. We pick a
             # fresh random port every run so we can never accidentally attach to
             # some other (stale/unrelated) Chromium already listening somewhere.
@@ -222,7 +222,7 @@ class Fun(commands.Cog):
 
                 context = browser.contexts[0] if browser.contexts else await browser.new_context()
 
-                # Find the tab that actually navigated to our URL — there may be
+                # Find the tab that actually navigated to our URL - there may be
                 # an initial blank tab alongside the one we care about.
                 page = None
                 for candidate in context.pages:
@@ -419,7 +419,7 @@ class Fun(commands.Cog):
                     img.save(rev_buf2, format="PNG")
                     rev_buf2.seek(0)
                     file = discord.File(rev_buf2, filename="pokemon.png")
-                    msg = f"✅ Correct! It's **{target_name}**!" if self.correct else f"❌ Nope — it's **{target_name}**!"
+                    msg = f"✅ Correct! It's **{target_name}**!" if self.correct else f"❌ Nope - it's **{target_name}**!"
                     await btn_interaction.response.edit_message(content=msg, attachments=[file], view=view)
 
             sil_buf2 = io.BytesIO()
@@ -471,7 +471,7 @@ class Fun(commands.Cog):
         await interaction.response.send_message("Minecraft server is starting!", ephemeral=True)
 
         try:
-            # Playwright's async API runs natively on the bot's event loop —
+            # Playwright's async API runs natively on the bot's event loop -
             # no need to offload this to a thread the way Selenium required.
             success = await self.start_server_and_wait_online(
                 page_url="https://falixnodes.net/s/153t0a31linyo",

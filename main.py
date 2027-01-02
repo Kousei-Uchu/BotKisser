@@ -98,7 +98,7 @@ async def load_cogs():
                 print(f'Failed to load cog {filename}: {e}')
 
 
-# setup_hook runs once before the bot connects — safe for cog loading and tree sync
+# setup_hook runs once before the bot connects - safe for cog loading and tree sync
 async def setup_hook():
     await load_cogs()
     analytics_cog = bot.get_cog("Analytics")

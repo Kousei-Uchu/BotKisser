@@ -899,7 +899,7 @@ class ArtFightCog(commands.GroupCog, name="af", description="Manage your linked 
         logger.info("Linked Discord user %s to ArtFight user '%s'.", interaction.user.id, username)
 
         await interaction.followup.send(
-            f"Linked to ArtFight user **{username}**! Starting your initial sync now — "
+            f"Linked to ArtFight user **{username}**! Starting your initial sync now - "
             f"this year's attacks will start appearing shortly.",
             ephemeral=True,
         )
@@ -959,7 +959,7 @@ class ArtFightCog(commands.GroupCog, name="af", description="Manage your linked 
         await interaction.response.defer(ephemeral=True, thinking=True)
         posted = await self.sync_user(user)
         await interaction.followup.send(
-            f"Resumed! Sync complete — {posted} new attack(s) posted.", ephemeral=True
+            f"Resumed! Sync complete - {posted} new attack(s) posted.", ephemeral=True
         )
 
     @app_commands.command(name="unlink", description="Unlink your ArtFight account from Discord.")
@@ -1055,7 +1055,7 @@ class ArtFightCog(commands.GroupCog, name="af", description="Manage your linked 
 
         await interaction.response.defer(ephemeral=True, thinking=True)
         posted = await self.sync_user(user)
-        await interaction.followup.send(f"Sync complete — {posted} new attack(s) posted.", ephemeral=True)
+        await interaction.followup.send(f"Sync complete - {posted} new attack(s) posted.", ephemeral=True)
 
 
 # --------------------------------------------------------------------------- #

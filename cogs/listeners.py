@@ -37,7 +37,7 @@ class Listeners(commands.Cog):
             await analytics_cog.process_status_change(before, after)
 
     # NOTE: Fireboard's on_reaction_add listener fires directly from the Fireboard
-    # cog — no need to proxy it here.  The old call to fireboard_react_add() was
+    # cog - no need to proxy it here.  The old call to fireboard_react_add() was
     # referencing a method that doesn't exist and has been removed.
 
     @commands.Cog.listener()
