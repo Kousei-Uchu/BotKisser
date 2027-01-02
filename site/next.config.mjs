@@ -6,6 +6,11 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  // files the Activity's pages are built from, read when the page is asked for
+  outputFileTracingIncludes: {
+    "/activity": ["./activity/**", "./games/**"],
+    "/game/*": ["./games/**"],
+  },
   async redirects() {
     const old = (form, destination) => ({ source: "/verify", has: [{ type: "query", key: "form", value: form }], destination, permanent: false })
     return [

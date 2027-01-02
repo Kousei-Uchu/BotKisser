@@ -42,9 +42,7 @@ export async function middleware(request: NextRequest) {
   // Discord Activity loads the configured root URL; serve arcade shell when launched as an Activity.
   if (pathname === '/') {
     if (request.nextUrl.searchParams.has('frame_id') || request.nextUrl.searchParams.has('instance_id')) {
-      const url = new URL('/api/arcade', request.url)
-      url.searchParams.set('p', '/')
-      return NextResponse.rewrite(url)
+      return NextResponse.rewrite(new URL('/activity', request.url))
     }
     return NextResponse.next()
   }

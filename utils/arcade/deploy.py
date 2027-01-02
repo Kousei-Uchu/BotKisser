@@ -137,6 +137,7 @@ def main():
     # only arcade files are staged: never .env or the rest of the bot
     paths = [
         "cogs/arcade.py",
+        "site/activity/shell.html",
         *map(str, Path("utils/arcade").glob("*.py")),
         *map(str, Path("utils/music").glob("*.py")),
         *map(str, Path("games").glob("*.*")),

@@ -1,0 +1,117 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#06202f;color:#fff;font:700 16px ui-rounded,"Nunito",system-ui,sans-serif}
+main{background:radial-gradient(#fff2 1.5px,transparent 2px) 0 0/26px 26px}
+h1{text-align:center;text-shadow:0 4px #d387ca}h3{color:#28cbaa}.mascot{display:block;margin:auto;max-width:140px;max-height:140px}.empty{width:120px;height:120px;border:3px dashed #28cbaa;border-radius:24px;display:grid;place-items:center;color:#28cbaa}
+body{display:flex;flex-direction:column;padding-top:max(env(safe-area-inset-top),var(--discord-safe-area-inset-top,0px));padding-bottom:max(env(safe-area-inset-bottom),var(--discord-safe-area-inset-bottom,0px))}
+button{font:inherit;color:#fff;background:#14506b;border:0;border-radius:10px;padding:8px 12px;cursor:pointer}button.on{background:#d387ca;color:#06202f}
+nav{display:flex;gap:6px;padding:6px;align-items:center;flex-wrap:wrap}nav b{flex:1}
+body{position:fixed;inset:0;width:100%}iframe{flex:1;width:100%;border:0;min-height:0;display:block}main{flex:1;overflow:auto;padding:16px;width:100%;max-width:640px;margin:auto}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}#cards button{padding:18px;text-align:left}small{display:block;color:#aab3d0}
+p{margin:6px 0}.faces{display:flex;flex-wrap:wrap;gap:3px;margin-top:8px;min-height:26px}.faces i{position:relative;width:26px;height:26px;border-radius:50%;background:#3f5d72;display:grid;place-items:center;font-style:normal;overflow:hidden}.faces img{position:absolute;inset:0;width:100%}
+[hidden]{display:none!important}
+.top{display:flex;justify-content:flex-end}#music{margin-left:auto}
+</style>
+<body><main>Connecting…</main>
+<script>__MUSIC__</script>
+<script type=module>
+import {DiscordSDK} from "/npm/@discord/embedded-app-sdk@2.0.0/+esm";
+const id="__ID__", sdk=new DiscordSDK(id);
+const HELP={
+deepdive:["Press start to get a prompt.","Type an answer and press Enter before time runs out.","Rarer answers take you deeper and score more."],
+words:["Guess the hidden word in six tries.","Green: right letter, right spot. Yellow: in the word, wrong spot.","Practice lets you pick the word length."],
+shoals:["Sixteen words hide four groups of four.","Tap four that belong together, then Submit.","Four mistakes ends the game."],
+anchor:["You have 90 seconds, starting when the game opens.","Make words of three letters or more from the letters shown.","Every word must use the anchor letter."],
+ladder:["Turn the first word into the goal word.","Change exactly one letter each step.","Fewer steps score more."],
+echo:["Answer the prompt once.","Score a point for every player who says the same, so think like the group."],
+fathom:["Guess the number. You get one try.","The closer you are, the higher your score."]};
+const post=async(u,b)=>{const r=await fetch(u,{method:"POST",body:JSON.stringify(b)});if(!r.ok)throw Error(await r.text());return r.json()};
+// each game gets a tune [mood, style]; Deep Dive gets the underwater version. The lobby page owns the sound, so it carries on across screens.
+const MOOD={deepdive:["cool","deep"],words:["quiz"],shoals:["float"],anchor:["wist"],ladder:["cool"],echo:["cheeky"],fathom:["wist"]};
+const mus=window.ArcadeMusic||{mood(){},pause(){},button:()=>document.createTextNode("")};
+const ACCENT={deepdive:"#ffcf5c",words:"#12b886",shoals:"#5fe0d0",anchor:"#7fb2ff",ladder:"#ff9d66",echo:"#e69bff",fathom:"#7ff0df"};
+const el=(tag,text,props={})=>Object.assign(document.createElement(tag),{textContent:text,...props});
+const title=s=>s[0].toUpperCase()+s.slice(1);
+let busy=false;
+const run=fn=>async()=>{if(busy)return;busy=true;try{await fn()}catch(e){fail(e,fn)}busy=false};
+const btn=(text,fn,cls="")=>el("button",text,{onclick:run(fn),className:cls});
+function fail(e,retry){const m=el("main","Something went wrong: "+e.message+" ");m.append(btn("Retry",retry),btn("Lobby",lobby));document.body.replaceChildren(m)}
+function faces(who){const row=el("span","",{className:"faces"});
+ for(const p of who.slice(0,8)){const dot=el("i",p.name[0],{title:p.name});
+  if(p.avatar){const img=el("img","",{src:"https://cdn.discordapp.com/avatars/"+p.avatar+".png?size=64",alt:p.name,onerror:()=>img.remove()});dot.append(img)}
+  row.append(dot)}
+ if(who.length>8)row.append("+"+(who.length-8));return row}
+async function archive(g){await api("open",{slug:g.slug});const {days}=await api("archive"),m=el("main","");
+ m.append(btn("← Back",()=>open(g,"daily")),el("h2",title(g.slug)+" archive"),el("p",days.length?"Unranked. Pick a day you missed.":"Nothing to catch up on."),...days.map(d=>btn(d,()=>open(g,"daily",d))));
+ document.body.replaceChildren(m)}
+const sections=r=>r.sections.flatMap(([h,lines])=>[el("h3",h),...lines.map(x=>el("p",x))]);
+async function champions(){const m=el("main","");m.append(btn("← Lobby",lobby),...sections(await api("champions")));document.body.replaceChildren(m)}
+async function lobby(){
+ mus.mood("bounce");
+ const {games}=await api("lobby"),m=el("main",""),cards=el("div","",{id:"cards"}),top=el("div","",{className:"top"});top.append(mus.button());
+ for(const g of games){const c=btn(title(g.slug),()=>open(g,"daily"));c.style.borderTop="6px solid "+(ACCENT[g.slug]||"#fff");c.append(el("small",g.played?"Played today ✓":"Not played yet"),el("small","Your streak: "+g.streak),el("small","Server streak: "+g.server),faces(g.who));cards.append(c)}
+ const data="__MASCOT__",spot=data.length>20?el("img","",{src:"data:image/png;base64,"+data,alt:"Mascot",className:"mascot"}):el("div","MASCOT",{className:"mascot empty"});
+ m.append(top,spot,el("h1","BOTKISSER ARCADE"),cards,el("p",""),btn("🏆 Leaderboards",champions),btn("🎵 Music",musicPanel));document.body.replaceChildren(m)}
+addEventListener("message",e=>{const u=e.origin===location.origin&&e.data&&e.data.openJukebox;if(typeof u==="string"&&u.startsWith("https://"))sdk.commands.openExternalLink({url:u})});
+async function musicPanel(){
+ mus.pause();  // keep the arcade soundtrack quiet around the jukebox
+ const nav=el("nav",""),frame=el("iframe","",{src:"/music?session="+encodeURIComponent(window.SESS)});
+ nav.append(btn("← Lobby",lobby),el("b","Music"));
+ document.body.replaceChildren(nav,frame)}
+async function open(g,mode,day){
+ await api("open",{slug:g.slug,mode,day});
+ const [tune,style]=MOOD[g.slug]||["cool"];mus.mood(tune,style);
+ const nav=el("nav",""),frame=el("iframe",""),panel=el("main","",{hidden:true});
+ const start=()=>{if(!frame.src)frame.src="/game/"+g.slug};  // timers wait for the tutorial
+ const show=(nodes,label="Close")=>{panel.replaceChildren(...nodes,btn(label,async()=>{panel.hidden=true;frame.hidden=false;start()}));panel.hidden=false;frame.hidden=true};
+ const tutorial=label=>show([el("h2","How to play "+title(g.slug)),...(HELP[g.slug]||[]).map((x,i)=>el("p",(i+1)+". "+x))],label);
+ nav.append(btn("←",lobby),el("b",title(g.slug)+(day?" · "+day:"")));
+ if(!g.dailyOnly)nav.append(btn("Daily",()=>open(g,"daily"),mode=="daily"&&!day?"on":""),btn("Practice",()=>open(g,"solo"),mode=="solo"?"on":""));
+ nav.append(btn("?",async()=>tutorial()),btn("Stats",async()=>show(sections(await api("board")))));
+ if(g.archive)nav.append(btn("Archive",()=>archive(g),day?"on":""));
+ if(mode=="daily"&&!day)nav.append(btn("Share",async()=>show([el("p",(await api("share")).message)])));
+ nav.append(mus.button());
+ document.body.replaceChildren(nav,frame,panel);
+ let seen=false;try{seen=localStorage.getItem("seen-"+g.slug);localStorage.setItem("seen-"+g.slug,1)}catch{}
+ seen?start():tutorial("Let’s play")}
+let dframe=null;
+// Before the release, show Hearthwild until members finish it, then use the server-controlled countdown.
+addEventListener("message",async e=>{if(!dframe||e.source!==dframe.contentWindow||e.origin!==location.origin)return;
+ try{if(e.data==="countdown?")dframe.contentWindow.postMessage(await api("debrief",{go:"countdown"}),location.origin);
+  else if(e.data&&e.data.winter)await debrief(e.data.winter)}catch{}});
+let watching=false,lastGo;
+function watchReload(){
+ if(watching)return;watching=true;
+ const check=async()=>{
+  try{const d=await api("debrief/reload",{seen:window.RELOAD,soft:1});
+   if(d.reload!==window.RELOAD){await new Promise(r=>setTimeout(r,Math.random()*5000));await debrief(lastGo);window.RELOAD=d.reload}}catch{}
+  setTimeout(check,30000)};
+ setTimeout(check,30000)}
+let begun=false;
+const begin=()=>new Promise(done=>{
+ const b=el("button","Click to begin 🎵",{onclick:()=>{
+  const C=window.AudioContext||window.webkitAudioContext;
+  if(C){const a=window.denAC=new C();a.resume();const s=a.createBufferSource();s.buffer=a.createBuffer(1,1,22050);s.connect(a.destination);s.start()}
+  begun=true;done()}});
+ b.style.cssText="flex:1;width:100%;border-radius:0;font-size:22px";
+ document.body.replaceChildren(b)});
+async function debrief(go){
+ watchReload();
+ lastGo=go;
+ if(!begun)await begin();
+ mus.pause();  // the debrief and Hearthwild bring their own music
+ const r=await api("debrief",go?{go}:{}),src=r.winter?r.url+"?s="+encodeURIComponent(window.SESS):r.url;
+ dframe=el("iframe","",{src,allow:"autoplay"});
+ document.body.replaceChildren(dframe)}
+async function start(){
+ await sdk.ready();
+ const {code}=await sdk.commands.authorize({client_id:id,response_type:"code",prompt:"none",scope:["identify","guilds"]});
+ const s=await post("/api/login",{code,guild:sdk.guildId,channel:sdk.channelId});
+ await sdk.commands.authenticate({access_token:s.access_token});
+ window.SESS=s.session;window.RELOAD=s.reload||"";window.api=(action,body={})=>post("/api/"+action,{...body,session:s.session});
+ if(s.game==="debrief")return debrief();
+ if(s.game==="music")return musicPanel();
+ if(!s.game)return lobby();
+ const {games}=await api("lobby");await open(games.find(g=>g.slug==s.game),s.mode)}
+start().catch(e=>{document.body.textContent="Could not start: "+e.message});
+</script>

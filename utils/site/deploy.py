@@ -76,31 +76,8 @@ def _run(cmd: list[str], *, cwd: Path) -> sp.CompletedProcess[str]:
 
 
 def _stage_arcade(stage: Path) -> None:
-    """Stage arcade backend + static files into the site deploy (single Vercel project)."""
-    # Python backend as a Vercel function
-    (stage / "api").mkdir(parents=True, exist_ok=True)
-    (stage / "api" / "arcade.py").write_text((ROOT / "utils/arcade/web.py").read_text(encoding="utf-8"), encoding="utf-8")
-    # Arcade python modules
-    for d in ("cogs", "utils/arcade", "utils/music"):
-        shutil.rmtree(stage / d, ignore_errors=True)
-        (stage / d).mkdir(parents=True, exist_ok=True)
-    (stage / "utils" / "__init__.py").write_text("", encoding="utf-8")
-    (stage / "utils" / "music" / "__init__.py").write_text(
-        (ROOT / "utils/music/__init__.py").read_text(encoding="utf-8") if (ROOT / "utils/music/__init__.py").exists() else "",
-        encoding="utf-8",
-    )
-    (stage / "utils" / "config_manager.py").write_text(
-        "class ConfigManager:\n    def __init__(self, f): pass\n    def load_config(self): return {}\n",
-        encoding="utf-8",
-    )
-    (stage / "cogs" / "arcade.py").write_text((ROOT / "cogs/arcade.py").read_text(encoding="utf-8"), encoding="utf-8")
-    for p in Path(ROOT / "utils/arcade").glob("*.py"):
-        if not p.name.startswith("."):
-            (stage / "utils/arcade" / p.name).write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
-    for p in Path(ROOT / "utils/music").glob("*.py"):
-        if not p.name.startswith("."):
-            (stage / "utils/music" / p.name).write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
-    # Static game files into public/ (for website) and games/ (for python arcade runtime)
+    """Stage arcade pages and static files into the site deploy (single Vercel project)."""
+    # Static game files into public/ (for website) and games/ (read by the Activity's game pages)
     pub = stage / "public"
     for src_name, dst_name in (("games", "games"),):
         src = ROOT / src_name
@@ -108,11 +85,11 @@ def _stage_arcade(stage: Path) -> None:
         shutil.rmtree(dst, ignore_errors=True)
         if src.exists():
             shutil.copytree(src, dst, ignore=shutil.ignore_patterns("*.json"))  # question banks hold the answers
-        # python runtime expects games/ at cwd
+        # /game/<name> reads games/ from the project folder
         runtime_dst = stage / src_name
         shutil.rmtree(runtime_dst, ignore_errors=True)
         if src.exists():
-            shutil.copytree(src, runtime_dst)
+            shutil.copytree(src, runtime_dst, ignore=shutil.ignore_patterns("*.json"))
     # Music player
     music_src = ROOT / "music/player.html"
     if music_src.exists():
@@ -165,23 +142,7 @@ def _stage_arcade(stage: Path) -> None:
     if no_debrief_src.exists():
         (pub / "debrief").mkdir(parents=True, exist_ok=True)
         shutil.copy2(no_debrief_src, pub / "debrief" / "no-debrief.html")
-    # vercel.json rewrites for arcade python API
-    vercel_json = {
-        "functions": {"api/arcade.py": {"maxDuration": 30}},
-        "rewrites": [
-            # Discord Activity loads the configured root URL; serve arcade shell when launched as an Activity.
-            {"source": "/", "has": [{"type": "query", "key": "frame_id"}], "destination": "/api/arcade?p=/"},
-            {"source": "/", "has": [{"type": "query", "key": "instance_id"}], "destination": "/api/arcade?p=/"},
-            {"source": "/game/(.*)", "destination": "/api/arcade?p=/game/$1"},
-            # Fallback for arcade game API actions (/api/play, /api/me, etc.). Next.js app routes take precedence.
-            {"source": "/api/((?!play/|winter/|music/|debrief|countdown).*)", "destination": "/api/arcade?p=/api/$1"},
-        ],
-    }
-    (stage / "vercel.json").write_text(json.dumps(vercel_json, indent=2) + "\n", encoding="utf-8")
-    # requirements for python function
-    req = stage / "requirements.txt"
-    req.write_text("aiohttp>=3.9\ndiscord.py>=2.6\ntzdata\n", encoding="utf-8")
-    print("Arcade backend/static staged into site deploy.")
+    print("Arcade pages and static files staged into site deploy.")
 
 
 def main() -> None:
