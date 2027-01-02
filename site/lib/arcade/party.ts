@@ -172,6 +172,6 @@ export async function playParty(slug: string, s: any, guild: string, action: str
       log: r.done ? [`You said ${r.moves[0]}. The answer is ${answer.toLocaleString("en-US")}.`] : [] })
   }
   await save(slug, h)
-  Object.assign(out, { done: r.done, score: r.scores.reduce((a: number, b: number) => a + b, 0), mode: s.mode })
+  Object.assign(out, { done: r.done, score: r.scores.reduce((a: number, b: number) => a + b, 0), mode: daily ? "daily" : "solo" })
   return { out, finished: daily && r.done && !was }
 }

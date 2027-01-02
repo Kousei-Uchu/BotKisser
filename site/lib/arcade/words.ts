@@ -113,7 +113,7 @@ export async function playWords(s: any, guild: string, action: string, body: any
     }
   }
   await save("words", h)
-  Object.assign(out, { guesses: r.guesses.map((x) => [x, marks(x, r!.word)]), length: r.word.length, done: r.done, won: r.won, mode: s.mode })
+  Object.assign(out, { guesses: r.guesses.map((x) => [x, marks(x, r!.word)]), length: r.word.length, done: r.done, won: r.won, mode: daily ? "daily" : "solo" })
   if (r.done) Object.assign(out, { answer: r.word, definition: await define(r.word) })
   const main = h[guild]
   out.streak = streak(main, uid)
