@@ -71,6 +71,20 @@ def _copy_site(src: Path, dst: Path) -> None:
     shutil.copytree(src, dst, dirs_exist_ok=True, ignore=ignore)
 
 
+def _vercel() -> str:
+    found = shutil.which("vercel")
+    if found:
+        return found
+    # common Pi/nvm install locations
+    home = Path.home()
+    for nvm in sorted((home / ".nvm" / "versions" / "node").glob("*/bin/vercel"), reverse=True):
+        if nvm.is_file():
+            return str(nvm)
+    for candidate in [home / ".local/bin/vercel", Path("/usr/local/bin/vercel"), Path("/usr/bin/vercel")]:
+        if candidate.is_file():
+            return str(candidate)
+    return "vercel"
+
 def _run(cmd: list[str], *, cwd: Path) -> sp.CompletedProcess[str]:
     return sp.run(cmd, cwd=str(cwd), text=True)
 
@@ -202,7 +216,7 @@ def main() -> None:
             )
             print("Using Vercel project link from env project/org IDs.")
         elif project_name:
-            cmd = ["vercel", "link", "--yes", "--project", project_name]
+            cmd = [_vercel(), "link", "--yes", "--project", project_name]
             if scope:
                 cmd += ["--scope", scope]
             print(f"Linking staged site to Vercel project {project_name}...")
@@ -221,7 +235,7 @@ def main() -> None:
             print("Set SITE_VERCEL_PROJECT (and optionally SITE_VERCEL_SCOPE) or run `vercel link` in site/ on the Pi.")
 
     # Non-interactive deploy from staged directory.
-    cmd = ["vercel", "deploy", "--prod", "--yes", "--archive=tgz"]
+    cmd = [_vercel(), "deploy", "--prod", "--yes", "--archive=tgz"]
     print(f"Deploying staged site ({STAGE}) to Vercel...")
     r = _run(cmd, cwd=STAGE)
     if r.returncode:
