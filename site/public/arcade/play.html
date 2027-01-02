@@ -5,29 +5,36 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Den Arcade</title>
   <style>
-    html,body{margin:0;height:100%;background:#0b0f0d;color:#e7ece9;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
-    .bar{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid #22302a;background:#0f1512}
-    .bar a{color:#8fb69a;text-decoration:none;font-size:14px}
-    .bar .title{font-weight:700;font-size:14px;color:#e7ece9}
-    .bar .spacer{flex:1}
-    #status{font-size:13px;color:#a8b3ad}
-    iframe{display:block;width:100%;height:calc(100% - 45px);border:0;background:#0b0f0d}
+    html,body{margin:0;height:100%;background:#0b1426;color:#fff3df;font:600 15px ui-rounded,"Nunito",system-ui,sans-serif}
+    body{display:flex;flex-direction:column}
+    .bar{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid #2a3d63;background:#15233d}
+    .bar a,.btn{color:#fff3df;text-decoration:none;border:1px solid #2a3d63;border-radius:999px;padding:7px 14px}
+    .title{font-size:1.1rem;font-weight:800}
+    #door{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+    .lamp{width:28px;height:44px;border-radius:16px 16px 8px 8px;background:#ffbd59;animation:warm 1.4s ease-in-out infinite}
+    @keyframes warm{50%{box-shadow:0 0 28px #ffbd59}}
+    @media(prefers-reduced-motion:reduce){.lamp{animation:none}}
+    iframe{flex:1;width:100%;border:0}
+    [hidden]{display:none!important}
   </style>
 </head>
 <body>
   <div class="bar">
-    <a href="/arcade">← Arcade</a>
-    <span class="title" id="title">Loading…</span>
-    <span class="spacer"></span>
-    <span id="status"></span>
+    <a href="/arcade">All games</a>
+    <span class="title" id="title">Arcade</span>
   </div>
-  <iframe id="game" title="Arcade game"></iframe>
+  <div id="door">
+    <div class="lamp" aria-hidden="true"></div>
+    <div id="status" role="status">Opening your game</div>
+    <a class="btn" id="retry" href="" hidden>Try again</a>
+  </div>
+  <iframe id="game" title="Arcade game" hidden></iframe>
   <script>
     const qs = new URLSearchParams(location.search);
     const slug = (qs.get('game') || '').replace(/[^a-z0-9_-]/gi,'');
     const status = (m) => document.getElementById('status').textContent = m || '';
     document.getElementById('title').textContent = slug ? slug.charAt(0).toUpperCase() + slug.slice(1) : 'Arcade';
-    if (!slug) { status('Missing game.'); throw new Error('Missing game'); }
+    if (!slug) { status('Pick a game from All games.'); throw new Error('Missing game'); }
     let session = '';
     async function post(url, body) {
       const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{})});
@@ -43,13 +50,15 @@
     };
     (async () => {
       try {
-        status('Connecting…');
+        status('Opening your game');
         const s = await post('/api/websession', { slug });
         session = s.session;
-        status('');
+        document.getElementById('door').hidden = true;
+        document.getElementById('game').hidden = false;
         document.getElementById('game').src = '/games/' + encodeURIComponent(slug);
       } catch (e) {
-        status(e.message || 'Failed to load');
+        status(e.message || 'The game didn’t load.');
+        document.getElementById('retry').hidden = false;
       }
     })();
   </script>

@@ -1,18 +1,33 @@
 <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
-*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#06202f;color:#fff;font:700 16px ui-rounded,"Nunito",system-ui,sans-serif}
-main{background:radial-gradient(#fff2 1.5px,transparent 2px) 0 0/26px 26px}
-h1{text-align:center;text-shadow:0 4px #d387ca}h3{color:#28cbaa}.mascot{display:block;margin:auto;max-width:140px;max-height:140px}.empty{width:120px;height:120px;border:3px dashed #28cbaa;border-radius:24px;display:grid;place-items:center;color:#28cbaa}
-body{display:flex;flex-direction:column;padding-top:max(env(safe-area-inset-top),var(--discord-safe-area-inset-top,0px));padding-bottom:max(env(safe-area-inset-bottom),var(--discord-safe-area-inset-bottom,0px))}
-button{font:inherit;color:#fff;background:#14506b;border:0;border-radius:10px;padding:8px 12px;cursor:pointer}button.on{background:#d387ca;color:#06202f}
-nav{display:flex;gap:6px;padding:6px;align-items:center;flex-wrap:wrap}nav b{flex:1}
-body{position:fixed;inset:0;width:100%}iframe{flex:1;width:100%;border:0;min-height:0;display:block}main{flex:1;overflow:auto;padding:16px;width:100%;max-width:640px;margin:auto}
-#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}#cards button{padding:18px;text-align:left}small{display:block;color:#aab3d0}
-p{margin:6px 0}.faces{display:flex;flex-wrap:wrap;gap:3px;margin-top:8px;min-height:26px}.faces i{position:relative;width:26px;height:26px;border-radius:50%;background:#3f5d72;display:grid;place-items:center;font-style:normal;overflow:hidden}.faces img{position:absolute;inset:0;width:100%}
-[hidden]{display:none!important}
-.top{display:flex;justify-content:flex-end}#music{margin-left:auto}
+:root{--ink:#0b1426;--panel:#15233d;--line:#2a3d63;--cream:#fff3df;--dim:#a9b7d4;--lamp:#ffbd59}
+*{box-sizing:border-box}html,body{margin:0;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(120% 70% at 50% 0,#233a66,var(--ink) 70%);color:var(--cream);font:600 16px/1.4 ui-rounded,"Nunito",system-ui,sans-serif;padding-top:max(env(safe-area-inset-top),var(--discord-safe-area-inset-top,0px));padding-bottom:max(env(safe-area-inset-bottom),var(--discord-safe-area-inset-bottom,0px))}
+main{flex:1;overflow:auto;width:100%;max-width:680px;margin:auto;padding:16px}
+h1{font-size:clamp(1.8rem,8vw,2.8rem);line-height:1;margin:8px 0;text-align:center}h2{margin:16px 0 8px}h3{color:var(--lamp);margin:20px 0 4px}p{margin:6px 0}
+button{font:inherit;color:var(--cream);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:9px 16px;cursor:pointer}
+button:hover{border-color:var(--lamp)}button:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+button.on,button.primary{background:var(--lamp);border-color:var(--lamp);color:var(--ink)}
+nav{display:flex;gap:6px;padding:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line)}nav b{flex:1;font-size:1.15rem}
+iframe{flex:1;width:100%;border:0;min-height:0;display:block}
+.top{display:flex;justify-content:flex-end}.sub,small{display:block;color:var(--dim);font-size:.85rem}.sub{text-align:center}
+.mascot{display:block;margin:auto;max-width:110px;max-height:110px}
+.lamps{display:flex;justify-content:center;gap:10px;margin:16px 0}.lamps span{width:14px;height:22px;border-radius:8px 8px 4px 4px;border:2px solid var(--c);opacity:.45}.lamps span.lit{background:var(--c);opacity:1;box-shadow:0 0 14px var(--c)}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin:16px 0}
+#cards button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border-radius:18px;padding:0 14px 12px;overflow:hidden}
+#cards button:hover{border-color:var(--c)}
+.marquee{align-self:stretch;margin:0 -14px 10px;padding:12px 14px;background:var(--c);color:var(--ink);font-size:1.35rem;font-weight:800}
+.state{color:var(--c);margin-bottom:4px}
+.faces{display:flex;gap:3px;margin-top:8px;min-height:26px}.faces i{position:relative;width:26px;height:26px;border-radius:50%;background:var(--line);display:grid;place-items:center;font-style:normal;overflow:hidden}.faces img{position:absolute;inset:0;width:100%}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.door{display:flex;flex-direction:column;justify-content:center;text-align:center}.door .row{margin-top:18px}
+.door .lamps span{animation:warm 1.4s ease-in-out infinite}.door .lamps span:nth-child(2n){animation-delay:.25s}.door .lamps span:nth-child(3n){animation-delay:.5s}
+@keyframes warm{50%{opacity:1;box-shadow:0 0 14px var(--c)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+[hidden]{display:none!important}#music{margin-left:auto}
 </style>
-<body><main>Connecting…</main>
+<body><main class=door><div class=lamps aria-hidden=true><span style="--c:#ffcf5c"></span><span style="--c:#12b886"></span><span style="--c:#5fe0d0"></span><span style="--c:#7fb2ff"></span><span style="--c:#ff9d66"></span><span style="--c:#e69bff"></span><span style="--c:#7ff0df"></span></div><h1>Botkisser Arcade</h1><p id=step role=status>Talking to Discord</p><small id=slow hidden>This is taking longer than usual. Close the activity and open it again.</small></main>
+<script>setTimeout(()=>{const s=document.getElementById("slow");if(s)s.hidden=false},12000)</script>
 <script>__MUSIC__</script>
 <script type=module>
 import {DiscordSDK} from "/npm/@discord/embedded-app-sdk@2.0.0/+esm";
@@ -35,28 +50,34 @@ const title=s=>s[0].toUpperCase()+s.slice(1);
 let busy=false;
 const run=fn=>async()=>{if(busy)return;busy=true;try{await fn()}catch(e){fail(e,fn)}busy=false};
 const btn=(text,fn,cls="")=>el("button",text,{onclick:run(fn),className:cls});
-function fail(e,retry){const m=el("main","Something went wrong: "+e.message+" ");m.append(btn("Retry",retry),btn("Lobby",lobby));document.body.replaceChildren(m)}
+function door(head,text,...buttons){const m=el("main","",{className:"door"}),row=el("div","",{className:"row"});row.append(...buttons);m.append(el("h2",head),el("p",text),row);document.body.replaceChildren(m)}
+function fail(e,retry){door("That didn’t load",e.message,btn("Try again",retry,"primary"),btn("Back to lobby",lobby))}
+const step=t=>{const s=document.getElementById("step");if(s)s.textContent=t};
 function faces(who){const row=el("span","",{className:"faces"});
  for(const p of who.slice(0,8)){const dot=el("i",p.name[0],{title:p.name});
   if(p.avatar){const img=el("img","",{src:"https://cdn.discordapp.com/avatars/"+p.avatar+".png?size=64",alt:p.name,onerror:()=>img.remove()});dot.append(img)}
   row.append(dot)}
  if(who.length>8)row.append("+"+(who.length-8));return row}
 async function archive(g){await api("open",{slug:g.slug});const {days}=await api("archive"),m=el("main","");
- m.append(btn("← Back",()=>open(g,"daily")),el("h2",title(g.slug)+" archive"),el("p",days.length?"Unranked. Pick a day you missed.":"Nothing to catch up on."),...days.map(d=>btn(d,()=>open(g,"daily",d))));
+ m.append(btn("Back",()=>open(g,"daily")),el("h2",title(g.slug)+" archive"),el("p",days.length?"Unranked. Pick a day you missed.":"Nothing to catch up on."),...days.map(d=>btn(d,()=>open(g,"daily",d))));
  document.body.replaceChildren(m)}
 const sections=r=>r.sections.flatMap(([h,lines])=>[el("h3",h),...lines.map(x=>el("p",x))]);
-async function champions(){const m=el("main","");m.append(btn("← Lobby",lobby),...sections(await api("champions")));document.body.replaceChildren(m)}
+async function champions(){const m=el("main","");m.append(btn("Back to lobby",lobby),...sections(await api("champions")));document.body.replaceChildren(m)}
 async function lobby(){
  mus.mood("bounce");
  const {games}=await api("lobby"),m=el("main",""),cards=el("div","",{id:"cards"}),top=el("div","",{className:"top"});top.append(mus.button());
- for(const g of games){const c=btn(title(g.slug),()=>open(g,"daily"));c.style.borderTop="6px solid "+(ACCENT[g.slug]||"#fff");c.append(el("small",g.played?"Played today ✓":"Not played yet"),el("small","Your streak: "+g.streak),el("small","Server streak: "+g.server),faces(g.who));cards.append(c)}
- const data="__MASCOT__",spot=data.length>20?el("img","",{src:"data:image/png;base64,"+data,alt:"Mascot",className:"mascot"}):el("div","MASCOT",{className:"mascot empty"});
- m.append(top,spot,el("h1","BOTKISSER ARCADE"),cards,el("p",""),btn("🏆 Leaderboards",champions),btn("🎵 Music",musicPanel));document.body.replaceChildren(m)}
+ const lamps=el("div","",{className:"lamps",ariaHidden:"true"});
+ for(const g of games){const colour=ACCENT[g.slug]||"#fff3df",c=btn("",()=>open(g,"daily"));c.style.setProperty("--c",colour);
+  c.append(el("span",title(g.slug),{className:"marquee"}),el("span",g.played?"Played today":"Ready to play",{className:"state"}),el("small","Your streak "+g.streak),el("small","Server streak "+g.server),faces(g.who));cards.append(c);
+  const l=el("span","",{className:g.played?"lit":""});l.style.setProperty("--c",colour);lamps.append(l)}
+ const data="__MASCOT__";if(data.length>20)m.append(el("img","",{src:"data:image/png;base64,"+data,alt:"",className:"mascot"}));
+ const done=games.filter(g=>g.played).length,row=el("div","",{className:"row"});row.append(btn("Leaderboards",champions),btn("Music",musicPanel));
+ m.prepend(top);m.append(el("h1","Botkisser Arcade"),lamps,el("p",done==games.length?"All of today’s games played":done+" of "+games.length+" played today",{className:"sub"}),cards,row);document.body.replaceChildren(m)}
 addEventListener("message",e=>{const u=e.origin===location.origin&&e.data&&e.data.openJukebox;if(typeof u==="string"&&u.startsWith("https://"))sdk.commands.openExternalLink({url:u})});
 async function musicPanel(){
  mus.pause();  // keep the arcade soundtrack quiet around the jukebox
  const nav=el("nav",""),frame=el("iframe","",{src:"/music?session="+encodeURIComponent(window.SESS)});
- nav.append(btn("← Lobby",lobby),el("b","Music"));
+ nav.append(btn("Lobby",lobby),el("b","Music"));
  document.body.replaceChildren(nav,frame)}
 async function open(g,mode,day){
  await api("open",{slug:g.slug,mode,day});
@@ -65,9 +86,9 @@ async function open(g,mode,day){
  const start=()=>{if(!frame.src)frame.src="/game/"+g.slug};  // timers wait for the tutorial
  const show=(nodes,label="Close")=>{panel.replaceChildren(...nodes,btn(label,async()=>{panel.hidden=true;frame.hidden=false;start()}));panel.hidden=false;frame.hidden=true};
  const tutorial=label=>show([el("h2","How to play "+title(g.slug)),...(HELP[g.slug]||[]).map((x,i)=>el("p",(i+1)+". "+x))],label);
- nav.append(btn("←",lobby),el("b",title(g.slug)+(day?" · "+day:"")));
+ nav.append(btn("Lobby",lobby),el("b",title(g.slug)+(day?" · "+day:"")));
  if(!g.dailyOnly)nav.append(btn("Daily",()=>open(g,"daily"),mode=="daily"&&!day?"on":""),btn("Practice",()=>open(g,"solo"),mode=="solo"?"on":""));
- nav.append(btn("?",async()=>tutorial()),btn("Stats",async()=>show(sections(await api("board")))));
+ nav.append(btn("How to play",async()=>tutorial()),btn("Stats",async()=>show(sections(await api("board")))));
  if(g.archive)nav.append(btn("Archive",()=>archive(g),day?"on":""));
  if(mode=="daily"&&!day)nav.append(btn("Share",async()=>show([el("p",(await api("share")).message)])));
  nav.append(mus.button());
@@ -89,12 +110,11 @@ function watchReload(){
  setTimeout(check,30000)}
 let begun=false;
 const begin=()=>new Promise(done=>{
- const b=el("button","Click to begin 🎵",{onclick:()=>{
+ const b=el("button","Start with sound",{className:"primary",onclick:()=>{
   const C=window.AudioContext||window.webkitAudioContext;
   if(C){const a=window.denAC=new C();a.resume();const s=a.createBufferSource();s.buffer=a.createBuffer(1,1,22050);s.connect(a.destination);s.start()}
   begun=true;done()}});
- b.style.cssText="flex:1;width:100%;border-radius:0;font-size:22px";
- document.body.replaceChildren(b)});
+ door("Ready when you are","This one has its own music.",b)});
 async function debrief(go){
  watchReload();
  lastGo=go;
@@ -105,13 +125,15 @@ async function debrief(go){
  document.body.replaceChildren(dframe)}
 async function start(){
  await sdk.ready();
+ step("Checking who you are");
  const {code}=await sdk.commands.authorize({client_id:id,response_type:"code",prompt:"none",scope:["identify","guilds"]});
  const s=await post("/api/login",{code,guild:sdk.guildId,channel:sdk.channelId});
  await sdk.commands.authenticate({access_token:s.access_token});
+ step("Opening the arcade");
  window.SESS=s.session;window.RELOAD=s.reload||"";window.api=(action,body={})=>post("/api/"+action,{...body,session:s.session});
  if(s.game==="debrief")return debrief();
  if(s.game==="music")return musicPanel();
  if(!s.game)return lobby();
  const {games}=await api("lobby");await open(games.find(g=>g.slug==s.game),s.mode)}
-start().catch(e=>{document.body.textContent="Could not start: "+e.message});
+start().catch(e=>door("Couldn’t connect",e.message,el("button","Try again",{className:"primary",onclick:()=>location.reload()})));
 </script>
