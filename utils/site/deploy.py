@@ -107,7 +107,7 @@ def _stage_arcade(stage: Path) -> None:
         dst = pub / dst_name
         shutil.rmtree(dst, ignore_errors=True)
         if src.exists():
-            shutil.copytree(src, dst)
+            shutil.copytree(src, dst, ignore=shutil.ignore_patterns("*.json"))  # question banks hold the answers
         # python runtime expects games/ at cwd
         runtime_dst = stage / src_name
         shutil.rmtree(runtime_dst, ignore_errors=True)

@@ -35,7 +35,7 @@ const ZONES=[[0,"Sunlight zone"],[1000,"Twilight zone"],[2500,"Midnight zone"],[
 const TIERS=[[90,"Trench legend 🔱"],[70,"Deep-sea oddity 🏺"],[50,"Rare catch 🦞"],[25,"Reef find 🐚"],[0,"Driftwood 🪵"]];
 const zone=x=>ZONES.findLast(v=>x>=v[0])[1];
 const sum=l=>l.reduce((x,y)=>x+y,0)*10;
-const call=(x,b)=>(window.api||parent.api)(x,b).catch(e=>{s.textContent=e.message;go.hidden=false;throw e});
+const call=(x,b)=>(window.api||parent.api)("play/"+x,b).catch(e=>{s.textContent=e.message;go.hidden=false;throw e});
 function tone(f,d=.12,type="sine",wait=0,vol=.12){if(mute||!audio)return;const o=audio.createOscillator(),v=audio.createGain(),n=audio.currentTime+wait;
  o.type=type;o.frequency.value=f;v.gain.setValueAtTime(vol,n);v.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(v).connect(audio.destination);o.start(n);o.stop(n+d)}
 snd.onclick=()=>{mute=!mute;snd.textContent=mute?"🔇":"🔊";try{parent.ArcadeMusic.set(!mute)}catch(e){}};  // the arcade music follows this switch

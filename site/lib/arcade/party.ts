@@ -1,4 +1,5 @@
 // Shoals, Anchor, Ladder, Echo and Fathom, ported from utils/arcade/party.py. All answers stay on the server.
+import { llm } from "./llm"
 import { load, save } from "./redis"
 import { lists, space, today } from "./words"
 
@@ -13,25 +14,11 @@ const FACTS: [string, number][] = [["Height of Mount Everest in metres", 8849], 
   ["Height of Mount Fuji in metres", 3776], ["Height of Kilimanjaro in metres", 5895], ["Height of K2 in metres", 8611],
   ["Boiling point of water in Fahrenheit", 212], ["Teeth in a full adult set", 32], ["Dots on a six-sided die", 21], ["Pips in a double-six domino set", 168]]
 
-const norm = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+export const norm = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
   .replace(/['’.]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim()
 const choice = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]
 const shuffle = <T,>(a: T[]) => { const c = [...a]; for (let i = c.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [c[i], c[j]] = [c[j], c[i]] } return c }
 const near = (a: string, b: string) => a.length === b.length && [...a].filter((x, i) => x !== b[i]).length === 1
-
-async function llm(system: string, user: string, strict = true): Promise<any> {
-  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
-    method: "POST", cache: "no-store", signal: AbortSignal.timeout(45_000),
-    headers: { Authorization: `Bearer ${process.env.GEMINI_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
-      messages: [{ role: "system", content: system }, { role: "user", content: user }],
-      ...(strict && { response_format: { type: "json_object" } }) }),
-  })
-  if (res.status === 400 && strict) return llm(system, user, false)
-  if (!res.ok) throw new Error(`Model ${res.status}`)
-  const text: string = (await res.json()).choices[0].message.content
-  return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))
-}
 
 // A new Echo prompt or Fathom question, once the built-in ones are used up
 async function invent(slug: string, old: any[]) {

@@ -59,7 +59,7 @@ export function marks(guess: string, word: string) {
 export const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: process.env.GAME_TZ || "UTC" }).format(new Date())
 export const space = (h: any, guild: string) => (h[guild] ??= { days: {}, solo: {}, used: [], msg: {} })
 
-function streak(g: any, uid: string) {
+export function streak(g: any, uid: string) {
   const d = new Date(`${today()}T00:00:00Z`)
   const back = () => d.setUTCDate(d.getUTCDate() - 1)
   const won = () => { const r = g.days[d.toISOString().slice(0, 10)]?.[uid] || {}; return r.won ?? r.done }

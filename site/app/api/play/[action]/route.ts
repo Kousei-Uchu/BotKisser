@@ -3,15 +3,17 @@ import { getWikiUser } from "@/lib/wiki-auth"
 import { big, digits, parse, stringify } from "@/lib/arcade/json"
 import { cmd, withLock } from "@/lib/arcade/redis"
 import { createSession, fail, homeGuild } from "@/lib/arcade/session"
+import { playDeepdive, prepare } from "@/lib/arcade/deepdive"
 import { PARTY, playParty } from "@/lib/arcade/party"
 import { playWords } from "@/lib/arcade/words"
 
 export const maxDuration = 60 // making a new puzzle can mean waiting on the model
-const ported = (slug: string) => slug === "words" || PARTY.includes(slug)
+const ported = (slug: string) => slug === "words" || slug === "deepdive" || PARTY.includes(slug)
 
 export async function POST(req: Request, { params }: { params: Promise<{ action: string }> }) {
+  const arrived = Date.now() / 1000
   const { action } = await params
-  if (!["state", "guess", "next", "move"].includes(action)) return fail(404, "Not found")
+  if (!["state", "guess", "next", "move", "answer"].includes(action)) return fail(404, "Not found")
   const body = await req.json().catch(() => ({}))
   let key = String(body.session)
   let raw: string | null = await cmd("GET", `sess:${key}`)
@@ -27,9 +29,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ action:
   if (!ported(slug)) return fail(409, "Open the game again")
 
   try {
+    const ruling = slug === "deepdive" && action === "answer" ? await prepare(s, body) : null
     return await withLock(slug, async () => {
-      const play = slug === "words" ? playWords(s, digits(s.guild), action, body) : playParty(slug, s, digits(s.guild), action, body)
-      const { out, finished } = await play
+      const guild = digits(s.guild)
+      const { out, finished } = slug === "words" ? await playWords(s, guild, action, body)
+        : slug === "deepdive" ? await playDeepdive(s, guild, action, body, arrived, ruling)
+        : await playParty(slug, s, guild, action, body)
       await cmd("SET", `sess:${key}`, stringify(s), "EX", 86400)
       // the bot posts the day's scores; past days are never posted
       if (finished && !s.archive)
