@@ -83,6 +83,11 @@ nice_day = lambda d: (x := dt.date.fromisoformat(d)).strftime(f"%A {x.day} %B")
 def headline(slug, day):
     return f"### {slug.title()}\n{'Today’s' if day == str(today()) else nice_day(day) + '’s'} leaderboard. Updates as people finish."
 
+def par_for(slug, runs):
+    """The ladder's par for these runs; other games have none."""
+    key = next((r.get("key") for r in runs if r.get("key")), None)
+    return load("ladder.sets").get(key, {}).get("par") if slug == "ladder" and key else None
+
 def view(slug):
     v = discord.ui.View(timeout=None)
     v.add_item(discord.ui.Button(label=f"Play {slug.title()}", style=discord.ButtonStyle.primary, custom_id=f"arcade:{slug}"))
@@ -373,8 +378,9 @@ class Arcade(commands.Cog):
             from utils.arcade.card import render  # Pi only: Vercel has no Pillow
             g = space(load(slug), s["guild"])
             runs = sorted(((u, r) for u, r in g["days"][day].items() if r["done"]), key=lambda x: -total(x[1]))
-            rows = [(await self.name(ch.guild, u), total(r), grid(r)) for u, r in runs]
-            png = await asyncio.to_thread(render, slug.title(), f"{nice_day(day)}. Server streak {server_streak(g)}", rows)
+            rows = [(await self.name(ch.guild, u), r) for u, r in runs]
+            png = await asyncio.to_thread(render, slug, f"{nice_day(day)}. Server streak {server_streak(g)}", rows,
+                                          par=par_for(slug, [r for _, r in runs]))
             file = discord.File(png, filename=f"{slug}-{day}.png")
             old = g["msg"].get(day)
             if old:
@@ -415,7 +421,7 @@ class Arcade(commands.Cog):
             from utils.arcade.card import render
             r = space(load(slug), job["guild"])["days"][job["day"]][job["uid"]]
             name = await self.name(ch.guild, job["uid"])
-            png = render(slug.title(), nice_day(job["day"]), [(name, total(r), grid(r))], ranked=False)
+            png = render(slug, nice_day(job["day"]), [(name, r)], ranked=False, par=par_for(slug, [r]))
             await ch.send(f"<@{job['uid']}> shared their {slug.title()} result.", file=discord.File(png, filename=f"{slug}-share.png"),
                           view=view(slug), allowed_mentions=discord.AllowedMentions.none())
             return True
@@ -425,7 +431,7 @@ class Arcade(commands.Cog):
 
     async def post_week(self):
         """Last week's champions (Monday to Sunday), posted once per server."""
-        from utils.arcade.card import render, stack
+        from utils.arcade.card import render_list, stack
         sunday = today() - dt.timedelta(today().weekday() + 1)
         days = [str(sunday - dt.timedelta(i)) for i in range(7)]
         done = load("weekly")
@@ -441,10 +447,10 @@ class Arcade(commands.Cog):
             try:
                 ch = self.bot.get_channel(channel) or await self.bot.fetch_channel(channel)
                 top = [(await self.name(ch.guild, u), p, f"{w} wins") for u, p, w in standings(gid, days)[:10]]
-                images = [render("Weekly champions", f"{nice_day(days[-1])} to {nice_day(days[0])}", top)]
+                images = [render_list("Weekly champions", f"{nice_day(days[-1])} to {nice_day(days[0])}", top)]
                 runs = [(await self.name(ch.guild, u), n, "days in a row") for u, n in streaks(gid)[:3]]
                 if runs:
-                    images.append(render("Longest streaks", "Still going", runs))
+                    images.append(render_list("Longest streaks", "Still going", runs))
                 await ch.send("### Last week in the arcade", file=discord.File(stack(images), filename=f"champions-{sunday}.png"))
                 done[gid] = str(sunday)
                 save("weekly", done)
@@ -473,8 +479,9 @@ class Arcade(commands.Cog):
                     images = []
                     for slug, g in played.items():
                         runs = sorted(((u, r) for u, r in g["days"][y].items() if r["done"]), key=lambda x: -total(x[1]))
-                        rows = [(await self.name(ch.guild, u), total(r), grid(r)) for u, r in runs]
-                        images.append(render(slug.title(), f"Server streak {server_streak(g)}", rows, limit=3))
+                        rows = [(await self.name(ch.guild, u), r) for u, r in runs]
+                        images.append(render(slug, f"Server streak {server_streak(g)}", rows, limit=3,
+                                             par=par_for(slug, [r for _, r in runs])))
                     buttons = discord.ui.View(timeout=None)
                     for slug in games():
                         buttons.add_item(discord.ui.Button(label=slug.title(), custom_id=f"arcade:{slug}"))
@@ -531,18 +538,21 @@ class Arcade(commands.Cog):
             return await i.response.send_message("That game isn't installed.", ephemeral=True)
         g, uid = space(load(game), i.guild_id), str(i.user.id)
         totals, mine = {}, []
+        best_run = None
         for runs in g["days"].values():
             for u, r in runs.items():
                 if r["done"]:
                     totals[u] = totals.get(u, 0) + total(r)
                     if u == uid:
                         mine.append(total(r))
-        from utils.arcade.card import accent
+                        if not best_run or total(r) > total(best_run):
+                            best_run = r
+        from utils.arcade.card import accent, result
         best = sorted(totals.items(), key=lambda x: -x[1])[:10]
         top = "\n".join(f"{n}. <@{u}>  **{p:,}**" for n, (u, p) in enumerate(best, 1))
         embed = discord.Embed(title=f"{game.title()} all-time", description=top or "No results yet.",
                               color=discord.Color.from_str(accent(game)))
-        for label, value in (("You’ve played", len(mine)), ("Your best", max(mine, default=0)), ("Your streak", streak(g, uid))):
+        for label, value in (("You’ve played", len(mine)), ("Your best", result(game, best_run, par_for(game, [best_run]))[0] if best_run else "None yet"), ("Your streak", streak(g, uid))):
             embed.add_field(name=label, value=str(value))
         await i.response.send_message(embed=embed, view=view(game), allowed_mentions=discord.AllowedMentions.none())
 

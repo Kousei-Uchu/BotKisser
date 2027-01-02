@@ -167,3 +167,26 @@ def test_only_ban_members_can_decide_an_appeal_and_only_once(monkeypatch):
         assert applications._form_view("ban-appeal", "5").is_persistent()
 
     asyncio.run(run())
+
+
+def test_scores_read_the_way_each_game_counts_them():
+    from utils.arcade.card import render, result
+
+    runs = {
+        "words": {"scores": [4], "grid": "3/6 ⬛🟨⬛⬛⬛ 🟩🟨⬛⬛🟩 🟩🟩🟩🟩🟩"},
+        "deepdive": {"scores": [90, 70, 55, 30, 88, 60, 38]},
+        "shoals": {"scores": [7], "grid": "🟩🟩🟩🟩", "bad": 1},
+        "anchor": {"scores": [14], "moves": ["rat", "tear", "irate", "retain", "ant"]},
+        "ladder": {"scores": [16], "moves": list("abcdefg"), "grid": "7 steps"},
+        "echo": {"scores": [3], "moves": ["secret"]},
+        "fathom": {"scores": [87], "moves": ["7700"]},
+    }
+    shown = {game: result(game, run, 5)[:2] for game, run in runs.items()}
+    assert shown["words"][0] == "3/6" and shown["deepdive"] == ("4,310 m", "The abyss")
+    assert shown["shoals"] == ("4/4", "1 mistake") and shown["ladder"] == ("7 steps", "2 over par")
+    assert shown["anchor"] == ("14 points", "5 words, longest 6")
+    assert shown["echo"][0] == "3 matches" and shown["fathom"][0] == "87%"
+    # nothing anyone typed may appear on a card
+    assert "secret" not in str(result("echo", runs["echo"])) and "7700" not in str(result("fathom", runs["fathom"]))
+    for game, run in runs.items():
+        assert render(game, "today", [("Sam", run)], par=5).getvalue()
