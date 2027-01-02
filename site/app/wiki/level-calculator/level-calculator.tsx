@@ -68,9 +68,9 @@ export function LevelCalculator() {
           </div>
         </div>
 
-        {"error" in calc && calc.error ? (
+        {calc.error ? (
           <p className="mt-3 text-sm text-red-500">{calc.error}</p>
-        ) : !("error" in calc) ? (
+        ) : (
           <div className="mt-4 space-y-3">
             <div className="rounded-lg bg-primary px-4 py-3 text-primary-foreground">
               <div className="text-sm opacity-90">XP needed for level {calc.x} to {calc.y}</div>
@@ -85,7 +85,7 @@ export function LevelCalculator() {
               <p className="text-sm text-muted-foreground">Across {fmt(calc.levels)} levels, averaging {fmt(calc.xp / calc.levels)} XP per level.</p>
             )}
           </div>
-        ) : null}
+        )}
       </section>
 
       <section className="rounded-xl border border-border bg-card p-5">

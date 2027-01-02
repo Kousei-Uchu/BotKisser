@@ -89,6 +89,7 @@ type Block =
   | { t: "hr" }
   | { t: "code"; lang: string; text: string }
   | { t: "table"; header: string[]; rows: string[][] }
+  | { t: "details"; summary: string; body: string }
 
 function parseTable(lines: string[], start: number): { block: Block; next: number } | null {
   const row = (l: string) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim())
@@ -122,6 +123,16 @@ function parseBlocks(body: string): Block[] {
       while (i < lines.length && !lines[i].trim().startsWith("```")) { code.push(lines[i]); i++ }
       if (i < lines.length) i++
       blocks.push({ t: "code", lang, text: code.join("\n") })
+      continue
+    }
+
+    if (trim.toLowerCase().startsWith(":::details")) {
+      const summary = trim.slice(":::details".length).trim() || "Details"
+      i++
+      const inner: string[] = []
+      while (i < lines.length && lines[i].trim() !== ":::") { inner.push(lines[i]); i++ }
+      if (i < lines.length) i++
+      blocks.push({ t: "details", summary, body: inner.join("\n").trim() })
       continue
     }
 
@@ -200,6 +211,14 @@ export function WikiMarkdown({ body }: { body: string }) {
         if (b.t === "ol") return <ol key={idx} className="list-decimal pl-6 space-y-1 my-3 text-muted-foreground">{b.items.map((it, i) => <li key={i}>{inlineNodes(it)}</li>)}</ol>
         if (b.t === "quote") return <blockquote key={idx} className="border-l-2 border-primary/50 pl-4 my-4 text-muted-foreground italic">{b.lines.map((l, i) => <p key={i} className="my-1">{inlineNodes(l)}</p>)}</blockquote>
         if (b.t === "hr") return <hr key={idx} className="my-6 border-border" />
+        if (b.t === "details") return (
+          <details key={idx} className="my-4 rounded-lg border border-border bg-card/50 p-4">
+            <summary className="cursor-pointer font-medium text-foreground">{inlineNodes(b.summary)}</summary>
+            <div className="mt-3">
+              <WikiMarkdown body={b.body} />
+            </div>
+          </details>
+        )
         if (b.t === "code") return (
           <pre key={idx} className="my-4 overflow-x-auto rounded-lg border border-border bg-[#0c100e] p-4 text-sm">
             <code className="font-mono text-foreground/90">{b.text}</code>
