@@ -39,12 +39,12 @@
     // Bridge for game iframes (games call parent.api(action, body))
     window.api = async (action, body={}) => {
       if (!session) throw new Error('Session not ready');
-      return post('/api/arcade?p=' + encodeURIComponent('/api/' + action), { ...body, session, slug });
+      return post('/api/' + action, { ...body, session, slug });
     };
     (async () => {
       try {
         status('Connecting…');
-        const s = await post('/api/arcade?p=/api/websession', { slug });
+        const s = await post('/api/websession', { slug });
         session = s.session;
         status('');
         document.getElementById('game').src = '/games/' + encodeURIComponent(slug);

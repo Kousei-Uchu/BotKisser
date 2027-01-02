@@ -57,7 +57,7 @@ function result(){keys.hidden=st.done;card.hidden=!st.done;if(!st.done)return;
  card.innerHTML=`<h2>${st.won?praise:"It was "+st.answer.toUpperCase()}</h2><p><b>${st.answer}</b> ${st.definition||""}</p>`+(st.mode=="solo"?"<button id=next>Next word (Enter)</button>":"<p>A new word arrives tomorrow.</p>")}
 function party(){for(let i=0;i<80;i++){const e=document.createElement("i");e.className="bit";e.style.cssText=`left:${Math.random()*100}vw;background:${["#12b886","#ffae1f","#ff6b9d","#c9b6ff","#fff"][i%5]};--dx:${Math.random()*200-100}px;animation-delay:${Math.random()*.5}s`;document.body.append(e);setTimeout(()=>e.remove(),3000)}}
 async function send(action,body={}){if(busy)return;busy=true;
- try{const r=await call(action,{...body,length:len});
+ try{const r=await call("words/"+action,{...body,length:len});
   if(r.error){say(r.error);const l=line();l.classList.remove("shake");void l.offsetWidth;l.classList.add("shake")}
   else{const fresh=action=="guess"&&r.guesses.length;st=r;len=r.length;typed="";
    if(fresh){const i=r.guesses.length-1,l=grid.children[i];[...l.children].forEach((e,j)=>{e.className="t rev "+r.guesses[i][1][j];e.style.animationDelay=j*.25+"s"});

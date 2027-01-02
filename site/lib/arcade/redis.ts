@@ -1,5 +1,6 @@
 // Upstash Redis over HTTPS. Same keys and JSON shapes as utils/arcade/store.py, which the bot still uses.
 import crypto from "crypto"
+import { parse, stringify } from "./json"
 
 export async function cmd(...args: (string | number)[]): Promise<any> {
   const url = process.env.UPSTASH_REDIS_REST_URL?.trim(), token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim()
@@ -14,9 +15,9 @@ export async function cmd(...args: (string | number)[]): Promise<any> {
 
 export async function load<T = any>(name: string, empty: T): Promise<T> {
   const raw = await cmd("GET", `arc:${name}`)
-  return raw ? JSON.parse(raw) : empty
+  return raw ? parse(raw) : empty
 }
-export const save = (name: string, value: unknown) => cmd("SET", `arc:${name}`, JSON.stringify(value))
+export const save = (name: string, value: unknown) => cmd("SET", `arc:${name}`, stringify(value))
 
 export async function withLock<T>(name: string, run: () => Promise<T>): Promise<T> {
   const key = `lock:${name}`, token = crypto.randomBytes(8).toString("hex")
